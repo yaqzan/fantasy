@@ -64,7 +64,10 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
   was an exact tie between dropping him and a streamer). keep = max(his FPTS/g - replacement, 0) x the games he is
   expected to play in the next 2 fantasy weeks, weighted `KEEP_WEEK_WEIGHTS` 1 / 0.5 (a 2-week matchup counts its first week only; league schedule; chance per game = `role_minutes`
   Season.p_out: ESPN return date, Yahoo status, streak; a game he misses costs nothing, he sits in IL). Replacement =
-  the `claims_per_week`-th best healthy free agent's FPTS/g. Season's last week (no next week) = no keep: pure
+  the `claims_per_week`-th best healthy free agent's FPTS/g; in a league with positional slots only among free agents who
+  fill one of his non-UTIL slots (owner 2026-11-22: it dropped Turner, C only, over Green, a wing, while the wire's 5th-best C was 20.5 vs
+  24.9 overall; Turner's keep 21 -> 41, the plan then dropped Spencer, guard, 27.4). Not in the keep sim (positionless);
+  the in-week day value still ignores positions (below). Season's last week (no next week) = no keep: pure
   streaming; a week whose NBA schedule is not stored = `AVG_WEEK_GAMES` 3.5 games x ROS_SHARE (noted). No claim
   carry-over (claims reset weekly); the 3-day unaddable rule needs nothing extra (a drop forfeits all of it).
   Payload: `keep` on add/drop transactions, `plan.keep_total` (week-end roster's keep minus today's).

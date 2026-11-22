@@ -17,6 +17,12 @@
 - **Yahoo rosters task** "Fantasy Yahoo Rosters", hourly, current user (`ops/windows/install-yahoo-task.ps1 -League <n>`):
   `pull_yahoo.py sync --league <n> --apply`, log `ops/windows/logs/yahoo.log`. Yahoo has no transaction feed here, so each run
   makes rosters, positions, can't-cut flags, injured-list slots (`fantasy_team_players.il`) and the weekly pickups used (`fantasy_teams.adds_used` / `adds_week`, Yahoo's `roster_adds`) Yahoo's. Needs the Yahoo app keys or Firefox signed in to Yahoo.
+- **Lineup alert task** "Fantasy Lineup Alert", every 15 min, current user (`ops/windows/install-lineup-alert-task.ps1`):
+  `lineup_alert.py --apply --log ops/windows/logs/lineup_alert.log` for every Yahoo daily-lineup league. Pharos push (source
+  fantasy, channel digest) when a player whose game tips within 90 min sits on the bench while a max matching on Yahoo's
+  eligibility starts more of today's players (starters claim slots first, so only added starts are named), or sits in IL/IL+
+  without an O/INJ tag. Once per finding per day (`.cache/lineup_alert.json`). Returns before any Yahoo call when nothing tips
+  within the lead. Why (owner 2026-11-22): Courtside weeks 1-5 lost ~214 FPTS benched and ~157 FPTS scored from IL. Not on the watchdog.
 - **Roster-sync watchdog.** Both roster tasks catch up missed runs, run on battery and die after 10 min (installers set it). A
   good `--apply --log X` run touches `X.ok`; `watchdog.ps1` (every 5 min) pushes once via Pharos when a stamp is over 3 h old
   (a lapsed Firefox login, usually) and re-arms when it recovers (`X.ok.alerted` flag).

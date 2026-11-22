@@ -228,11 +228,13 @@ def keep_values(lg, week, suffix, names, notes):
     """{name: keep}: what holding each of `names` past this week is worth, in the plan's units (FPTS): keep_of over
     his team's games in the next two fantasy weeks (weighted KEEP_WEEK_WEIGHTS) (league schedule). The chance he plays a game is
     role_minutes Season.p_out's (ESPN return dates, Yahoo's status, his absence streak; k = team games from today).
-    Replacement = the claims_per_week-th best healthy free agent's FPTS per game (the worst of one week's claims).
+    Replacement = the claims_per_week-th best healthy free agent's FPTS per game (the worst of one week's claims), among
+    the free agents who fill one of his slots when the league has positional slots.
     No next week in the schedule (the season's last week) = {}: pure streaming."""
     import role_minutes
     import daily_leaders
     from fantasy_team_helper import get_next_week_dates, get_available_players
+    from leagues import slot_reach
     weeks, ws = [], week.week_start
     for _ in KEEP_WEEK_WEIGHTS:
         ws, we = get_next_week_dates(lg, ws)
@@ -268,10 +270,26 @@ def keep_values(lg, week, suffix, names, notes):
                     out.append(KEEP_WEEK_WEIGHTS[i] * (1.0 - s.p_out(st.get('NBA_ID'), team, d, k, ctx)))
         return out
 
-    per_game = sorted((fpg(p) for p in get_available_players(lg, stats)), reverse=True)
     C = lg.claims_per_week or 5
-    repl = per_game[min(C, len(per_game)) - 1] if per_game else 0.0
-    return {p: keep_of(fpg(p), plays(p), repl) for p in names if p in stats}
+    free = get_available_players(lg, stats)
+    reach = lambda p: set(stats[p].get('Reach') or slot_reach(stats[p].get('Positions') or ())) - {'UTIL'}  # noqa: E731
+
+    def repl_of(slots):
+        """The C-th best healthy free agent's FPTS/g among those who fill one of `slots` (all of them when empty)."""
+        per_game = sorted((fpg(q) for q in free if not slots or reach(q) & slots), reverse=True)
+        return per_game[min(C, len(per_game)) - 1] if per_game else 0.0
+
+    # Positional leagues: a player's replacement must fill a slot he fills (owner 2026-11-22: the plan dropped Turner, C,
+    # over Green, a wing, while the wire's 5th-best C was 20.5 FPTS/g against 24.9 overall). Leagues without positions: one level.
+    positional = any(s != 'UTIL' for s in lg.slots)
+    cache = {}
+
+    def repl_for(p):
+        key = frozenset(reach(p)) if positional else frozenset()
+        if key not in cache:
+            cache[key] = repl_of(key)
+        return cache[key]
+    return {p: keep_of(fpg(p), plays(p), repl_for(p)) for p in names if p in stats}
 
 
 def build_instance(lg, week, suffix, opp, roster_il=None):
@@ -872,7 +890,7 @@ def score_judge(inst: Instance, plan: Plan, week, rules=True):
 ASSUMPTIONS = [
     'Adds use the week\'s claims; drops and IL moves are free.',
     'A player is worth his next two weeks too (keep: his FPTS per game above a free agent you could claim '
-    'instead, x the games he should play): a drop gives it up, an add gains it.',
+    'instead who fills one of his positions, x the games he should play): a drop gives it up, an add gains it.',
     'A dropped player cannot be added by anyone for 3 days.',
     'IL takes only OUT players. A healthy player left in IL freezes the lineup and blocks adds until he is activated, '
     'and activating him needs an open active spot.',
