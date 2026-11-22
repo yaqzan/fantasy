@@ -123,6 +123,10 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
   the judge, 30 remain: 12 are doubtful IL players in the no-freeze test world (no d* there; production has it), 15
   are a judge convention the ILP can't copy: `player_week_games` keeps a doubtful player at his full-score rank and
   scales his chance, the ILP sorts by the doubt-scaled v (gap closes with owned doubt := 1); 2 are tie-break size, 1 other.
+- **What claims are worth (measured 2026-11-22, Courtside, this ILP + judge, k claims forced):** one streaming spot,
+  k = 1..5: +35 +48 +54 +65 +65 FPTS (wk 11-23) and 0 +20 +28 +45 +45 (wk 12-14); a 5th claim adds nothing with one spot
+  (a week has ~4 useful game days). A second spot (a keep-valued player opened) reaches +91 / +62 at k = 5; a third adds 0.
+  Script and the season-sim effect: `.horizon/lineup-audit/` (gitignored).
 - **Tie-breaks (FPTS):** 0.1 per day earlier on adds and drops (prefer later), 0.5 per drop, 0.25 per IL move (without
   it the solver moved an OUT player out of IL for a day to drop him later).
 - **Assumes an atomic IL swap** (one player out of IL, another in, one submit on Yahoo; by Yahoo rule, unverified):
