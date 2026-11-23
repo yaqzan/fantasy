@@ -52,7 +52,7 @@ const weekChance = (side, points) => {
   });
   return dist.slice(Math.floor(chances.length / 2) + 1).reduce((a, b) => a + b, 0);
 };
-// The injured list at a glance, no sentences: each slot is a chip, a healthy player still in IL is amber (he locks the lineup
+// The injured list at a glance, no sentences: each slot is a chip, a player with no Yahoo tag still in IL is amber (he locks the lineup
 // and blocks adds), my Out / INJ players on the active roster are red with where they can go.
 const OUT_STATUS = ['O', 'INJ'];
 const IlStrip = ({ data }) => {
@@ -64,8 +64,8 @@ const IlStrip = ({ data }) => {
   return (
     <div className="bg-gray-700 rounded-lg border border-gray-600 p-2 sm:p-3 mb-4 flex flex-wrap items-center gap-1.5 text-xs">
       <span className="font-semibold text-gray-200 mr-1">{slots || il.length ? 'IL' : 'Out'}</span>
-      {il.map(p => OUT_STATUS.includes(injury[p])
-        ? <span key={p} className={`${chip} bg-gray-800 border border-gray-600 text-gray-200`}><PlayerName name={p} /> <span className="text-red-400">{injury[p]}</span></span>
+      {il.map(p => injury[p]
+        ? <span key={p} className={`${chip} bg-gray-800 border border-gray-600 text-gray-200`}><PlayerName name={p} /> <span className={OUT_STATUS.includes(injury[p]) ? 'text-red-400' : 'text-amber-300'}>{injury[p]}</span></span>
         : <span key={p} className={`${chip} bg-amber-900/50 border border-amber-400 text-amber-200 font-semibold`}
             style={{ boxShadow: '0 0 8px rgba(251,191,36,0.55)' }} title="Healthy but still in IL: the lineup is frozen and adds are blocked until he is activated">
             🔒 <PlayerName name={p} /> {injury[p] || 'ACTIVE'}</span>)}
@@ -164,6 +164,19 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
   const weekChosen = useRef(false);                         // the owner picked a week himself: never switch for him
   const autoTried = useRef(false);
   const activeWeek = weekOverride || view.week;
+  // A tab left open past midnight: the "last day" override (this week, held for a claim) ends with the week.
+  useEffect(() => {
+    if (!weekOverride || weekChosen.current) return undefined;
+    const check = () => {
+      const t = new Date();
+      const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      const w = weeks.find(x => x.start === weekOverride);
+      if (w && today > w.end) { setWeekOverride(null); setAutoNote(null); }
+    };
+    check();
+    const id = setInterval(check, 30000);
+    return () => clearInterval(id);
+  }, [weekOverride, weeks]);
   const [data, setData] = useState(null);
   const [candidates, setCandidates] = useState([]);
   const [pickupsError, setPickupsError] = useState(null);   // why there are no candidates (e.g. every player undroppable)
@@ -256,7 +269,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
   const pickSide = sideOf(pick);
   const baseChance = weekChance(data?.current, points);
   const progress = data?.progress || { started: false };
-  const hasLead = !!data && (progress.live > 0 || data.opponent === 'league average' || !data.scheduled_opponent || progress.partial);
+  const hasLead = !!data && (data.opponent === 'league average' || !data.scheduled_opponent || progress.partial);
   const canonOff = Object.entries({ ...(data?.canon?.diff_mine || {}), ...Object.fromEntries(Object.entries(data?.canon?.diff_theirs || {}).map(([k, v]) => [`opp ${k}`, v])) }).filter(([, v]) => Math.abs(v) > 0.0015).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v}`).join(', ');
   // The sides' scores: what each has so far once a game is played, else the projection.
   const nowTotal = (side) => points ? data.current.categories.FPTS?.[side === 'mine' ? 'now_mine' : 'now_theirs'] : null;
@@ -266,7 +279,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
   const scoreTheirs = !data ? null : progress.started
     ? (points ? nowTotal('theirs')?.toFixed(0) : data.current.leading != null ? data.categories.length - data.current.leading : null)
     : (points ? data.current.categories.FPTS?.theirs?.toFixed(0) : data.current.expected != null ? (data.categories.length - data.current.expected).toFixed(1) : null);
-  const scoreLabel = points ? (progress.started ? '' : 'projected points') : (progress.started ? 'categories ahead now' : 'categories expected');
+  const scoreLabel = points ? (progress.started ? '' : 'projected points') : (progress.started ? '' : 'categories expected');
   // The columns beside "Now" in the category grid.
   const columns = [best, second].filter(Boolean).map(c => ({ key: keyOf(c), item: c, side: sideOf(c), error: errorOf(c) }));
   const pending = (col) => col.error ? '-' : '...';
@@ -385,15 +398,12 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
                 {data.opponent_players && <TeamFacts right claims={data.opponent_claims_left} perWeek={claims} games={{ played: data.opponent_games_played, total: data.opponent_games_total }} />}
               </div>
             </div>
-            {(progress.live > 0 || data.opponent === 'league average' || !data.scheduled_opponent || progress.partial || (progress.started && progress.canon !== null && progress.canon !== undefined)) && (
+            {(data.opponent === 'league average' || !data.scheduled_opponent || progress.partial || (progress.started && progress.canon === true && canonOff && !(progress.live > 0)) || (progress.started && progress.canon === false)) && (
               <p className="text-xs text-gray-400 mt-2 pt-2 border-t border-gray-600 text-center">
-                {progress.live > 0 && <span className="text-green-400">{progress.live} live</span>}
-                {data.opponent === 'league average' && `${progress.live > 0 ? ' · ' : ''}vs the league average${data.scheduled_opponent ? ` (${data.scheduled_opponent} has no roster yet)` : ''}`}
-                {!data.scheduled_opponent && `${progress.live > 0 ? ' · ' : ''}no opponent scheduled`}
+                {data.opponent === 'league average' && `vs the league average${data.scheduled_opponent ? ` (${data.scheduled_opponent} has no roster yet)` : ''}`}
+                {!data.scheduled_opponent && `${data.opponent === 'league average' ? ' · ' : ''}no opponent scheduled`}
                 {progress.partial && <span className="text-amber-400" title="Some box scores could not be loaded; those games are still projected"> · partial</span>}
-                {progress.started && progress.canon === true && (canonOff && !(progress.live > 0)
-                  ? <span className="text-amber-400" title={`Our played totals differ from Fantrax's: ${canonOff}`}>{hasLead ? ' · ' : ''}differs from Fantrax</span>
-                  : <span title="Games played so far are Fantrax's own lineups and stats for both teams (adds, drops and bench moves included); only the rest is projected">{hasLead ? ' · ' : ''}so far = Fantrax's lineups</span>)}
+                {progress.started && progress.canon === true && canonOff && !(progress.live > 0) && <span className="text-amber-400" title={`Our played totals differ from Fantrax's: ${canonOff}`}>{hasLead ? ' · ' : ''}differs from Fantrax</span>}
                 {progress.started && progress.canon === false && <span className="text-amber-400" title="Fantrax's lineups weren't available (unreachable, or a team has no Fantrax id): those played days assume the best players started">{hasLead ? ' · ' : ''}lineups guessed</span>}
               </p>
             )}
@@ -420,14 +430,13 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
                   </CardButton>
                 );
               })}
-              {columns.length < 2 && <div></div>}
 
               {!points && (
                 <>
                   <div className="font-semibold text-gray-200">Week</div>
                   <div className="text-center"><Chip chance={baseChance} bold /></div>
                   {columns.map(col => <Cell key={col.key} chance={col.side && weekChance(col.side, points)} base={baseChance} fallback={pending(col)} bold />)}
-                  {columns.length < 2 && <div></div>}
+                  {Array.from({ length: 2 - columns.length }, (_, i) => <div key={`pad${i}`}></div>)}
                 </>
               )}
               {sortedCats.map(k => {
@@ -444,7 +453,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
                       const row = col.side?.categories[k];
                       return <Cell key={col.key} chance={row?.chance} base={base.chance} fallback={row ? format(k, row.mine) : pending(col)} />;
                     })}
-                    {columns.length < 2 && <div></div>}
+                    {Array.from({ length: 2 - columns.length }, (_, i) => <div key={`pad${i}`}></div>)}
                   </React.Fragment>
                 );
               })}
