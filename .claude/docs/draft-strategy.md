@@ -395,8 +395,12 @@ Scripts and the bid sheet: `.horizon/guillotine-2026/` (`s2_sim.py`, `s2_value.p
   starters injured, dropping the injured star instead of the 10th healthy man added ~0.6 cats over the 3-week stage for
   every target (cut risk about 2 points lower) and cost ~0.2 cats/wk once he is back. A superstar add cut stage risk
   roughly in half (10% -> 5%); the same star landing on one of our three opponents raised it 2.5-4 points.
-- **Last dump's winning bids ~= the manager's draft top-buy share x their FAAB left** (four managers within 3-8 points
-  of their draft share). A name's draft share x 1.2-2.3 overstates a superstar: few managers bid past ~half their money.
+- **The second dump (10 teams left) blew up the first dump's prices.** The superstar went for a full $1,000 budget
+  (a manager whose drafts topped out at 24-50% of budget, not a desperate team); our 85% bid lost. Mid-tier players
+  went for $100-405 (10-40% of a budget), 5-50x their draft share; the cheapest winner was $101. Expect every manager to
+  spend once the stages run short: don't price a dump from the one before it, and don't count on mid-tier leftovers.
+  Two quiet managers (no claims for weeks) won nothing. Room sim (`s4_room_sim.py`) priced the mid tier about right
+  and put a $1,000 superstar bid near its 95th percentile.
 
 ## Snake draft, points league (Courtside Tamasha 2026-27, Yahoo, 2026-10-16)
 Scripts and player lists: `.horizon/courtside-2026/` (`prep.py`, `sim.py`, `plan.py`, `data/draft_2025.txt`).
