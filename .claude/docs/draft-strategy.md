@@ -391,6 +391,12 @@ Scripts and the bid sheet: `.horizon/guillotine-2026/` (`s2_sim.py`, `s2_value.p
   over the 10th man lowered stage cut risk only if he missed the whole stage (2.0% -> 0.9%), and it threw away ~2
   cat-weeks later. Decide after the waiver results and his re-evaluation, and use the stage's second claim on the
   10th man first (`s2_sim2.py`).
+- **Stage-3 dump (2026-11-30, `s4_value.py`, `s4_deny.py`, `out/s4_bids.md`):** with 6 of 10 starting daily and two
+  starters injured, dropping the injured star instead of the 10th healthy man added ~0.6 cats over the 3-week stage for
+  every target (cut risk about 2 points lower) and cost ~0.2 cats/wk once he is back. A superstar add cut stage risk
+  roughly in half (10% -> 5%); the same star landing on one of our three opponents raised it 2.5-4 points.
+- **Last dump's winning bids ~= the manager's draft top-buy share x their FAAB left** (four managers within 3-8 points
+  of their draft share). A name's draft share x 1.2-2.3 overstates a superstar: few managers bid past ~half their money.
 
 ## Snake draft, points league (Courtside Tamasha 2026-27, Yahoo, 2026-10-16)
 Scripts and player lists: `.horizon/courtside-2026/` (`prep.py`, `sim.py`, `plan.py`, `data/draft_2025.txt`).
