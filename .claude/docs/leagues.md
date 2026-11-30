@@ -209,8 +209,12 @@ stats) is shared by all leagues.
   Fantrax's result for all 96 team-weeks (WSOP weeks 1-6). Owner then: 1st in Season Stats, 3-3, all-play
   4.3 expected wins (4th of 16), 40.9 expected categories (3rd) vs 37 won; all 3 losses by one category.
   Rest-of-season title odds (weekly model blended with all-play rates; assumptions inside): gitignored
-  `.horizon/wsop-standings-2026-11-30/` (`season_sim.py`, `RESULTS.md`). Playoff team count: trust Fantrax
-  `fxea/general/getLeagueInfo` `playoffs.numPlayoffTeams` (WSOP 4; our league setting said 12 on 2026-11-30).
+  `.horizon/wsop-standings-2026-11-30/` (`season_sim.py`, `RESULTS.md`).
+- **WSOP playoffs are 12 teams, seeds 1-4 bye round 1** (owner 2026-10-04): the league setting `playoffs.teams`
+  12 is right. **Don't take Fantrax's `getLeagueInfo` `playoffs.numPlayoffTeams` (4)**: matchups are entered by hand
+  and the field is stale (it misled an agent 2026-11-30). Fantrax's rules page said 2 playoff periods on
+  2026-10-04 and 4 on 2026-11-30 (Feb 15 - Mar 21, what 12 teams with byes needs); our schedule still had 2 then.
+  The league `notes` line "seeds 1-4" is stale too.
 - **Player value** (`calculate_overall_scores`): per category, a z-score of the per-game value
   against the scaling pool (1.8 x `num_teams x roster.size`, `SCALING_POOL_FACTOR`, re-ranked 3
   times from the qualified players; bigger than the drafted set because it tracked categories won
@@ -256,7 +260,7 @@ stats) is shared by all leagues.
   from the stored NBA schedule, opponents blank. Fantrax leagues: `pull_fantrax.py schedule` copies
   Fantrax's scoring periods and my opponents (by Fantrax team id; playoff opponents stay blank, seeding
   decides them) and fills an unset `playoffs.first_week`. Playoff weeks already set are kept: Fantrax's
-  matchup list runs past the real rounds (WSOP 2026-27: 4 listed, 2 played; its settings page is the truth). The NBA leaves the Cup knockout window (Dec 4-11
+  matchup list can run past the real rounds (check the settings page; WSOP's playoffs are below). The NBA leaves the Cup knockout window (Dec 4-11
   in 2026) unscheduled until the group stage ends, so those days have no games until a later
   schedule pull.
 - **Daily Leaders** (`daily_leaders.py`, `/api/daily-leaders`, the "Daily Leaders" tab): every
