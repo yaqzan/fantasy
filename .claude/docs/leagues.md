@@ -208,6 +208,9 @@ stats) is shared by all leagues.
   the wins category is headed `W`, same as the matchup W column. `TF` and `BLKD` lower wins. Reproduced
   Fantrax's result for all 96 team-weeks (WSOP weeks 1-6). Owner then: 1st in Season Stats, 3-3, all-play
   4.3 expected wins (4th of 16), 40.9 expected categories (3rd) vs 37 won; all 3 losses by one category.
+  Rest-of-season title odds (weekly model blended with all-play rates; assumptions inside): gitignored
+  `.horizon/wsop-standings-2026-11-30/` (`season_sim.py`, `RESULTS.md`). Playoff team count: trust Fantrax
+  `fxea/general/getLeagueInfo` `playoffs.numPlayoffTeams` (WSOP 4; our league setting said 12 on 2026-11-30).
 - **Player value** (`calculate_overall_scores`): per category, a z-score of the per-game value
   against the scaling pool (1.8 x `num_teams x roster.size`, `SCALING_POOL_FACTOR`, re-ranked 3
   times from the qualified players; bigger than the drafted set because it tracked categories won
