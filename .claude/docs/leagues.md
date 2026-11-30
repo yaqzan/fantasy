@@ -202,6 +202,12 @@ stats) is shared by all leagues.
   `player_week_games`. Injured players are left out unless `healthy_only=false`. Ranked by the sum
   of category ranks, which in a points league is the rank by projected points. `playoffs.teams`
   draws the cut line.
+- **Record vs Fantrax "Season Stats"** (owner asked 2026-11-30). Season Stats is roto on season totals and
+  doesn't decide the H2H record; judge luck by all-play (each week's line against every team). Source:
+  `getStandings` `view=SCHEDULE`, one table per week, rows paired (0-1, 2-3...). Compare cells **by position**:
+  the wins category is headed `W`, same as the matchup W column. `TF` and `BLKD` lower wins. Reproduced
+  Fantrax's result for all 96 team-weeks (WSOP weeks 1-6). Owner then: 1st in Season Stats, 3-3, all-play
+  4.3 expected wins (4th of 16), 40.9 expected categories (3rd) vs 37 won; all 3 losses by one category.
 - **Player value** (`calculate_overall_scores`): per category, a z-score of the per-game value
   against the scaling pool (1.8 x `num_teams x roster.size`, `SCALING_POOL_FACTOR`, re-ranked 3
   times from the qualified players; bigger than the drafted set because it tracked categories won
