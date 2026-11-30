@@ -210,11 +210,10 @@ stats) is shared by all leagues.
   4.3 expected wins (4th of 16), 40.9 expected categories (3rd) vs 37 won; all 3 losses by one category.
   Rest-of-season title odds (weekly model blended with all-play rates; assumptions inside): gitignored
   `.horizon/wsop-standings-2026-11-30/` (`season_sim.py`, `RESULTS.md`).
-- **WSOP playoffs are 12 teams, seeds 1-4 bye round 1** (owner 2026-10-04): the league setting `playoffs.teams`
-  12 is right. **Don't take Fantrax's `getLeagueInfo` `playoffs.numPlayoffTeams` (4)**: matchups are entered by hand
-  and the field is stale (it misled an agent 2026-11-30). Fantrax's rules page said 2 playoff periods on
-  2026-10-04 and 4 on 2026-11-30 (Feb 15 - Mar 21, what 12 teams with byes needs); our schedule still had 2 then.
-  The league `notes` line "seeds 1-4" is stale too.
+- **WSOP playoffs are 12 teams, seeds 1-4 bye round 1** (commissioner, relayed by the owner 2026-10-04 and
+  2026-11-30), four rounds Feb 15 - Mar 21 (weeks 18-21; Fantrax's rules page said 2 periods in October, 4 on
+  2026-11-30; our weeks 20-21 added then). **Don't take Fantrax's `getLeagueInfo` `playoffs.numPlayoffTeams` (4)**:
+  matchups are entered by hand and the field is stale (it misled an agent 2026-11-30).
 - **Player value** (`calculate_overall_scores`): per category, a z-score of the per-game value
   against the scaling pool (1.8 x `num_teams x roster.size`, `SCALING_POOL_FACTOR`, re-ranked 3
   times from the qualified players; bigger than the drafted set because it tracked categories won
