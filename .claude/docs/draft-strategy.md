@@ -411,6 +411,12 @@ Scripts and player lists: `.horizon/courtside-2026/` (`prep.py`, `sim.py`, `plan
   (frozen on the plain projection: preseason doesn't help rank the top 30, projections.md "Preseason signal"); `--plain`
   restores the old order. Yahoo's autopick list = that order (`out/yahoo_prerank_preseason.txt`, injured-but-unflagged
   players removed by hand), imported through the editprerank page.
+- **FAAB market (measured 2026-12-02, Yahoo `league/<key>/transactions;type=add`, `faab_bid` on waiver adds):**
+  2025-26 had no FAAB (rolling waivers, 12 teams, 15 claims all season, so no bid history). 2026-27 ($100, 14 teams,
+  FAAB with the rolling-priority list breaking ties) to Dec 2: 17 waiver claims vs 137 free-agent adds; 13 paid,
+  winning bids $38/36/28/21/12/12/11/9/6/6/2/2/2, the $21-38 ones for 26-33 FP/g bigs and wings. Four teams have
+  spent; nine haven't placed a winning bid. The API shows winning bids only (losing bids aren't visible).
+  Script: `.horizon/courtside-2026/faab.py`.
 - **The room drafts on Yahoo's ADP.** Courtside's 2025 draft: pick - ADP sd ~0.2 x ADP (4 picks in round 1, 9-12 in
   rounds 2-8), mean -1 to -2, a few big reaches. Yahoo's default rank is category-built: it overrates defenders and
   efficient bigs and underrates high-usage guards (names: `.horizon/courtside-2026/` plan output).
