@@ -415,8 +415,11 @@ Scripts and player lists: `.horizon/courtside-2026/` (`prep.py`, `sim.py`, `plan
   2025-26 had no FAAB (rolling waivers, 12 teams, 15 claims all season, so no bid history). 2026-27 ($100, 14 teams,
   FAAB with the rolling-priority list breaking ties) to Dec 2: 17 waiver claims vs 137 free-agent adds; 13 paid,
   winning bids $38/36/28/21/12/12/11/9/6/6/2/2/2, the $21-38 ones for 26-33 FP/g bigs and wings. Four teams have
-  spent; nine haven't placed a winning bid. The API shows winning bids only (losing bids aren't visible).
-  Script: `.horizon/courtside-2026/faab.py`.
+  spent; nine haven't placed a winning bid. The API and the website show winning bids only; the full offer list
+  per claim is only in the Yahoo mobile app (tap the claim in league chat). Four ladders seen: for 27-30 FP/g
+  players the runner-up bids were $16-21 and the winner overpaid by $12-17; the same four teams bid every time,
+  the nine full-budget teams never appeared. Ladders (names): `.horizon/courtside-2026/data/faab_offers.md`;
+  script: `.horizon/courtside-2026/faab.py`.
 - **The room drafts on Yahoo's ADP.** Courtside's 2025 draft: pick - ADP sd ~0.2 x ADP (4 picks in round 1, 9-12 in
   rounds 2-8), mean -1 to -2, a few big reaches. Yahoo's default rank is category-built: it overrates defenders and
   efficient bigs and underrates high-usage guards (names: `.horizon/courtside-2026/` plan output).
