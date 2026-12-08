@@ -245,7 +245,8 @@ def sync_draft(fantrax_league_id, apply):
 
 def sync_schedule(fantrax_league_id, apply):
     """Our league schedule from Fantrax's scoring periods: each week's start and my opponent
-    (teams matched by Fantrax team id). Playoff weeks keep a blank opponent (seeding decides it), and
+    (teams matched by Fantrax team id). Playoff weeks, and weeks whose opponent was cut in an earlier
+    guillotine stage, keep a blank opponent (seeding decides it / the field is the opponent), and
     playoff weeks already here are kept; playoffs.first_week is filled when it is unset."""
     from datetime import datetime
     from leagues import update_league
@@ -263,6 +264,10 @@ def sync_schedule(fantrax_league_id, apply):
     mine = next((t.platform_team_id for t in teams if t.abv == league.my_team), None)
     if not mine:
         raise SystemExit(f'my team ({league.my_team!r}) has no Fantrax team id; run pull_fantrax.py teams first')
+    # guillotine: a team cut after stage N was a real opponent only in weeks of stages 1..N; later weeks
+    # the opponent is the whole field, so a cut team there is stored as no opponent
+    stage_weeks = (league.settings.get('elimination') or {}).get('stage_weeks') or []
+    cut_from = {t.abv: sum(stage_weeks[:t.eliminated_stage]) for t in teams if t.eliminated_stage and stage_weeks}
     schedule, first_playoff = [], None
     for period in response['data']['periods']:
         start = datetime.strptime(period['dateRange'].split(' - ')[0], '%a %b %d, %Y').date().isoformat()
@@ -277,6 +282,9 @@ def sync_schedule(fantrax_league_id, apply):
                     opponent = abv.get(theirs)
                     if opponent is None:
                         raise SystemExit(f'week {period["number"]}: no team here with Fantrax id {theirs}')
+                    if opponent in cut_from and period['number'] > cut_from[opponent]:
+                        print(f'  week {period["number"]}: {opponent} is eliminated, stored as no opponent')
+                        opponent = ''
         schedule.append([start, opponent])
     old = dict(league.schedule)
     # Fantrax's matchup list runs past the league's real playoff rounds (WSOP: 4 listed, 2 played),

@@ -252,7 +252,7 @@ stats) is shared by all leagues.
   `released_roster` and releases the players to free agency, so pickups see them; `/restore`
   undoes it minus players another team took since. **Fantrax keeps listing cut teams** (and lets them bid):
   eliminate each one here after a cut; `pull_fantrax.py rosters` skips eliminated teams so a sync never gives them
-  players back (2026-12-08: four cut Guillotine teams were never eliminated and stayed ranked). Eliminated teams drop out of the League standings
+  players back, and `pull_fantrax.py schedule` stores a cut team as no opponent for weeks after its cut stage (the field is the opponent; earlier weeks keep it) (2026-12-08: four cut Guillotine teams were never eliminated and stayed ranked). Eliminated teams drop out of the League standings
   and of the league-average opponent; Standings marks the bottom `per_stage` rows. Records aren't
   imported, so the red rows are the power ranking's guess, not the real stage standings. **Valuation counts
   teams alive** (`LeagueConfig.teams_alive` = `num_teams` less eliminated teams; ordinary leagues: `num_teams`): z-score
