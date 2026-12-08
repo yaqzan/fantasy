@@ -62,8 +62,8 @@ RETURN_MIN_CHANCE = 0.5   # a returning player's game counts (at its chance) onl
 
 def returning_players(stats, injured, schedule, today):
     """{name: {day: chance he plays}} for the Out players (Yahoo O/INJ) ESPN gives a return date: each of his team's
-    games from today, 1 - role_minutes Season.p_out (ESPN's date with the SLIP spread, tonight's NBA sheet, the
-    absence-streak table after a short date). A game under RETURN_MIN_CHANCE is left out (0): a long shot still
+    games from today, 1 - role_minutes Season.p_out (ESPN's date with the SLIP spread, tonight's NBA sheet; after a short
+    date the absence-streak table for his first game on/after it, then `back()`, ~.75 to play for rotation players). A game under RETURN_MIN_CHANCE is left out (0): a long shot still
     ranks at his full score in a daily lineup and would push a healthy bench player out of the layers. An Out
     player with no ESPN date is not here: out all week, as before. {} when the model can't be built."""
     import role_minutes
@@ -495,6 +495,9 @@ def get_matchup(league, timeframe='projected', week_start=None, week_end=None, o
         added = [p for p in adds if p in week.stats and p not in roster]
         what_if = [p for p in roster if p not in drops] + added
         start = max(day, week.start_day) if day else week.start_day
+        # a waiver add lands on his waiver date (first_claim_day), and Yahoo makes the claim's drop then too: the claim
+        # starts on the latest add's date, so a drop keeps playing until it
+        start = max([start] + [week.first_claim_day(p) for p in added])
         locked_drop = next((p for p in drops if p in week.stats and not week.can_drop_on(p, start)), None) if league.daily_lineups else None
         if day and not (week.week_start <= day <= week.week_end):
             result['what_if'] = {'error': f'{day.isoformat()} is outside this week'}
@@ -507,7 +510,7 @@ def get_matchup(league, timeframe='projected', week_start=None, week_end=None, o
             windows = {}
             if league.daily_lineups:
                 for p in added:
-                    windows[p] = (max(start, week.first_claim_day(p)), None)   # never before he clears waivers
+                    windows[p] = (start, None)   # never before he clears waivers (start is past every add's claim day)
                 for p in drops:
                     windows[p] = (None, start - timedelta(days=1))
             players = what_if + ([p for p in drops if p in roster] if windows else [])
@@ -560,7 +563,8 @@ def get_pickup_candidates(league, week_start=None, week_end=None, opponent_abv=N
         rows.append({
             'name': m.add, 'team': p['TEAM'], 'positions': list(p['Positions']),
             'gp': p.get('GP') or 0, 'small_sample': (p.get('GP') or 0) < floor,
-            'waiver_from': week.first_claim_day(m.add).isoformat() if m.add in week.waivers else None,   # on waivers: the first day a claim lands
+            # on waivers: Yahoo's own date (a claim lands that day); none for a week that starts after he clears (a plain free agent then)
+            'waiver_from': week.waivers[m.add].isoformat() if week.waivers.get(m.add, date.min) >= week.start_day else None,
             'games': len(days), 'days': [d.isoformat() for d in days], 'day': m.day.isoformat(),
             'day_options': [d.isoformat() for d in week.add_days(m.add)] if league.daily_lineups else [],   # a weekly lineup is set once
             'plays': round(m.side.games.get(m.add, 0), 1), 'expected_wins': round(m.side.wins.get(m.add, 0.0), 2),

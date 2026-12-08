@@ -96,7 +96,7 @@ class Instance:
     opp_mean: float = 0.0
     opp_var: float = 0.0
     notes: list = field(default_factory=list)
-    contested: list = field(default_factory=list)   # waiver players too far above the market to plan on (build_instance)
+    contested: list = field(default_factory=list)   # waiver players above the market cutoff: planned, their add a FAAB bid (build_instance)
 
     @property
     def T(self):
@@ -437,15 +437,14 @@ def build_instance(lg, week, suffix, opp, roster_il=None):
         if p not in players:
             players[p] = PlayerData(owned=True, has_stats=p in stats, game=[False] * T, v=[0.0] * T, elig=['UTIL', stored[0][p]])
             notes.append(f'{p}: in Yahoo\'s lineup, not in the DB roster: present with v=0')
-    import daily_leaders
-    today_real = daily_leaders.nba_today()
-    on_waivers = {p for p, d in week.waivers.items() if d > today_real}
+    on_waivers = {p for p, d in week.waivers.items() if d >= week.start_day}   # on waivers through his clear date (get_waiver_dates); a future week compares against its own first day
     fa = week.free_agents(suffix)
     fpg_of = lambda p: float(stats[p].get(f'FPTS{suffix}') or 0.0) if p in stats else 0.0  # noqa: E731
     # The market: the best player nobody has claimed off the wire, and the spread down to the claims_per_week-th best (the
     # band the league leaves alone: Wagler 26.3 down to 23.9, 2026-11-08). A player on waivers more than one band ABOVE the
-    # market (PJ Washington 33.5 > 26.3 + 2.4) is claimed before he clears, so no plan counts on him; one inside or just above it
-    # (Aldama 27.3, Kuzma 26.9) stays plannable from his clearing date. The same cutoff protects my own stars: nobody on my
+    # market (PJ Washington 33.5 > 26.3 + 2.4) is wanted by other teams: he is still planned from his clearing date, but
+    # `contested` marks his add as a FAAB bid; one inside or just above it (Aldama 27.3, Kuzma 26.9) is planned with no bid
+    # flag. Every waiver player is plannable from his clearing date (pdata's first_add). The same cutoff protects my own stars: nobody on my
     # roster above market + band is dropped, nothing on the wire comes close (owner: "too good to drop").
     open_fpg = sorted((fpg_of(p) for p in fa if p not in on_waivers), reverse=True)
     market = open_fpg[0] if open_fpg else 0.0
