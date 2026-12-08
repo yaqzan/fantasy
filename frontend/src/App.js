@@ -248,7 +248,6 @@ function App() {
       currentLeague={currentLeague}
       onSwitchLeague={switchLeague}
       onEditLeague={() => setLeagueModal('edit')}
-      onNewLeague={() => setLeagueModal('create')}
       draftMode={draftMode}
       onToggleDraftMode={draftSeason ? toggleDraftMode : null}
     />

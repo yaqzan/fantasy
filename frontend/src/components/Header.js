@@ -37,7 +37,9 @@ const ThemePicker = () => {
   );
 };
 
-const Header = ({ leagues = [], currentLeague, onSwitchLeague, onEditLeague, onNewLeague, draftMode, onToggleDraftMode }) => {
+// No New league button (owner, 2026-12-08): leagues are set up by a Claude session; the empty state (no league at all)
+// in App.js still offers one for a fresh install.
+const Header = ({ leagues = [], currentLeague, onSwitchLeague, onEditLeague, draftMode, onToggleDraftMode }) => {
   // Phones: logo, league picker and a menu button on one row; the rest lives in the menu.
   const [menu, setMenu] = useState(false);
   const stage = currentLeague?.stage && (
@@ -53,9 +55,6 @@ const Header = ({ leagues = [], currentLeague, onSwitchLeague, onEditLeague, onN
           Settings
         </button>
       )}
-      <button onClick={() => { setMenu(false); onNewLeague(); }} className="px-3 py-1.5 bg-nba-orange rounded-md text-onaccent text-sm hover:opacity-90 whitespace-nowrap">
-        New league
-      </button>
     </>
   );
   return (

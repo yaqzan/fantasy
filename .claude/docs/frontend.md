@@ -114,7 +114,8 @@ box). Phone styles are the unprefixed classes, `sm:` restores the desktop look, 
 must keep its `sm:` twin.
 
 - **Phones keep only what drafting needs on screen; levers are one tap away.**
-- Header: one row, logo + league picker + a menu button (colours, Draft mode switch, Settings, New league, guillotine stage).
+- Header: one row, logo + league picker + a menu button (colours, Draft mode switch in draft season, Settings, guillotine stage). No New league button anywhere (owner,
+  2026-12-08: a Claude session sets leagues up); only the no-league empty state offers to create one.
 - Tabs are the bottom bar (see Tabs); the draft-mode pill is desktop-only (phones: the menu switch).
 - Rosters live in League (tap a team); there is no Fantasy Teams panel above the tabs any more.
 - Known (2026-12-08): Live's one-row toolbar overflows a 390px phone by ~7px (the invisible Clear chip still takes its width).
