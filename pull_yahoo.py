@@ -424,7 +424,8 @@ def sync(yahoo_league, apply):
         for p in [p for t in rosters for p in t['players']] + free:
             player = ours(p['name'])
             if player is None:
-                unmatched.add(p['name'])
+                if p['status'] != 'NA':   # unrostered Yahoo 'NA' = G League / two-way / unsigned (2026-12-08: all 30 such)
+                    unmatched.add(p['name'])
                 continue
             flag = flags.get(player.id)
             positions = ','.join(p['positions']) or None
