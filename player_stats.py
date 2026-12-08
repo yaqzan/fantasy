@@ -880,7 +880,7 @@ def calculate_overall_scores(player_stats, league, punt_categories=()):
     scored = [c for c in categories if c not in punt_categories]
     qualified = _qualified_pool(player_stats)
     projected = {p for p, s in player_stats.items() if s.get('GP_proj', 0) >= PROJECTION_MIN_GAMES}
-    drafted = max(league.num_teams * league.roster_size, 1)
+    drafted = max(league.teams_alive * league.roster_size, 1)   # guillotine: the teams still playing
     pool_size = round(drafted * SCALING_POOL_FACTOR)
 
     for n in TIMEFRAMES:
@@ -960,7 +960,8 @@ def auction_value_at(player_stats, league, name, delta, value_key='VALUE_proj'):
     eligible_key = 'ELIGIBLE' + value_key.split('VALUE', 1)[1]
     ranked = sorted((p for p, s in player_stats.items() if s.get(eligible_key) and value_key in s),
                     key=lambda p: player_stats[p][value_key], reverse=True)
-    n = league.num_teams * league.roster_size
+    teams = league.teams_alive
+    n = teams * league.roster_size
     if len(ranked) <= n or name not in player_stats:
         return 1
     replacement = player_stats[ranked[n]][value_key]
@@ -969,7 +970,7 @@ def auction_value_at(player_stats, league, name, delta, value_key='VALUE_proj'):
     total = sum(surplus(p) for p in ranked[:n])
     if not total:
         return 1
-    return 1 + round(surplus(name, delta) / total * (league.num_teams * league.budget - n))
+    return 1 + round(surplus(name, delta) / total * (teams * league.budget - n))
 
 
 def add_fantasy_points(player_stats, league):
@@ -986,7 +987,7 @@ def add_fantasy_points(player_stats, league):
 def calculate_auction_values(player_stats, league, price_exponent=None, value_key='VALUE', out_key='AUCTION_VALUE'):
     """Whole-dollar auction values by value over replacement, written to `out_key`.
 
-    The num_teams x roster-size players who get drafted each cost at least $1. The rest of the
+    The teams_alive x roster-size players who get drafted each cost at least $1. The rest of the
     league's money is split by how far each sits above replacement (the best player left
     undrafted), raised to `price_exponent`: 1 is linear, above 1 pays stars more. The default is
     the league's draft.price_exponent. Undrafted players are $1. Rounded so the drafted players
@@ -1008,7 +1009,8 @@ def calculate_auction_values(player_stats, league, price_exponent=None, value_ke
         stats[out_key] = 1
     ranked = sorted((p for p, stats in player_stats.items() if stats.get(eligible_key, True)),
                     key=lambda p: player_stats[p].get(value_key, 0), reverse=True)
-    drafted = ranked[:league.num_teams * league.roster_size]
+    teams = league.teams_alive   # num_teams, less a guillotine league's eliminated teams
+    drafted = ranked[:teams * league.roster_size]
     if not drafted:
         return
     undrafted = ranked[len(drafted):]
@@ -1017,12 +1019,12 @@ def calculate_auction_values(player_stats, league, price_exponent=None, value_ke
     surplus = {p: (max(player_stats[p][value_key] - replacement, 0.0) * _games_share(player_stats[p], value_key)) ** price_exponent
                for p in drafted}
     total_surplus = sum(surplus.values())
-    spend = max(league.num_teams * league.budget - len(drafted), 0)
+    spend = max(teams * league.budget - len(drafted), 0)
     exact = {p: 1 + (surplus[p] / total_surplus * spend if total_surplus else spend / len(drafted))
              for p in drafted}
     # Largest remainder: floor everything, then hand the leftover dollars to the biggest fractions.
     dollars = {p: int(v) for p, v in exact.items()}
-    leftover = league.num_teams * league.budget - sum(dollars.values())
+    leftover = teams * league.budget - sum(dollars.values())
     for p in sorted(drafted, key=lambda p: exact[p] - dollars[p], reverse=True)[:max(leftover, 0)]:
         dollars[p] += 1
     for p, v in dollars.items():

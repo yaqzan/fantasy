@@ -453,7 +453,7 @@ def league_scale(league):
     def build():
         stats = league_stats(league)
         n = '' if any(s.get('ELIGIBLE') for s in stats.values()) else '_proj'
-        size = round(league.num_teams * league.roster_size * SCALING_POOL_FACTOR)
+        size = round(league.teams_alive * league.roster_size * SCALING_POOL_FACTOR)
         pool = sorted((s for s in stats.values() if s.get(f'ELIGIBLE{n}')),
                       key=lambda s: s.get(f'VALUE{n}') or 0, reverse=True)[:size]
         avg = lambda stat: mean((s.get(f'{stat}{n}') or 0) for s in pool) if pool else 0.0

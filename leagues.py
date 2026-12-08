@@ -273,6 +273,16 @@ class LeagueConfig:
     claims_per_week = property(lambda self: max(self.settings['waivers']['claims_per_week'], 1))
     stage_weeks = property(lambda self: list(self.settings['elimination']['stage_weeks']))
     is_guillotine = property(lambda self: bool(self.settings['elimination']['stage_weeks']))
+
+    @property
+    def teams_alive(self):
+        """Teams still playing: `num_teams` less a guillotine league's eliminated teams. Player value pools,
+        replacement level and auction $ count these (leagues.md "Guillotine leagues"); ordinary leagues: num_teams."""
+        if not self.is_guillotine:
+            return self.num_teams
+        cut = FantasyTeam.select().where((FantasyTeam.league == self.id) & FantasyTeam.eliminated_stage.is_null(False)).count()
+        return max(self.num_teams - cut, 1)
+
     platform = property(lambda self: self.settings['platform'])
     platform_league_id = property(lambda self: self.settings['platform_league_id'])
 

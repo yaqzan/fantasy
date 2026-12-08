@@ -256,7 +256,7 @@ stats) is shared by all leagues.
   and of the league-average opponent; Standings marks the bottom `per_stage` rows. Records aren't
   imported, so the red rows are the power ranking's guess, not the real stage standings. **Valuation counts
   teams alive** (`LeagueConfig.teams_alive` = `num_teams` less eliminated teams; ordinary leagues: `num_teams`): z-score
-  pool, OVR, rest-of-season replacement, auction $ and Daily Leaders' scale (its 1-hour cache lags an eliminate). Fewer
+  pool, OVR, rest-of-season replacement, auction $ and Daily Leaders' scale (Daily Leaders and the player card share a 1-hour stats cache keyed on settings, so both lag an eliminate by up to an hour). Fewer
   teams = a shallower pool, so replacement rises and free agents' value / $ / ROS fall (2026-12-08, 10 of 14 alive: pool
   252 -> 180, the top free agents' Z-VALUE about 1.1 lower; ranks barely move). Pickup gains (expected categories won) don't use the team count. `waivers.faab_budget` /
   `faab_per_stage` are settings only: not shown, not enforced, spending isn't tracked.

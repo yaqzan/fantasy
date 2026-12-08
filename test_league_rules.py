@@ -78,7 +78,7 @@ def test_minimums_upgrade_to_slots():
 
 def test_auction_values_skip_ineligible_players():
     """A high per-game value on too few (projected) games is not priced: $1, and the money goes to the rest."""
-    league = SimpleNamespace(num_teams=2, roster_size=2, budget=10, price_exponent=1.0)
+    league = SimpleNamespace(num_teams=2, teams_alive=2, roster_size=2, budget=10, price_exponent=1.0)
     stats = {'thin': {'VALUE_proj': 9.0, 'GP_proj': 10, 'ELIGIBLE_proj': False}}
     stats.update({f'p{i}': {'VALUE_proj': float(5 - i), 'GP_proj': 82, 'ELIGIBLE_proj': True} for i in range(6)})
     calculate_auction_values(stats, league, value_key='VALUE_proj', out_key='A')
@@ -89,7 +89,7 @@ def test_auction_values_skip_ineligible_players():
 
 def test_auction_value_at_prices_extra_value():
     from player_stats import auction_value_at
-    league = SimpleNamespace(num_teams=1, roster_size=3, budget=88, price_exponent=1.0)
+    league = SimpleNamespace(num_teams=1, teams_alive=1, roster_size=3, budget=88, price_exponent=1.0)
     stats = {'full': {'VALUE_proj': 5.0, 'GP_proj': 82, 'ELIGIBLE_proj': True},
              'half': {'VALUE_proj': 5.0, 'GP_proj': 41, 'ELIGIBLE_proj': True},
              'low': {'VALUE_proj': 1.0, 'GP_proj': 82, 'ELIGIBLE_proj': True},
@@ -102,7 +102,7 @@ def test_auction_value_at_prices_extra_value():
 
 def test_projection_prices_count_projected_games():
     """Same per-game value, half the projected games: about half the surplus $."""
-    league = SimpleNamespace(num_teams=1, roster_size=3, budget=88, price_exponent=1.0)
+    league = SimpleNamespace(num_teams=1, teams_alive=1, roster_size=3, budget=88, price_exponent=1.0)
     stats = {'full': {'VALUE_proj': 5.0, 'GP_proj': 82, 'ELIGIBLE_proj': True},
              'half': {'VALUE_proj': 5.0, 'GP_proj': 41, 'ELIGIBLE_proj': True},
              'low': {'VALUE_proj': 1.0, 'GP_proj': 82, 'ELIGIBLE_proj': True},
