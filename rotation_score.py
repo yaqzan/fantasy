@@ -3,7 +3,7 @@
   python rotation_score.py [--days 14]
 
 P(play) calibration by bin, minutes error (baseline vs minutes-if-plays for players who played, team-normalised
-exp for everyone), and the Opp check: players the model gave Opp >= 2 against the rest, mean (actual - baseline).
+exp for everyone), the week-clock minutes the Tonight tab shows (week_mif), and the Opp check: players the model gave Opp >= 2 against the rest, mean (actual - baseline).
 This is the only honest test of the live feature: the logged inputs are the real pregame ones.
 """
 import sys
@@ -31,9 +31,12 @@ def main():
             played = sum(1 for p in s if lines.get((p.player_id, p.game_date), 0) > 0)
             print(f'  P(play) {lo:.2f}-{min(hi, 1):.2f}: n={len(s):4d}  predicted {sum(p.p_play for p in s) / len(s):.2f}  played {played / len(s):.2f}')
     played = [p for p in picks if lines.get((p.player_id, p.game_date), 0) > 0 and p.base]
-    mae = lambda f, rows: sum(abs(f(p) - lines[(p.player_id, p.game_date)]) for p in rows) / len(rows)
+    mae = lambda f, rows: sum(abs(f(p) - lines.get((p.player_id, p.game_date), 0)) for p in rows) / len(rows)   # no line = did not play
     if played:
         print(f'  played-only minutes MAE: baseline {mae(lambda p: p.base, played):.2f}  minutes-if-plays {mae(lambda p: p.mif, played):.2f}  (n={len(played)})')
+    wk = [p for p in played if p.week_mif is not None]   # what the Tonight tab shows (MIN_week + opp_week); older rows have none
+    if wk:
+        print(f'  week mif (Tonight tab) MAE {mae(lambda p: p.week_mif, wk):.2f}  vs baseline {mae(lambda p: p.base, wk):.2f}  minutes-if-plays {mae(lambda p: p.mif, wk):.2f}  (n={len(wk)}; backtest 4.61 vs 4.78)')
     allp = [p for p in picks if p.exp is not None and p.base and p.base >= 5]
     if allp:
         print(f'  all-active exp MAE {mae(lambda p: p.exp, allp):.2f}  vs P(play) x baseline {mae(lambda p: p.p_play * p.base, allp):.2f}  (n={len(allp)})')

@@ -241,6 +241,8 @@ class RotationPick(BaseModel):
     base = FloatField(null=True)
     mif = FloatField(null=True)      # minutes if he plays
     opp = FloatField(null=True)      # the injury terms of mif
+    opp_week = FloatField(null=True) # mif's delta vs the week clock (MIN_week)
+    week_mif = FloatField(null=True) # MIN_week + opp_week: the minutes the Tonight tab shows (nba_rotation.week_mif)
     rate_pct = FloatField(null=True) # % lift in his FPTS/min from teammates out (nba_rotation.RATE_PER_10)
     exp = FloatField(null=True)      # team-normalised expected minutes
     starter = BooleanField()

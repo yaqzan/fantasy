@@ -382,11 +382,34 @@ def tonight_doubtful(doubtful, today):
     return {n: c for n, c in doubtful.items() if n not in drop} if drop else doubtful
 
 
+def week_mif(r, stats):
+    """Tonight's minutes if he plays on the week clock: MIN_week + the entry's `opp_week` (floored at 0), or None when
+    the entry is inactive / has no `opp_week`, he has no MIN_week (no games yet) or his projected minutes are under 4.
+    `r` = the poller entry, `stats` = his player_stats line. Shared by /api/fantasy (app._rotation_json: the Tonight
+    minutes) and log_picks (`week_mif`, scored by rotation_score.py), so the logged number is the displayed one."""
+    mins, week = stats.get('MIN_projected'), stats.get('MIN_week')
+    if not r or r.get('inactive') or r.get('opp_week') is None or week is None or not mins or mins < 4:
+        return None
+    return max(week + r['opp_week'], 0.0)
+
+
 def log_picks(day, players, ctx):
-    """Keep what we said before tip-off (rows for games that have not started), to score later."""
-    from fantasy_database import DB, RotationPick
+    """Keep what we said before tip-off (rows for games that have not started), to score later. `week_mif` = what the
+    Tonight tab shows (week_mif above); it needs player_stats (MIN_week), skipped with a note if that can't be built."""
+    from fantasy_database import DB, Player, RotationPick
+    stats = {}
+    try:
+        from player_stats import load_player_stats
+        by_name = load_player_stats()
+        stats = {p.id: by_name[p.name] for p in Player.select(Player.id, Player.name).where(Player.id.in_(list(players)))
+                 if p.name in by_name and by_name[p.name].get('NBA_ID') == p.id}   # same-name players: only the one the app shows
+    except Exception as e:
+        print(f'rotation: week minutes {e}')
+    wm = {pid: week_mif(v, stats[pid]) for pid, v in players.items() if pid in stats}
     rows = [{'game_date': day, 'player_id': pid, 'team': v['team'], 'p_play': v.get('p_model', v['p']), 'base': v.get('base'), 'mif': v.get('mif'),
-             'opp': v.get('opp'), 'rate_pct': v.get('rate_pct'), 'exp': v.get('exp'), 'starter': v.get('starter', False),
+             'opp': v.get('opp'), 'opp_week': v.get('opp_week'),
+             'week_mif': None if wm.get(pid) is None else round(wm[pid], 1),
+             'rate_pct': v.get('rate_pct'), 'exp': v.get('exp'), 'starter': v.get('starter', False),
              'lineup_status': 'Confirmed' if v.get('confirmed') else 'Expected', 'injury_status': ctx.injury.get(pid),
              'logged_at': datetime.now()} for pid, v in players.items() if v['game_status'] == 1]
     if rows:

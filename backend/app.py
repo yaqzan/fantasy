@@ -368,10 +368,10 @@ def _rotation_json(r, stats, points):
     minutes"). No MIN_week (no games yet) or no `opp_week`: the poller's own numbers stay. No surge lift (removed
     2026-12-08, owner: neutral, and it broke the match; rotation.md). In points leagues `fpts` (expected FPTS tonight if he plays: projected FPTS x mif / projected minutes, clipped .5-2 like
     the optimizer) and `gain` (that minus his projected FPTS). The "Tonight" sort is p x fpts."""
-    fp, mins, week = stats.get('FPTS_projected'), stats.get('MIN_projected'), stats.get('MIN_week')
-    on_week = bool(r and not r.get('inactive') and r.get('opp_week') is not None and week is not None and mins and mins >= 4)
+    fp, mins = stats.get('FPTS_projected'), stats.get('MIN_projected')
+    mif = rotation.week_mif(r, stats)   # shared with nba_rotation.log_picks (week_mif column)
+    on_week = mif is not None
     if on_week:
-        mif = max(week + r['opp_week'], 0.0)
         r = {**r, 'mif': round(mif, 1), 'opp': round(max(-rotation.ROLE_OPP_CAP, min(rotation.ROLE_OPP_CAP, mif - mins)), 1)}
     if not r or r.get('inactive') or not points:
         return r
