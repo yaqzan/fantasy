@@ -505,8 +505,6 @@ def score_line(line, league, scale):
 PACE_MIN_MINUTES = 6        # no pace call on a shorter stint
 PACE_THRESHOLD = 1.5        # |pace| for an arrow (see pace)
 MINUTES_UP_RATIO, MINUTES_UP_MIN = 1.25, 5   # minutes flag: 25% and 5 minutes over his usual
-STREAK_GAMES = 10
-STREAK_POINTS = 8           # last-10 OVR vs season OVR (0-100 display scale, 10 = 1 SD of value)
 PACE_SKIP = {'WIN%', 'DD2', 'TD3', 'PLUS_MINUS'}  # team results and thresholds don't pro-rate
 
 
@@ -560,15 +558,19 @@ def pace(line, base, league, scale):
 
 
 def signals(line, base, league, scale, streaks_on, preseason=False):
-    """{pace, pace_signal, min_usual, minutes_up, streak} for one stat line; base = his stats row."""
+    """{pace, pace_signal, min_usual, minutes_up, streak, trend} for one stat line; base = his stats row."""
+    from player_stats import TREND_SHOW, week_trend
     if not base:
-        return {'pace': None, 'pace_signal': None, 'min_usual': None, 'minutes_up': False, 'streak': None}
+        return {'pace': None, 'pace_signal': None, 'min_usual': None, 'minutes_up': False, 'streak': None, 'trend': None}
     p = pace(line, base, league, scale)
     usual = base.get('MIN_proj') or 0
     streak = None
-    if streaks_on and (base.get('GP') or 0) >= STREAK_GAMES:
-        diff = (base.get('SCORE_10') or 0) - (base.get('SCORE') or 0)
-        streak = 'hot' if diff >= STREAK_POINTS else 'cold' if diff <= -STREAK_POINTS else None
+    # The same read as Player Rankings' badge (player_stats.week_trend): his week-clock minutes vs his projection, in
+    # FPTS a game in points leagues. The old last-10 vs season OVR gap was mostly noise (projections.md "Quick reads").
+    t = week_trend(base, league.is_points) if streaks_on else None
+    if t:
+        diff = t['fpts'] if league.is_points and t.get('fpts') is not None else t['min']   # as PlayerTable
+        streak = 'hot' if diff >= TREND_SHOW else 'cold' if diff <= -TREND_SHOW else None
     return {
         'pace': p,
         'pace_signal': None if p is None else 'up' if p >= PACE_THRESHOLD else 'down' if p <= -PACE_THRESHOLD else None,
@@ -577,6 +579,7 @@ def signals(line, base, league, scale, streaks_on, preseason=False):
         'minutes_up': (not preseason and bool(usual) and line['MIN'] >= usual * MINUTES_UP_RATIO
                        and line['MIN'] - usual >= MINUTES_UP_MIN),
         'streak': streak,
+        'trend': t,
     }
 
 

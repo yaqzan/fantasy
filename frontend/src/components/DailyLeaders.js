@@ -6,6 +6,17 @@ import OwnerChip from './OwnerChip';
 import WaiverChip from './WaiverChip';
 import { BOX_COLUMNS, OWNER_FILTERS, orderColumns, paceMark, valueClass, fptsClass, paceDeltaClass, inGame, cellText, zAura, keepRow, isMine, ownerKey, orderGames, ownerKeys, toggleOwner, sortRows, defaultSort, paceRanks, worstDrag } from '../dailyLeaders';
 
+// 🔥/🧊 (daily_leaders.signals 'streak', 'trend'): the same read as Player Rankings' badge, his minutes over his last
+// few games (the week clock) against his running projection, in FPTS a game in points leagues. Held for the next week.
+const trendTip = (p) => {
+  const t = p.trend;
+  if (!t) return undefined;
+  const pts = t.fpts != null;
+  const d = pts ? t.fpts : t.min;
+  return `Next few games: ${d > 0 ? '+' : ''}${d.toFixed(1)} ${pts ? 'FPTS' : 'minutes'} a game against his running projection `
+    + `(${t.week} minutes a game lately vs ${t.proj}). Trends like this have held for the next week, not the rest of the season.`;
+};
+
 // Every stat line of a day, live, ranked by the selected league's scoring (points leagues: their
 // fantasy points; category leagues: summed per-category z, see daily_leaders.py). My players are
 // highlighted, other teams' dimmed, free agents plain. The server refetches ESPN at most every
@@ -418,7 +429,7 @@ const DailyLeaders = ({ config }) => {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1 min-w-0">
                             <PlayerName id={p.player_id} name={p.name} className={`font-medium truncate min-w-0 ${mine ? 'text-mine' : p.vs_me ? 'text-opp' : 'text-white'}`} />
-                            {p.streak && <span className="shrink-0 text-[11px]" title={p.streak === 'hot' ? 'Last 10 games well above his season' : 'Last 10 games well below his season'}>{p.streak === 'hot' ? '🔥' : '🧊'}</span>}
+                            {p.streak && <span className="shrink-0 text-[11px]" title={trendTip(p)}>{p.streak === 'hot' ? '🔥' : '🧊'}</span>}
                           </div>
                           <div className="text-[11px] text-gray-400 flex items-center gap-1 whitespace-nowrap overflow-hidden">
                             <span>{p.team}<span className="hidden sm:inline"> vs {p.opp}</span> · </span>

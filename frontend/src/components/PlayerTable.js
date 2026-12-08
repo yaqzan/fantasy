@@ -3,6 +3,7 @@ import { PlayerName } from './PlayerCard';
 import usePlayerValues from '../usePlayerValues';
 import { weekRange } from '../weeks';
 import OwnerChip from './OwnerChip';
+import { DayPill } from './WaiverChip';
 import { orderColumns, zAura } from '../dailyLeaders';
 
 // The in-season player table (draft mode renders DraftBoard instead).
@@ -18,7 +19,7 @@ const percentileZ = (score) => {
   return q < 0.5 ? -z : z;
 };
 // Points leagues: columns after FPTS. 'Vs proj' = this season's average against the preseason projection; L5/L10 the recent averages.
-const RECENT = [['5', 'L5', 'Last 5 games'], ['10', 'L10', 'Last 10 games']];  // [n, label, title]; sorts on stats.FPTS.value_<n>
+const RECENT = [['3', 'L3', 'Last 3 games'], ['5', 'L5', 'Last 5 games'], ['10', 'L10', 'Last 10 games']];  // [n, label, title]; sorts on stats.FPTS.value_<n>
 const RECENT_DELTA_PER_SD = 4;   // FPTS a game that a recent average may sit from the season average per aura SD
 const deltaClass = (d) => d >= 3 ? 'text-green-400' : d >= 1 ? 'text-green-300' : d <= -3 ? 'text-red-400' : d <= -1 ? 'text-orange-300' : 'text-gray-400';
 // The running projection's FPTS a game minus the preseason projection's (null until both exist): the Δ column and its
@@ -28,9 +29,9 @@ const fptsDelta = (p) => {
   const f = p.stats?.FPTS || {};
   return f.value_proj && f.value_projected && p.games_played ? f.value_projected - f.value_proj : null;
 };
-// Rotation model (nba_rotation.py + role_minutes.py): tonight's minutes if he plays (mif), the change from teammates
-// who are out or back against what his projection carries (opp: the role change only; the optimizer's factor also has
-// the week minutes clock), why (one line), his chance
+// Rotation model (nba_rotation.py + role_minutes.py): tonight's minutes if he plays (mif: the week minutes clock + the
+// change from teammates who are out or back, as the optimizer), opp = mif against what his projection carries, why
+// (one line), his chance
 // of playing (p). Points leagues: fpts = expected FPTS tonight if he plays, gain = vs his projection. Only players
 // whose team has a posted lineup carry one. rotation_opp / rotation_tonight sort them.
 const RISK_P = 0.6;
@@ -96,9 +97,9 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
   };
 
   // Hot/cold: his minutes over his last few games (the week clock) against his running projection's, as FPTS a game
-  // in points leagues, minutes in category leagues (backend _trend_json). A gap like this carried in full into the
+  // in points leagues, minutes in category leagues (player_stats.week_trend). A gap like this carried in full into the
   // next week in the 2023-26 backtest, and nothing extra into the rest of the season.
-  const TREND_SHOW = 2;
+  const TREND_SHOW = 2;   // player_stats.TREND_SHOW (Daily Leaders' badge uses the same)
   const getHotColdIndicator = (player) => {
     const t = player.trend;
     if (!t) return null;
@@ -262,7 +263,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
               })}
               {rotationOn && (
                 <th className={`table-header text-center ${STAT_W} !px-0 sm:!px-1 sm:w-14 cursor-pointer hover:text-white whitespace-nowrap`} onClick={() => handleSort('rotation_opp')}
-                    title={`Opportunity tonight: extra minutes from teammates who are out, per the NBA lineup sheet (as of ${config.rotation_as_of?.slice(11, 16) || '?'}). Click to sort.`}>
+                    title={`Opportunity tonight: minutes against his projection, from his last few games and teammates who are out or back, per the NBA lineup sheet (as of ${config.rotation_as_of?.slice(11, 16) || '?'}). Click to sort.`}>
                   Opp<span className="hidden sm:inline ml-1"><SortIcon columnKey="rotation_opp" /></span>
                 </th>
               )}
@@ -294,7 +295,8 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
               const mine = player.fantasy_team?.abbreviation === config?.MY_TEAM_ABV;
               const taken = player.fantasy_team?.abbreviation && !mine;
               const bg = mine ? 'bg-row-mine' : 'bg-gray-800 group-hover:bg-row-hover';
-              const fade = taken ? 'opacity-40' : '';
+              const onWaivers = !player.drafted && !!player.waiver_until;
+              const fade = taken || onWaivers ? 'opacity-40' : '';
               const rank = customScores[player.name]?.custom_z_rank || getOverallRank(player);
               const weeks = [config.current_week, config.next_week].map((week, i) => week && player[i ? 'next_week_games' : 'current_week_games'] !== undefined
                 ? { n: player[i ? 'next_week_games' : 'current_week_games'], range: weekRange(week) } : null).filter(Boolean);
@@ -312,6 +314,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1 min-w-0">
                         <PlayerName id={player.id} name={player.name} className={`font-medium truncate min-w-0 ${mine ? 'text-mine' : 'text-white'}`} />
+                        {onWaivers && <DayPill day={player.waiver_until} />}
                         <span className="shrink-0 text-[11px]">{getHotColdIndicator(player)}</span>
                         {!player.is_injured && player.injury_status && player.injury_status !== 'NA' && (
                           <span className="shrink-0 inline-flex items-center px-1.5 py-px rounded-full text-[10px] leading-tight font-semibold text-white whitespace-nowrap bg-amber-600"
@@ -376,7 +379,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                   // (zAura), the percentile sits muted beside (desktop) or under (phone) it.
                   const aura = zAura(percentileZ(displayScore));
                   return (
-                    <td key={category} className={`px-px sm:px-1 py-1 text-center tabular-nums whitespace-nowrap ${STAT_W} ${isPunted || taken ? 'opacity-40' : ''}`}
+                    <td key={category} className={`px-px sm:px-1 py-1 text-center tabular-nums whitespace-nowrap ${STAT_W} ${isPunted || taken || onWaivers ? 'opacity-40' : ''}`}
                         title={`${CATEGORY_FULL[category]}: percentile ${displayScore}`}>
                       <div className="flex flex-col sm:flex-row items-center justify-center sm:gap-1.5 leading-tight">
                         <span className="text-xs sm:text-sm text-gray-200" style={aura ? { color: aura.color, textShadow: aura.glow, fontWeight: aura.weight } : undefined}>

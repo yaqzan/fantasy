@@ -207,7 +207,7 @@ def _add_projections(player_stats, preseason, team_win):
     choice the app uses: the line moved by his preseason games (preseason.adjust), then updated by his real games this
     season (inseason.project: minutes and per-minute rates on their own clocks, the prior fading slowly), so early
     samples don't swing him around and a real role change shows. MIN_week: minutes a game over his next few games
-    (inseason.week_minutes, a faster clock; only role_minutes.factors reads it). Players with no line keep the old recent-form numbers
+    (inseason.week_minutes, a faster clock: role_minutes.factors, the Tonight numbers, week_trend). Players with no line keep the old recent-form numbers
     (half the season, half the last 10) in '_projected'. Also GP_ros / ROS_SHARE / TEAM_LEFT: his expected games over
     the rest of the season (_availability)."""
     from projections import player_lines, season_label
@@ -253,6 +253,24 @@ def _add_projections(player_stats, preseason, team_win):
                                                                                   team_name in played_today)
         if line.get('exp') is not None:
             stats['NBA_YEAR'] = line['exp'] + 1   # 3 = entering his third season
+
+
+TREND_SHOW = 2.0   # |trend| (FPTS a game in points leagues, else minutes) that earns a 🔥/❄️ badge (PlayerTable TREND_SHOW too)
+
+
+def week_trend(stats, points):
+    """The hot/cold read, shared by Player Rankings and Daily Leaders: his minutes on the week clock (MIN_week:
+    inseason.week_minutes, his last few games) against THE projection's, and in points leagues the FPTS a game that is
+    worth at his projected per-minute rate. A gap like this carried in full into the next week in the 2023-26 backtest,
+    and nothing past what the projection already holds into the rest of the season (projections.md "Quick reads"; the
+    old last-5 / last-10 vs season badges carried 30% / 14%). None without games or under 4 projected minutes."""
+    week, mins = stats.get('MIN_week'), stats.get('MIN_projected')
+    if week is None or not mins or mins < 4:
+        return None
+    out = {'min': round(week - mins, 1), 'week': round(week, 1), 'proj': round(mins, 1)}
+    if points and stats.get('FPTS_projected'):
+        out['fpts'] = round(stats['FPTS_projected'] * (week / mins - 1), 1)
+    return out
 
 
 # populates a full dictionary of player stats from the db

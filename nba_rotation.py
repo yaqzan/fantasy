@@ -207,12 +207,14 @@ def compute_team(team, pl, ctx, model):
             continue
         x = (pm['intercept'] + pm['coef'][0] * b + pm['coef'][1] * s + pm['coef'][2] * ctx.dnp6(p)
              + pm['coef'][3] * freed / 48 + pm['coef'][4] * len(active))
-        pp = _sigmoid(x) * chance.get(p, 1.0)
+        pp = _sigmoid(x) * chance.get(p, 1.0)   # the model's P(play): logged and scored, not shown
         g = ctx.groups.get(p)
         opp = min(newfree * (mm['new_starter'] if s else mm['new_bench']) + (same[g] * mm['same_group'] if g else 0.0), OPP_CAP)
         mif = b + mm['intercept'] + mm['starter'] * s + opp
         st5, n5 = ctx.started_recently(p)
-        res[p] = {'p': round(pp, 2), 'mif': round(max(mif, 0), 1), 'base': round(b, 1), 'opp': round(opp, 1),
+        # Shown `p` = healthy (1.0) unless an injury status says otherwise (owner 2026-11-09: no discount for an
+        # unconfirmed lineup or ordinary DNP risk); `p_model` keeps the logistic for the calibration log.
+        res[p] = {'p': round(chance.get(p, 1.0), 2), 'p_model': round(pp, 2), 'mif': round(max(mif, 0), 1), 'base': round(b, 1), 'opp': round(opp, 1),
                   'rate_pct': round(RATE_PER_10 * min(newfree, OPP_CAP), 2),
                   'starter': bool(s), 'promoted': bool(s and n5 >= 3 and st5 <= 1), 'confirmed': ls == 'Confirmed',
                   'out': out_names}
@@ -230,6 +232,7 @@ def compute_day(day, games, ctx=None, model=None):
     """{pid: dict} for every team-game of the day (games: the lineups JSON 'games')."""
     ctx = ctx or Context(day)
     model = model or load_model()
+    _apply_espn_status(day, ctx)
     out = {}
     sheet, teams = {}, []
     for g in games:
@@ -240,13 +243,78 @@ def compute_day(day, games, ctx=None, model=None):
             pl = {p['personId']: (p['rosterStatus'] == 'Active', bool(p['position']), p.get('lineupStatus')) for p in t['players']}
             team = norm_team(t['teamAbbreviation'])
             if any(s for _, s, _ in pl.values()):   # lineup posted
+                _add_unlisted_bench(pl, team, day, ctx)
                 teams.append(team)
                 sheet.update({p: (a, s, ls == 'Confirmed') for p, (a, s, ls) in pl.items()})
             for pid, v in compute_team(team, pl, ctx, model).items():
                 v['game_id'], v['game_status'], v['team'] = g['gameId'], g.get('gameStatus') or 1, team
                 out[pid] = v
     role_opp(day, sheet, teams, out)
+    _mark_cleared(day, out, ctx)
     return out
+
+
+FULL_SHEET = 10   # a team sheet with fewer players than this lists only the "Expected" starters, no bench
+
+
+def _add_unlisted_bench(pl, team, day, ctx):
+    """The pregame sheet lists only the 5 starters until the NBA confirms it (2026-11-09: 84 rows for the slate; the
+    confirmed sheet has ~17 per team). Add the team's other roster players (players.team) as non-starters, Active unless
+    Yahoo says O/INJ, so bench streamers who gain from an absent teammate show up before tip-off. Mutates `pl`."""
+    if len(pl) >= FULL_SHEET:
+        return
+    try:
+        import role_minutes
+        s = role_minutes.season(day)
+        members = s.members_now(team) if s is not None else ()
+    except Exception as e:
+        print(f'rotation: bench fill {team}: {e}')
+        return
+    for p in members:
+        if p not in pl:
+            pl[p] = (ctx.injury.get(p) not in OUT_STATUSES, False, None)
+
+
+def _apply_espn_status(day, ctx):
+    """ESPN's injury report fills in a status Yahoo lacks (owner 2026-11-09: trust the injury updates we pull):
+    Day-To-Day or a game-time decision = 'DTD' (the usual 50%), Out until after `day` = 'O'. Yahoo's tag wins."""
+    try:
+        import injury_reports
+        from fantasy_team_helper import espn_day_to_day
+        reports = injury_reports.latest(day)
+        dtd = espn_day_to_day(day)
+    except Exception as e:
+        print(f'rotation: injury reports {e}')
+        return
+    for pid, r in reports.items():
+        if ctx.injury.get(pid) and not (pid in dtd and ctx.injury[pid] in OUT_STATUSES):
+            continue   # Yahoo's tag wins, except ESPN's "questionable/GTD" over a Yahoo Out (owner: trust ESPN's report)
+        back = r.get('return_date')
+        if pid in dtd:
+            ctx.injury[pid] = 'DTD'
+        elif r.get('status') == 'Out' and (back is None or back > day):
+            ctx.injury[pid] = 'O'
+        elif r.get('status') == 'Out':
+            ctx.injury[pid] = 'DTD'   # due back today
+
+
+def _mark_cleared(day, out, ctx):
+    """Absence from ESPN's injury report is inference of "playing" (owner 2026-11-09): an Active starter on a posted
+    sheet with no Yahoo status who is not on today's report shows as confirmed (`confirmed`, `cleared`) even while the
+    NBA sheet still says Expected. Re-derived every refresh, so a later report that lists him (or a Yahoo tag) undoes it.
+    No report rows at all = not ingested = nothing is inferred."""
+    try:
+        import injury_reports
+        reports = injury_reports.latest(day)
+    except Exception as e:
+        print(f'rotation: injury reports {e}')
+        return
+    if not reports:
+        return
+    for pid, v in out.items():
+        if v.get('starter') and not v.get('inactive') and not v.get('confirmed') and not ctx.injury.get(pid) and pid not in reports:
+            v['confirmed'] = v['cleared'] = True
+            v['p'] = 1.0
 
 
 ROLE_OPP_CAP = 10.0   # minutes shown either way
@@ -269,10 +337,12 @@ def role_opp(day, sheet, teams, out):
         r = rm.get(pid)
         if v.get('inactive') or r is None or v.get('base') is None:
             continue
-        # Opp = the optimizer's delta (vs what the projection carries); mif = the role model's own minutes, which beat
+        # Opp = the delta vs what the projection carries (logged as is; /api/fantasy shows MIN_week + opp_week instead,
+        # the optimizer's minutes); mif = the role model's own minutes, which beat
         # the shipped mif on the 10-27..11-02 replay (MAE 4.54 vs 4.69, baseline 5.01; base + shipped terms + this
         # delta was 4.79, so the two are not added)
         v['opp'] = round(max(-ROLE_OPP_CAP, min(ROLE_OPP_CAP, r['delta']['_projected'])), 1)
+        v['opp_week'] = round(r['delta']['_week'], 1)   # vs the week clock: /api/fantasy moves Tonight onto it (app._rotation_json)
         v['mif'] = r['exp']
         v['rm_exp'] = r['exp']
         v['why'] = r.get('why') or ''
@@ -315,7 +385,7 @@ def tonight_doubtful(doubtful, today):
 def log_picks(day, players, ctx):
     """Keep what we said before tip-off (rows for games that have not started), to score later."""
     from fantasy_database import DB, RotationPick
-    rows = [{'game_date': day, 'player_id': pid, 'team': v['team'], 'p_play': v['p'], 'base': v.get('base'), 'mif': v.get('mif'),
+    rows = [{'game_date': day, 'player_id': pid, 'team': v['team'], 'p_play': v.get('p_model', v['p']), 'base': v.get('base'), 'mif': v.get('mif'),
              'opp': v.get('opp'), 'rate_pct': v.get('rate_pct'), 'exp': v.get('exp'), 'starter': v.get('starter', False),
              'lineup_status': 'Confirmed' if v.get('confirmed') else 'Expected', 'injury_status': ctx.injury.get(pid),
              'logged_at': datetime.now()} for pid, v in players.items() if v['game_status'] == 1]

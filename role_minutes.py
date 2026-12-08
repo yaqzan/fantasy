@@ -344,6 +344,11 @@ class Season:
                 return 1.0
             if starter and confirmed:
                 return 0.0
+            # Absence from ESPN's injury report is inference of "playing" (owner 2026-11-09): an Expected starter with
+            # no Yahoo status and not on today's report is treated as in. Not set in stone: a new report that lists him
+            # (or a Yahoo tag) drops him straight back to the table below. The report must exist (empty = not ingested).
+            if starter and not self.injury.get(p) and ctx.get('reports') and p not in ctx['reports']:
+                return 0.0
         h = self.H(p) or 0.0
         streak = self.streak.get((team, p), 0)
         ab = self.m['absence']
@@ -569,7 +574,8 @@ def center(scen, wt, s):
 def tonight_day(day, sheet, teams):
     """{pid: scenario result + 'why'/'back'} for `teams` playing on `day`, with the NBA sheet {pid: (active, starter,
     confirmed)}: the live Opp column (nba_rotation.compute_day). delta['H'] = minutes vs his recent numbers (the fit),
-    delta['_projected'] = vs what THE projection's minutes carry (what the optimizer's factor uses; the Opp column)."""
+    delta['_projected'] = vs what THE projection's minutes carry, delta['_week'] = vs the week clock's (the optimizer's
+    factor and, on /api/fantasy, the Tonight numbers: MIN_week + this)."""
     s = season(day)
     if s is None:
         return {}
@@ -578,18 +584,19 @@ def tonight_day(day, sheet, teams):
     for team in teams:
         k = s.team_days(team, [day]).get(day)
         if k:
-            scen[(team, day)] = s.scenario(team, day, k, ctx, ('H', '_projected'))
+            scen[(team, day)] = s.scenario(team, day, k, ctx, ('H', WT, WEEK))
     center(scen, 'H', s)
-    center(scen, '_projected', s)
+    center(scen, WT, s)
+    center(scen, WEEK, s)
     out = {}
     for sc in scen.values():
         for pid, r in sc.items():
-            r['why'], r['back'] = reason_text(r, ctx['reports'], s)
+            r['why'], r['back'] = reason_text(r, ctx['reports'], s, day)
             out[pid] = r
     return out
 
 
-def reason_text(r, reports, s):
+def reason_text(r, reports, s, day):
     """('Duren out (back ~Nov 9): +6 min', '2026-11-09') from a scenario result: the absent teammate whose minutes
     reach him most. ('', None) when no single absence explains a minute or more."""
     if not r.get('reason'):
@@ -598,9 +605,20 @@ def reason_text(r, reports, s):
     pid = next((k for k, v in s.names.items() if v == name), None)
     rep = reports.get(pid) if pid is not None else None
     back = rep.get('return_date') if rep else None
-    when = f' (back ~{back:%b} {back.day})' if back else ''
-    sure = '' if p >= 0.95 else f' ({round(p * 100)}% out)'
-    return f'{_short(name)} out{when}{sure}: +{mins:.0f} min', back.isoformat() if back else None
+    # One word for his status, from the chance he sits (Yahoo's labels on the same scale: P .1, Q .5, D .8)
+    if p >= 0.95:
+        word = 'out' + (f' (back ~{back:%b} {back.day})' if back and back > day else '')
+    else:
+        word = 'probable' if p <= 0.15 else 'questionable' if p <= 0.7 else 'doubtful'
+    return f'{_short(name)} {word}: +{mins:.0f} min', back.isoformat() if back else None
+
+
+def _back_note(back, day):
+    """' (back ~Nov 12)' for a return date after the slate's `day`; ' (could return today)' when ESPN's date is that day
+    or earlier (a "back ~today" next to "out" reads as a contradiction: he is questionable, not out for good)."""
+    if not back:
+        return ''
+    return f' (back ~{back:%b} {back.day})' if back > day else ' (could return today)'
 
 
 def _short(name):
@@ -616,7 +634,7 @@ def _short(name):
 # earlier games "before" rests on (few = a noisy, low level, so more of the jump holds); 2013-14..2025-26 game logs,
 # surge >= 4, n = 68,176 (.horizon/minutes-surge/review/bt_ne.py 12 1, bucketed by earlier games; rotation.md "Minutes surge").
 SURGE_GAMES, SURGE_MIN, CAUSE_H = 3, 4.0, 12.0
-STALE_GAMES = 2          # he missed the team's last this many games or more: no surge shown (it is history, not a role)
+STALE_GAMES = 2         # he missed the team's last this many games or more: no surge shown (it is history, not a role)
 HOLD = {2: {'out': 1.05, 'back': 0.69, 'mixed': 0.87, 'none': 0.88},       # earlier games <= key
         5: {'out': 0.95, 'back': 0.56, 'mixed': 0.74, 'none': 0.68},
         10: {'out': 0.85, 'back': 0.43, 'mixed': 0.72, 'none': 0.70},
@@ -677,20 +695,20 @@ def surges(today=None):
         kind = 'none' if not cs else 'out' if all(still) else 'back' if not any(still) else 'mixed'
         rates = hold_rates(len(games) - SURGE_GAMES)
         out[p] = {'min': round(recent - before, 1), 'recent': round(recent, 1), 'before': round(before, 1), 'kind': kind,
-                  'hold': min(rates[kind], 1.0), 'causes': cs, 'why': _surge_why(kind, cs, rates)}
+                  'hold': min(rates[kind], 1.0), 'causes': cs, 'why': _surge_why(kind, cs, rates, today)}
     _surge_cache.clear()
     _surge_cache[today] = (s, time.time(), out)
     return out
 
 
-def _surge_why(kind, cs, rates):
+def _surge_why(kind, cs, rates, today):
     """One line: who is behind the jump and how much of it such jumps keep next game (a HOLD row)."""
     def pct(k):
         return 'all' if rates[k] >= 1.0 else f'~{rates[k]:.0%}'
 
     def named(c):
         b = date.fromisoformat(c['back']) if c['back'] else None
-        return c['name'] + (f' (back ~{b:%b} {b.day})' if b and c['p'] >= 0.5 else '')
+        return c['name'] + (_back_note(b, today) if b and c['p'] >= 0.5 else '')
     out_now = [named(c) for c in cs if c['p'] >= 0.5][:3]
     back_now = [c['name'] for c in cs if c['p'] < 0.5][:3]
     if kind == 'none':

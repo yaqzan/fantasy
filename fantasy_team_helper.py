@@ -176,10 +176,30 @@ def get_injured_players():
     return [player.name for player in Player.select(Player.name).where(Player.injury_status.in_(OUT_STATUSES))]
 
 
-def get_day_to_day_players():
-    """{name: chance he plays his next game} for the players Yahoo lists day-to-day."""
-    return {player.name: DAY_TO_DAY_CHANCE[player.injury_status] for player in
-            Player.select(Player.name, Player.injury_status).where(Player.injury_status.in_(list(DAY_TO_DAY_CHANCE)))}
+def espn_day_to_day(day=None):
+    """{player id: 'DTD'} for players ESPN's injury report lists Day-To-Day or a game-time decision (its Out-with-a-date
+    rows are not here: Yahoo's O/INJ owns "out"). The one rule behind the Tonight tab, the role model and the optimizer
+    (owner 2026-11-09: trust ESPN's report; a player not on it is healthy)."""
+    try:
+        import injury_reports
+        reports = injury_reports.latest(day)
+    except Exception as e:
+        print(f'espn_day_to_day: {e}')
+        return {}
+    return {pid: 'DTD' for pid, r in reports.items()
+            if r.get('status') == 'Day-To-Day' or (r.get('status') == 'Out' and r.get('fantasy_status') == 'GTD')}
+
+
+def get_day_to_day_players(day=None):
+    """{name: chance he plays his next game} for the players Yahoo or ESPN lists day-to-day (Yahoo's tag wins)."""
+    out = {player.name: DAY_TO_DAY_CHANCE[player.injury_status] for player in
+           Player.select(Player.name, Player.injury_status).where(Player.injury_status.in_(list(DAY_TO_DAY_CHANCE)))}
+    espn = espn_day_to_day(day)
+    if espn:
+        for p in Player.select(Player.id, Player.name, Player.injury_status).where(Player.id.in_(list(espn))):
+            if not p.injury_status:
+                out[p.name] = DAY_TO_DAY_CHANCE['DTD']
+    return out
 
 
 def get_available_players(league, player_stats):

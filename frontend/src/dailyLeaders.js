@@ -66,7 +66,7 @@ export const OWNER_FILTERS = [['all', 'All', 'All'], ['free', 'Available', 'Avai
 
 // A free agent with a positive signal: ahead of his per-minute pace, well over his usual minutes
 // while at least half an SD ahead of pace (extra minutes alone flagged a quarter of preseason
-// free agents), or on a hot last-10 streak. Preseason: pace only, and only for rotation players
+// free agents), or hot on the week minutes clock (streak, daily_leaders.signals). Preseason: pace only, and only for rotation players
 // (projected 15+ minutes); a deep reserve beating other reserves in the fourth quarter isn't one.
 export const PRESEASON_ROTATION_MIN = 15;
 // Never a night that hurt you (negative value; points leagues have no zero line).

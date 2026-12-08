@@ -14,10 +14,11 @@ from fantasy_database import (DB, Player, Team, FantasyTeam, FantasyTeamPlayer,
 from projections import season_label
 from player_stats import (draft_window, league_player_stats, calculate_auction_values, calculate_team_totals, week_schedule,
                           team_games, player_week_games, best_starters, small_sample_floor, auction_value_at,
-                          TEAM_DICT, STAT_SUFFIXES, what_if_line, default_stat_type)
+                          TEAM_DICT, STAT_SUFFIXES, what_if_line, default_stat_type, week_trend)
 from fantasy_config import TEAMNAMES, FPOINTS_SCORING
 from fantasy_team_helper import (get_current_fantasy_week_dates, get_week_info_from_schedule, get_next_week_dates,
-                                 league_team_ids, get_undroppable_players, set_league_flags, get_injured_players, OUT_STATUSES)
+                                 league_team_ids, get_undroppable_players, set_league_flags, get_injured_players, OUT_STATUSES,
+                                 get_waiver_ids)
 from leagues import (POINT_STATS, get_league, list_leagues, create_league, update_league, activate_league, delete_league,
                      generate_weeks, category_meta, CATEGORY_CATALOG, DEFAULT_SETTINGS, NotFound)
 from datetime import date, datetime, timedelta
@@ -244,6 +245,7 @@ def get_fantasy_players():
             drafted[ftp.player_name] = ftp.fantasy_team_id_id
             paid[ftp.player_name] = ftp.price
     undroppable = set(get_undroppable_players(league))
+    waivers = get_waiver_ids(league)   # {player id: the day he clears}; the Tonight tab shows these as "bid now", not "add"
     abbreviations = _team_abbreviations()
 
     # Games per NBA team this fantasy week and next
@@ -281,14 +283,14 @@ def get_fantasy_players():
         category_stats = {}
         for category in league.categories:
             values, scores = {}, {}
-            for period, suffix in (('season', ''), ('5', '_5'), ('10', '_10'), ('projected', '_projected'), ('proj', '_proj')):
+            for period, suffix in (('season', ''), ('3', '_3'), ('5', '_5'), ('10', '_10'), ('projected', '_projected'), ('proj', '_proj')):
                 value = stats.get(category + suffix, 0) or 0
                 values[period] = round(value * 100, 1) if CATEGORY_CATALOG[category].get('percent') else round(value, 2 if category in ('TECH', 'WIN%') else 1)
                 scores[period] = int(stats.get(f'SCORE-{category}{suffix}', 0))
             category_stats[category] = {
-                'value': values['projected'], 'value_season': values['season'], 'value_5': values['5'],
+                'value': values['projected'], 'value_season': values['season'], 'value_3': values['3'], 'value_5': values['5'],
                 'value_10': values['10'], 'value_projected': values['projected'], 'value_proj': values['proj'],
-                'score': scores['projected'], 'score_season': scores['season'], 'score_5': scores['5'],
+                'score': scores['projected'], 'score_season': scores['season'], 'score_3': scores['3'], 'score_5': scores['5'],
                 'score_10': scores['10'], 'score_projected': scores['projected'], 'score_proj': scores['proj'],
                 'is_inverse': category in league.inverse_categories,
             }
@@ -315,35 +317,39 @@ def get_fantasy_players():
             'fpts_range': list(fpts_range[player.id]) if player and player.id in fpts_range else None,
             'overall_rank': stats.get('Z-RANK_projected', 0),  # Default to projected
             'overall_rank_season': stats.get('Z-RANK', 0),
+            'overall_rank_3': stats.get('Z-RANK_3', 0),
             'overall_rank_5': stats.get('Z-RANK_5', 0),
             'overall_rank_10': stats.get('Z-RANK_10', 0),
             'overall_rank_projected': stats.get('Z-RANK_projected', 0),
             'overall_rank_proj': stats.get('Z-RANK_proj', 0),
             'z_score': round(stats.get('Z-SCORE_projected', 0), 1),  # Default to projected
             'z_score_season': round(stats.get('Z-SCORE', 0), 1),
+            'z_score_3': round(stats.get('Z-SCORE_3', 0), 1),
             'z_score_5': round(stats.get('Z-SCORE_5', 0), 1),
             'z_score_10': round(stats.get('Z-SCORE_10', 0), 1),
             'z_score_projected': round(stats.get('Z-SCORE_projected', 0), 1),
             'z_score_proj': round(stats.get('Z-SCORE_proj', 0), 1),
             'auction_value': stats.get('AUCTION_VALUE_projected', 0),  # Default to projected
             'auction_value_season': stats.get('AUCTION_VALUE', 0),
+            'auction_value_3': stats.get('AUCTION_VALUE_3', 0),
             'auction_value_5': stats.get('AUCTION_VALUE_5', 0),
             'auction_value_10': stats.get('AUCTION_VALUE_10', 0),
             'auction_value_projected': stats.get('AUCTION_VALUE_projected', 0),
             'auction_value_proj': stats.get('AUCTION_VALUE_proj', 0),
-            'trend': _trend_json(stats, points_league),
+            'trend': week_trend(stats, points_league),
             'is_injured': out,
             'injury_status': player.injury_status if player else None,  # Yahoo's: O/INJ out, Q/D/P/DTD day-to-day
             'injured_return': (player.injured_return if out else None),
             'injured_games': ((player.injured_games_to_miss or None) if out else None),
             'nba_year': stats.get('NBA_YEAR'),
-            'rotation': _rotation_json(rot_players.get(player.id) if player else None, stats, points_league),
+            'rotation': _rotation_json(rot_players.get(player.id) if player else None, stats, points_league, surge.get(player.id) if player else None),
             'surge': surge.get(player.id) if player else None,
             **_ros_json(stats, league),
             'what_if': _what_if_json(stats_all, league, player_name),
             'is_undroppable': player_name in undroppable,
             'drafted': team_id is not None,
             'fantasy_team': fantasy_teams.get(team_id),
+            'waiver_until': waivers[player.id].isoformat() if player and team_id is None and player.id in waivers else None,
             'drafted_at': None,
             'draft_price': paid.get(player_name),
         })
@@ -354,31 +360,32 @@ def get_fantasy_players():
                                'draft_window': draft_window()}})
 
 
-def _rotation_json(r, stats, points):
-    """The poller's tonight entry for a player (never mutated: it is shared state), plus in points leagues `fpts`
-    (expected FPTS tonight if he plays: his projected FPTS x tonight's minutes over his projected minutes: the
-    role change only; the optimizer also moves his base to the week minutes clock, projections.md "Week minutes") and `gain` (that minus his projected FPTS). The "Tonight" sort is p x fpts."""
+def _rotation_json(r, stats, points, surge=None):
+    """The poller's tonight entry for a player (never mutated: it is shared state), moved onto the week minutes clock so
+    Tonight matches the optimizer (role_minutes.factors): `mif` = MIN_week + the role delta against that clock
+    (`opp_week`), `opp` = that minus his projected minutes (capped +-10 for display). The week clock plus its delta
+    beat the role model's own minutes on the 2024-26 replay (MAE 4.61 vs 4.78 with the sheet; projections.md "Week
+    minutes"). No MIN_week (no games yet) or no `opp_week`: the poller's own numbers stay. Then the surge lift, and in
+    points leagues `fpts` (expected FPTS tonight if he plays: projected FPTS x mif / projected minutes, clipped .5-2 like
+    the optimizer) and `gain` (that minus his projected FPTS). The "Tonight" sort is p x fpts."""
+    fp, mins, week = stats.get('FPTS_projected'), stats.get('MIN_projected'), stats.get('MIN_week')
+    on_week = bool(r and not r.get('inactive') and r.get('opp_week') is not None and week is not None and mins and mins >= 4)
+    if on_week:
+        mif = max(week + r['opp_week'], 0.0)
+        r = {**r, 'mif': round(mif, 1), 'opp': round(max(-rotation.ROLE_OPP_CAP, min(rotation.ROLE_OPP_CAP, mif - mins)), 1)}
+    if r and not r.get('inactive') and surge and r.get('mif') is not None and r.get('opp') is not None:
+        # A recent minutes jump the minutes have not caught up with (Clayton 2026-11-09: 19.9 last 3 vs 16.4 projected):
+        # lift to what such jumps historically keep, before + hold x jump (role_minutes.HOLD). Only ever up. Kept on the week
+        # clock: on 2024-26 surge nights it moved MAE -0.08..+0.10 by kind, all rows -0.01..+0.02 (running-projection-v2).
+        lift = surge['before'] + surge['hold'] * surge['min'] - r['mif']
+        if lift > 0.3:
+            r = {**r, 'mif': round(r['mif'] + lift, 1), 'opp': round(r['opp'] + lift, 1), 'surge_lift': round(lift, 1)}
     if not r or r.get('inactive') or not points:
         return r
-    fp, mins = stats.get('FPTS_projected'), stats.get('MIN_projected')
     if not fp or not mins or mins < 4 or r.get('opp') is None:
         return r
-    f = min(max((mins + r['opp']) / mins, 0.5), 2.0)
+    f = min(max((r['mif'] if on_week else mins + r['opp']) / mins, 0.5), 2.0)   # mif: uncapped, as the optimizer
     return {**r, 'fpts': round(fp * f, 1), 'gain': round(fp * (f - 1), 1)}
-
-
-def _trend_json(stats, points):
-    """The hot/cold badge: his minutes on the week clock (inseason.week_minutes: his last few games) against THE
-    projection's, and in points leagues the FPTS a game that is worth at his projected per-minute rate. A gap like this
-    carried in full into the next week in the 2023-26 backtest, and nothing past what the projection already holds into
-    the rest of the season (projections.md "Week minutes"). The old badge (last 5 vs season) carried 30% / 14%."""
-    week, mins = stats.get('MIN_week'), stats.get('MIN_projected')
-    if week is None or not mins or mins < 4:
-        return None
-    out = {'min': round(week - mins, 1), 'week': round(week, 1), 'proj': round(mins, 1)}
-    if points and stats.get('FPTS_projected'):
-        out['fpts'] = round(stats['FPTS_projected'] * (week / mins - 1), 1)
-    return out
 
 
 def _ros_json(stats, league):
@@ -724,7 +731,6 @@ def analyze():
     week_start, week_end, opponent = _requested_week(league, request.args.get('week_start'))
     try:   # day=YYYY-MM-DD: the what-if's claim date (a pickup plays from it, a drop until the day before)
         claim_day = date.fromisoformat(request.args['day']) if request.args.get('day') else None
-
     except ValueError:
         return jsonify({'error': 'day must be YYYY-MM-DD'}), 400
     result = get_matchup(league, request.args.get('timeframe') or default_stat_type(league), week_start, week_end, opponent,

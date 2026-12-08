@@ -224,7 +224,12 @@ team wins (`team_strength`). NBA-wide, shared by every league.
 - **Week minutes (2026-12-08).** The optimizer's next `FORECAST_GAMES` games use a faster minutes clock: `inseason.week_minutes`
   (prior Km = 16 / (1 + n/40), game a back 1 + 16 x 2^(-a/2): follows his last 2-3 games), U's per-minute rates unchanged
   (a faster rate clock gained ~0). Stored as `MIN_week`; `role_minutes.factors` serves `(MIN_week + delta) / MIN_projected` with
-  the role delta measured against the same clock (`'_week'` weighting + centre). No traded-player rule on this clock (untested
+  the role delta measured against the same clock (`'_week'` weighting + centre). **The Tonight tab and Player Rankings'
+  Opp / Tonight columns use the same minutes** (`app._rotation_json`: `mif` = MIN_week + the poller's `opp_week`, `opp` =
+  mif - MIN_projected, `fpts` = projected FPTS x mif / MIN_projected clipped .5-2; live 2026-12-08: mean gap to the optimizer
+  0.66 -> 0.06 min). That also beats the role model's own minutes, the old `mif` (2024-26 replay with the sheet, centred:
+  4.61 vs 4.78 MAE). The surge lift stays on top: on surge nights max(week minutes, lift target) moved MAE -0.08..+0.10
+  depending on the HOLD kind assumed, all nights -0.01..+0.02, so neutral. No traded-player rule on this clock (untested
   there). Walk-forward refits of the clock picked (16,2,16,40) for 2023 and (32,2,32,40) for 2024-25: the half-life of 2 games is stable. Next 7 days FPTS MAE 6.408 -> 6.309
   [-.130,-.068], Spearman +.006 (T=5: -0.26). With the role delta, replay of 2025-26 with the NBA's pregame sheet: tonight's
   minutes MAE 4.695 -> 4.598 [-.107,-.088], forecast nights k=2/3/4 -.05/-.04/-.04 (CIs clear). Players back from an absence
@@ -237,7 +242,8 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   or +-2 min (a display threshold, ~7% of players): ~0.99 delivered over the next week (the old badge, last 5 vs season value:
   0.30 next week, 0.14 rest of season). Both correlate .17 with what follows: the new badge is sized right, not sharper. Δ in
   production is `_projected` - `_proj`, so it also carries the preseason games' adjustment (the research compared the same prior).
-  Daily Leaders' streak (last 10 vs season) is the old kind and is unchanged.
+  Daily Leaders' 🔥/🧊 (`daily_leaders.signals` `streak`, `trend`) is the same read since 2026-12-08 (`player_stats.week_trend`,
+  `TREND_SHOW`); it used to be last-10 OVR vs season OVR (+-8), the kind that carried 0.14-0.30. It also feeds the Pickups filter.
 - **Rest of season (2026-11-04; `player_stats._availability`, `_rest_of_season`).** `GP_ros` = his share of the team's games left x
   those games; share = `(15 x projected games / 82 + games played) / (15 + team games so far)` x a factor for his current absence
   streak (team games missed in a row: 0 .97, 1 .89, 2-3 .85, 4-7 .82, 8-15 .77, 16+ .94). Fit 2016-22, scored 2023-25

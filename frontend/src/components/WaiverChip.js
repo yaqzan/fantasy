@@ -10,4 +10,12 @@ const WaiverChip = ({ day, className = '' }) => (
   </span>
 );
 
+// Just the day he clears, same yellow (Tonight, Player Rankings).
+export const DayPill = ({ day }) => (
+  <span className="shrink-0 px-1 rounded border border-yellow-500/60 bg-yellow-500/15 text-yellow-300 text-[10px] leading-4 font-semibold whitespace-nowrap"
+        title="On waivers">
+    {dayName(day)}
+  </span>
+);
+
 export default WaiverChip;
