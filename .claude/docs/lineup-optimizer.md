@@ -19,7 +19,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 | Per-day minutes factor (teammates out / back, ESPN return dates, tonight's sheet) | `role_minutes.factors` via `Week.minutes_factor(suffix)`; model in rotation.md "Role-aware minutes" |
 | Week plan (ILP: adds, drops, IL moves, claim days; Yahoo daily points leagues) | `claim_planner.py` (`week_plan`, `solve`, `score_judge`, `keep_values`), `/api/plan`; card `components/WeekPlan.js` |
 | Page | `frontend/src/components/LineupOptimizer.js`; API client `services/api.js` (`analyze`, `pickups`, `getPlan`) |
-| Crowded day: who to start (the Start tab; any daily-lineup league) | `start_day.py` (`status`, `lineups`), `/api/start-day[/status]`; `components/StartDay.js`, tab logic in `App.js` |
+| Crowded day: who to start (top of the Tonight tab on a conflict day; any daily-lineup league) | `start_day.py` (`status`, `lineups`), `/api/start-day[/status]`; `components/StartDay.js`, tab logic in `App.js` |
 | Terminal | `python lineup_optimizer.py <league> proj [moves] [plan]` ; `python claim_planner.py <league>` |
 
 ## Traps
@@ -140,7 +140,7 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
   time) + ~8 MILPs (~0.05 s each; live Courtside 2026-11-02: 1 MILP, 0.07 s, endpoint ~4.5 s cold). Keep values:
   ~0.23 s (the Season role_minutes already built + one `injury_reports` read). The card fetches only after `/api/analyze` is in, so the Week's canon is warm.
 
-## Start tab (start_day.py, 2026-11-04)
+## Start (top of Tonight; start_day.py, 2026-11-04)
 
 Fantrax category leagues (WSOP, Guillotine) set `roster.active` (6) starters of 10, and on a night when almost everyone
 plays the question is who. Capability by rule, not id: `supported` = daily lineups. Courtside (Yahoo points, positional slots, 2026-11-18): points leagues skip the opponent grid: each free player is valued at tonight's FPTS x `minutes_factor` (role) x play chance, the best lineup is `fill_slots` best-first, and bench cost / loss are in FPTS (`PTS_MUST` 5 = must, `PTS_TOSSUP` 2). Category leagues keep the grid. Not modelled: a tipped player is reseated freely; Out players with an ESPN return date are not candidates.

@@ -59,7 +59,25 @@ down 80px to close; Esc, the scrim or x also close). `GET /api/player-card?id=` 
   animate (`.pc-card` / `.pc-scrim` in `index.css`: ~160-190ms in, ~110-140ms out, none under
   reduced motion); the card unmounts after the close animation.
 
-## Lineup Optimizer = the Pickup Desk
+## Tabs (owner, 2026-12-08)
+
+Five tabs, the same on every screen (`App.js` `ALL_TABS`, `components/AppNav.js`): **Tonight, Live, Matchup, Players,
+League**. Desktop: a row under the header (draft-mode pill at its right). Phones: a fixed bottom bar (icons + labels,
+`BOTTOM_NAV_HEIGHT`); the page pads its bottom by it and exposes `--nav-h` so full-height boxes (DraftBoard) stop above it.
+Draft mode shows **Draft** (with a draft plan), Players, League. Merged pages and where they went (`MERGED` maps the old
+keys, e.g. a server default or a bookmark): Start -> top of Tonight (`Tonight.js`: beside the pickups from `lg`, above them
+on phones; the tab gets a pulsing dot on a conflict day); Projections -> Players (`Players.js`, a Rankings | Projections
+`Segmented` switch inside the Rankings toolbar so the search box keeps its slot); Team Standings + the Fantasy Teams
+panel / phone Teams tab + Trade Finder -> League (`League.js`, below); Weekly Pickups -> Matchup.
+
+**League** (`League.js`): Standings | Trades (Trades only with `trade_finder`). Standings = one ranked table: pinned
+team cell (rank chip, name, owner, starters' OVR), each category a filled chip (value over rank; green near the top,
+red near the bottom, grey mid-pack, the Matchup chip family). Tap a row: that team's roster opens under it (slot,
+OVR, injury pill, x = take him off, confirmed; Edit team). My roster starts open. Tap a category header to rank by
+it (playoff / guillotine lines only show in the overall order). Teams the ranking leaves out (eliminated) list last,
+dimmed. Add/edit/delete/eliminate: `TeamEditModal.js`; "+ Add team" sits under the table (syncs normally make teams).
+
+## Lineup Optimizer = the Pickup Desk (the Matchup tab)
 
 Owner picked design C of the 2026-10-18 mockups; the category view and comparison were merged 2026-10-26. `components/LineupOptimizer.js`:
 scoreboard header (You / week-win chip / opponent, one facts line: dates, live and final games, claims left, games left), then
@@ -70,7 +88,7 @@ order, no captions or Helps/Costs headings (owner, 2026-10-26). Owner loves the 
 bare tinted numbers or bars; a restyle is mocked up first, then built. Pick headers print the FULL name (no last names: "Jr", "Smith")
 and a claim line: "before 7pm (Oct 27)" for today (7pm hardcoded, no deadline in the data), "Wed Oct 28" for a later day. A Week row on top. Once games are played the header shows
 categories ahead now (points so far in a points league) and each category label shows both sides' totals so far
-(`progress`, `now_mine`/`now_theirs` from `/api/analyze`, see leagues.md "A week under way"). Click a column header to select that pick. A pick has a **claim day** (the ranking's best; "from Tue" on candidates and column headers; a "Claim on" select moves it, previews are keyed add|drop|day). **Pickup-aware week:** with no claims left (`claims_left === 0`) the page opens on next week and a banner offers this week's chances; on a week's last day it opens on THIS week while a claim remains (a stored next-week choice is overridden then); the owner's WeekSelect choice stops any auto-switch (lost when the tab unmounts). Below: candidates (`/api/pickups`, filters 4+ games / position / helps a category; a search box
+(`progress`, `now_mine`/`now_theirs` from `/api/analyze`, see leagues.md "A week under way"). Click a column header to select that pick. A pick has a **claim day** (the ranking's best; "from Tue" on candidates and column headers; a "Claim on" select moves it, previews are keyed add|drop|day). **Week shown:** the current week until 11 pm on its last day, then the next (`defaultWeekStart`), whatever claims are left; a picked week lasts for the visit, never stored (lineup-optimizer.md). Below: candidates (`/api/pickups`, filters 4+ games / position / helps a category; a search box
 tries any free agent with a drop picker) beside the selected pick's header, a days table (his days against my open slots,
 daily-lineup leagues only) and a fold with both rosters. Previews are real `/api/analyze?add=&drop=` what-ifs, once per
 add+drop, never client maths (only the week-win chance is derived: Poisson-binomial over the category chances). Category
@@ -94,10 +112,9 @@ must keep its `sm:` twin.
 
 - **Phones keep only what drafting needs on screen; levers are one tap away.**
 - Header: one row, logo + league picker + a menu button (colours, Draft mode switch, Settings, New league, guillotine stage).
-- Tabs scroll sideways in one row; the draft-mode pill is desktop-only (phones: the menu switch).
-- Fantasy Teams panel: phones get it as the last tab, **Teams** (`TeamManager asTab`, `useIsPhone` in
-  App.js): rosters in a 2-column grid, no fold, no Add team (teams come from the platform syncs; the
-  edit pencil stays). Wider screens keep the panel above the tabs.
+- Tabs are the bottom bar (see Tabs); the draft-mode pill is desktop-only (phones: the menu switch).
+- Rosters live in League (tap a team); there is no Fantasy Teams panel above the tabs any more.
+- Known (2026-12-08): Live's one-row toolbar overflows a 390px phone by ~7px (the invisible Clear chip still takes its width).
 - Desktop toolbars (owner, 2026-10-20): no "Daily Leaders" title; the date stepper (Daily Leaders) and the search box (Player Rankings) are the same
   14rem x 42px slot at the left of the row, same look, so the first control never moves between tabs; the rest of the row follows at the same x.
 - Player Rankings table (in-season) copies Daily Leaders' geometry so tab switches don't jump (owner, 2026-10-20): bare toolbar row

@@ -309,7 +309,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
   return (
     <div className="bg-gray-800 rounded-lg shadow-xl p-3 sm:p-6">
       <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-4">
-        <h2 className="text-2xl font-bold text-nba-orange mr-2 sm:mr-4">Lineup Optimizer</h2>
+        <h2 className="text-2xl font-bold text-nba-orange mr-2 sm:mr-4">Matchup</h2>
         <WeekSelect weeks={weeks} value={activeWeek} onChange={setChosen} />
         <div className="flex items-center space-x-2">
           <span className="text-sm text-gray-300">Stats:</span>

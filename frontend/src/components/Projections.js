@@ -243,15 +243,16 @@ const PlayerLines = ({ caps }) => {
 };
 
 // Player lines for every league; team wins only where Wins is a category (capability team_wins).
-const Projections = ({ config }) => {
+// embedded: inside the Players tab (its switch names the page, so no title).
+const Projections = ({ config, embedded = false }) => {
   const caps = config?.capabilities || {};
   const tabs = [...(caps.team_wins ? [['teams', 'Team wins']] : []), ['players', 'Players']];
   const [{ view: picked }, setViewState] = useLeagueViewState(config?.league?.id, 'projections', { view: tabs[0][0] });
   const view = tabs.some(([key]) => key === picked) ? picked : tabs[0][0];
   const setView = (v) => setViewState({ view: v });
   return (
-    <div className="py-2 sm:p-6">
-      <h2 className="text-2xl font-bold text-white mb-4">Projections</h2>
+    <div className={embedded ? '' : 'py-2 sm:p-6'}>
+      {!embedded && <h2 className="text-2xl font-bold text-white mb-4">Projections</h2>}
       <div className="flex gap-2 mb-4">
         {tabs.map(([key, label]) => (
           <button key={key} onClick={() => setView(key)}

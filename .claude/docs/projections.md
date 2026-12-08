@@ -136,7 +136,7 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   (wins + 20 x projected %) / (games + 20) once this season's record exists
   (`teams.record_season`; `pull_standings` stores it from game 1). Used by Wins (per game) and
   every game's log5 chance.
-- **Owner adjustments** (Projections tab): `GET/PUT /api/projections/teams` (per-team +/- wins,
+- **Owner adjustments** (Players tab, Projections): `GET/PUT /api/projections/teams` (per-team +/- wins,
   stored as source `owner`), `GET /api/projections/players` (blended line, every source's line,
   this league's projection rank and $), `PUT /api/projections/players/<id>` (`production` factor
   on counting stats and minutes, `games` override; 1.0 and no games deletes the row).
@@ -225,7 +225,7 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   retune on. Role changes (a teammate's long injury) are what the
   blend can't see. The optimizer and week plan now move each game's minutes for who is out that night (`role_minutes`,
   rotation.md "Role-aware minutes"; the projection itself is unchanged); a lasting view on one player is still the owner's
-  `ProjectionAdjustment` (Projections tab, `production` x).
+  `ProjectionAdjustment` (Players tab, Projections; `production` x).
 - **Preseason signal (backtest 2026-10-17, `.horizon/preseason-2026/`: `backtest.py`, `holdout.py`).** In the app
   as step one of the `'_projected'` timeframe (`preseason.py` holds the constants below; the in-season update, next entry,
   runs on top; there is no separate preseason stats choice any more). Players projected 32+ MPG keep their minutes (below). Lines: `game_log.store_preseason` -> `preseason_lines` (every

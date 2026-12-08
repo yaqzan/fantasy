@@ -14,7 +14,8 @@ const playsPosition = (player, chip) => (player.positions?.length ? player.posit
 
 // The Player Rankings tab: toolbar (stats, search, positions, star premium, filters) and the table.
 // Everything picked here is remembered per league (useLeagueViewState).
-const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, onDraftPlayer, onUndraftPlayer }) => {
+// modeSwitch: the Players tab's Rankings | Projections switch, shown beside the search box.
+const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, onDraftPlayer, onUndraftPlayer, modeSwitch }) => {
   const caps = config.capabilities || {};
   const categoryKeys = (config.categories || []).map(c => c.key);
   // Leagues with positions filter by their slot positions; all-flex leagues by NBA's G/F/C.
@@ -70,8 +71,8 @@ const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, o
             </select>
           </div>
 
-          <div className="flex gap-2 flex-1 order-first sm:flex-none sm:w-56">
-            <div className="relative flex-1">
+          <div className="flex gap-2 flex-1 order-first sm:flex-none">
+            <div className="relative flex-1 min-w-0 sm:flex-none sm:w-56">
               <input
                 type="text"
                 placeholder="Search players or teams..."
@@ -90,6 +91,7 @@ const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, o
               Filters
               {changed > 0 && <span className="min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-nba-orange text-onaccent text-[10px] font-bold flex items-center justify-center">{changed}</span>}
             </button>
+            {modeSwitch && <div className="sm:hidden flex">{modeSwitch}</div>}
           </div>
 
           {showPositionFilter && (
@@ -159,6 +161,8 @@ const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, o
               <span className="ml-2 text-sm text-gray-300">Healthy</span>
             </label>
           </div>
+          {/* Desktop: the Players switch closes the row, so every lever keeps Daily Leaders' x (owner, 2026-10-20) */}
+          {modeSwitch && <div className="hidden sm:flex lg:ml-auto">{modeSwitch}</div>}
         </div>
       </div>
 

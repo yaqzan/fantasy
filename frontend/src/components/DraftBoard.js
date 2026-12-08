@@ -512,7 +512,7 @@ const DraftBoard = ({ players, allPlayers = players, fantasyTeams, onDraftPlayer
       )}
 
       <div ref={tableBox} className="overflow-auto thin-scrollbar max-h-[calc(100dvh-2rem)] rounded-b-lg"
-           style={fitHeight != null ? { maxHeight: `calc(100dvh - ${fitHeight}px - 0.5rem)` } : undefined}>
+           style={fitHeight != null ? { maxHeight: `calc(100dvh - ${fitHeight}px - 0.5rem - var(--nav-h, 0px))` } : undefined}>
         <table className="min-w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
@@ -887,7 +887,7 @@ const DraftBoard = ({ players, allPlayers = players, fantasyTeams, onDraftPlayer
       )}
 
       {lastPick && (
-        <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 flex items-center gap-3 rounded-lg bg-gray-900 border border-gray-600 shadow-2xl px-4 py-3 text-sm">
+        <div className="fixed inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+var(--nav-h,0px))] z-50 flex items-center gap-3 rounded-lg bg-gray-900 border border-gray-600 shadow-2xl px-4 py-3 text-sm">
           <span className="flex-1 min-w-0 truncate text-gray-200">
             <b className="text-white">{lastPick.name}</b> to {lastPick.team}{lastPick.price != null ? ` for $${lastPick.price}` : ''}
           </span>

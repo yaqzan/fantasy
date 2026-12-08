@@ -24,10 +24,11 @@ a switcher in the header moves between them. Mine runs at [fantasy.yaqzan.dev](h
 - Frontend and API on one origin; `FANTASY_CORS_ORIGINS` only for a split setup
 
 ### Frontend (React)
+Five tabs (a bottom bar on phones): **Tonight** (who to start on a crowded day, tonight's minutes and pickups),
+**Live** (daily leaders), **Matchup** (your week, free agents ranked by the categories they'd add, from the NBA
+schedule), **Players** (rankings and projections), **League** (power standings with each roster, trades).
 - Sortable player statistics table with all key fantasy metrics
 - Search functionality for players and teams
-- Lineup optimizer: your week's matchup and free agents ranked by the categories they'd add, from the NBA schedule
-- Team standings view
 - Player pinning (favorites)
 - Hot streak indicators
 - Draft system with fantasy team selection, "Show Available Only" filter
@@ -60,7 +61,7 @@ MySQL:
 - `pull_history.py`: past seasons' player totals (one call a season), the model's history.
 - `pull_projections.py`: this season's projections: our model and ESPN's. Other sources load
   with `import_projections.py players <csv> --source <name>` (team wins: `teams <csv>`).
-- `daily_leaders.py`: live box scores from ESPN for the Daily Leaders tab, scored per league
+- `daily_leaders.py`: live box scores from ESPN for the Live tab (daily leaders), scored per league
 
 `stats.nba.com` rate-limits aggressively and occasionally goes fully unresponsive; the ingest
 scripts retry with backoff (`nba_api_call` in `pull_api_data.py`). Keep `nba_api` current
@@ -77,13 +78,13 @@ Fantasy/
 ├── frontend/                   # React application
 │   ├── public/
 │   ├── src/
-│   │   ├── components/         # PlayerTable, LineupOptimizer, TeamStandings, DraftModal, ...
+│   │   ├── components/         # AppNav, PlayerTable, LineupOptimizer, League, DraftModal, ...
 │   │   ├── App.js
 │   │   └── index.js
 │   └── package.json
 ├── requirements.txt             # Dependencies for the data-ingest scripts (root level)
 ├── pull_api_data.py             # NBA API backfill (players, rosters, game logs)
-├── daily_leaders.py             # Live box scores (Daily Leaders tab)
+├── daily_leaders.py             # Live box scores (Live tab)
 ├── fantasy_database.py          # Peewee models: Player, Team, Game, FantasyTeam, DailyPlayerStats
 ├── pull_technical_fouls.py      # Technical fouls from play-by-play
 ├── leagues.py                   # League rules: category catalog, settings schema, CRUD

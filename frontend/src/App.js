@@ -1,31 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import PlayerRankings from './components/PlayerRankings';
-import TeamManager from './components/TeamManager';
+import Players from './components/Players';
 import Header from './components/Header';
 import LineupOptimizer from './components/LineupOptimizer';
 import DailyLeaders from './components/DailyLeaders';
-import TonightPickups from './components/TonightPickups';
-import TeamStandings from './components/TeamStandings';
-import Projections from './components/Projections';
+import Tonight from './components/Tonight';
+import League from './components/League';
 import LeagueSettings from './components/LeagueSettings';
 import DraftDay from './components/DraftDay';
-import StartDay from './components/StartDay';
-import TradeFinder from './components/TradeFinder';
+import { BottomNav, TopNav, BOTTOM_NAV_HEIGHT } from './components/AppNav';
 import {
   getPlayers, getFantasyTeams, draftPlayer, undraftPlayer,
   getLeagues, activateLeague, getSelectedLeague, setSelectedLeague, errorMessage, getDraftDay, getDefaultTab, getStartDayStatus
 } from './services/api';
 
-// Tabs: [key, label, in-season only (hidden in draft mode)]. Each tab keeps its own view state per
-// league (useLeagueViewState) and follows the league's capabilities, never its platform or id.
+// Five tabs on every screen (owner, 2026-12-08): [key, label, mode]. mode 'season' = hidden in draft mode, 'draft' =
+// only in draft mode (and only with a draft plan). Each tab keeps its own view state per league (useLeagueViewState)
+// and follows the league's capabilities, never its platform or id. Merged pages: Start lives in Tonight, Projections
+// in Players, Team Standings + Teams + Trade Finder in League (Weekly Pickups went into Matchup, 2026-12-08).
 const ALL_TABS = [
-  ['start', 'Start', true], ['daily', 'Daily Leaders', true], ['tonight', 'Tonight', true], ['players', 'Player Rankings'], ['lineup', 'Lineup Optimizer', true],
-  ['trades', 'Trade Finder', true], ['projections', 'Projections'], ['standings', 'Team Standings', true],
-  ['draft', 'Draft Day'], ['teams', 'Teams'],
+  ['draft', 'Draft', 'draft'], ['tonight', 'Tonight', 'season'], ['daily', 'Live', 'season'], ['lineup', 'Matchup', 'season'],
+  ['players', 'Players'], ['league', 'League'],
 ];
+// Keys of the tabs that were merged away, for links and bookmarks that still name them.
+const MERGED = { start: 'tonight', projections: 'players', standings: 'league', teams: 'league', trades: 'league', pickups: 'lineup' };
 
-// The Start tab exists only on a day with more healthy players than active slots (start_day.py), first in the row and
-// lit, since phones show three tabs at a time. Re-asked every 5 minutes: tip-off or an injury can end the conflict.
+// Start (start_day.py): a day with more healthy players than active slots puts "who to start" at the top of Tonight
+// and lights its tab. Re-asked every 5 minutes: tip-off or an injury can end the conflict.
 function useStartStatus(leagueId) {
   const [status, setStatus] = useState(null);
   const [asked, setAsked] = useState(null);   // the league the status answers (or failed for): until then the tab is undecided
@@ -42,41 +42,11 @@ function useStartStatus(leagueId) {
   return [status, asked === leagueId];
 }
 
-// The row of tabs scrolls sideways with no scrollbar; a fade at each cut edge says there is more.
-function useScrollEdges(dep) {
-  const [el, ref] = useState(null);   // a callback ref: the row mounts after the loading screen, so an effect on a ref object would miss it
-  const [edges, setEdges] = useState({ left: false, right: false });
-  useEffect(() => {
-    if (!el) return undefined;
-    const update = () => setEdges({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
-    update();
-    el.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-    return () => { el.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
-  }, [el, dep]);
-  return [ref, edges];
-}
-
-// Phones fold the Fantasy Teams panel into the Teams tab; wider screens keep it above the tabs.
-const PHONE = '(max-width: 639px)';
-const useIsPhone = () => {
-  const [isPhone, setIsPhone] = useState(() => Boolean(window.matchMedia?.(PHONE).matches));
-  useEffect(() => {
-    const mq = window.matchMedia?.(PHONE);
-    if (!mq) return undefined;
-    const onChange = () => setIsPhone(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return isPhone;
-};
-
 function App() {
   const [players, setPlayers] = useState([]);
   const [fantasyTeams, setFantasyTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [config, setConfig] = useState({});
-  const isPhone = useIsPhone();
   // /draft opens the Draft Day tab directly (Flask serves index.html for every non-API path).
   // Otherwise the server picks (null until it answers): Daily Leaders from the first tip-off until
   // 8 am Eastern the next morning, Player Rankings the rest of the time. A click always wins.
@@ -84,10 +54,11 @@ function App() {
     window.location.pathname.replace(/\/+$/, '') === '/draft' ? 'draft' : null);
   useEffect(() => {
     if (activeTab !== null) return;
-    getDefaultTab().then(tab => setActiveTabState(prev => prev ?? tab)).catch(() => setActiveTabState(prev => prev ?? 'players'));
+    getDefaultTab().then(tab => setActiveTabState(prev => prev ?? (MERGED[tab] || tab))).catch(() => setActiveTabState(prev => prev ?? 'players'));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const setActiveTab = (tab) => {
+  const setActiveTab = (key) => {
+    const tab = MERGED[key] || key;
     setActiveTabState(tab);
     const path = tab === 'draft' ? '/draft' : '/';
     if (window.location.pathname !== path) window.history.replaceState(null, '', path);
@@ -120,16 +91,14 @@ function App() {
   // Each league has its own Draft Day plan, or none (capability draft_plan).
   const draftPlan = draftMode && caps.draft_plan && draftPlanData?.league === leagueId ? draftPlanData : null;
 
-  const [startStatus, startReady] = useStartStatus(leagueId);
+  const [startStatus] = useStartStatus(leagueId);
   const startToday = Boolean(startStatus?.supported && startStatus.conflict);
-  const TABS = ALL_TABS.filter(([key, , inSeason]) => !(draftMode && inSeason) && (key !== 'draft' || caps.draft_plan) && (key !== 'trades' || caps.trade_finder) && (key !== 'teams' || isPhone)
-    && (key !== 'start' || startToday));
-  const [navRef, edges] = useScrollEdges(TABS.length);
+  const TABS = ALL_TABS.filter(([key, , mode]) => (mode === 'season' ? !draftMode : mode === 'draft' ? draftMode && caps.draft_plan : true));
+  const dots = { tonight: startToday };
   useEffect(() => {
-    if (activeTab === 'start' && !startReady) return;   // undecided until the league's status answers
-    if (!loading && activeTab !== null && !TABS.some(([key]) => key === activeTab)) setActiveTab('players');
+    if (!loading && activeTab !== null && !TABS.some(([key]) => key === activeTab)) setActiveTab(draftMode && caps.draft_plan ? 'draft' : 'players');
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftMode, caps.draft_plan, caps.trade_finder, isPhone, loading, activeTab === null, startToday, startReady]);
+  }, [draftMode, caps.draft_plan, loading, activeTab === null]);
 
   useEffect(() => {
     loadLeagues();
@@ -302,8 +271,11 @@ function App() {
     );
   }
 
+  // Phones: the bottom bar covers the last BOTTOM_NAV_HEIGHT of the screen, so the page ends above it; --nav-h tells
+  // full-height boxes (DraftBoard) how much to leave.
+  const navPad = `calc(${BOTTOM_NAV_HEIGHT} + env(safe-area-inset-bottom))`;
   return (
-    <div className="min-h-screen bg-gray-900">
+    <div className="min-h-screen bg-gray-900 [--nav-h:var(--nav-phone)] sm:[--nav-h:0px]" style={{ '--nav-phone': navPad }}>
       {header}
       {leagueModalView}
       {pull > 0 && (
@@ -311,56 +283,27 @@ function App() {
           {pull > 70 ? 'Release to refresh' : 'Pull to refresh'}
         </div>
       )}
-      <main key={leagueId} className="max-w-full mx-auto px-2 sm:px-4 lg:px-6 py-2 sm:pt-1 sm:pb-4">
+      <main key={leagueId} className="max-w-full mx-auto px-2 sm:px-4 lg:px-6 pt-2 sm:pt-1 pb-[calc(var(--nav-h)+0.75rem)] sm:pb-4">
         {loadError && (
           <div className="mb-4 p-3 rounded bg-red-900/40 border border-red-700 text-red-200 text-sm">{loadError}</div>
         )}
-        {!isPhone && (
-          <div>
-            <TeamManager teams={fantasyTeams} onTeamUpdate={refreshData} refreshTrigger={players.length} config={config} />
-          </div>
-        )}
+        <TopNav tabs={TABS} active={activeTab} onSelect={setActiveTab} dot={dots} right={
+          <button
+            onClick={toggleDraftMode}
+            title="Draft mode shows only what matters for the draft: no in-season tabs or columns. On by default until the draft."
+            className={`mb-1 px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap flex-shrink-0 ${
+              draftMode ? 'bg-nba-orange text-onaccent border-nba-orange' : 'text-gray-400 border-gray-600 hover:text-gray-200'
+            }`}
+          >
+            Draft mode {draftMode ? 'on' : 'off'}
+          </button>
+        } />
 
-        {/* Tab Navigation */}
-        {/* Phones: the tabs scroll sideways in one row; the draft-mode pill stays put */}
-        <div className="mb-2 sm:mb-2">
-          <div className="border-b border-gray-700 flex items-center gap-3">
-            <div className="relative flex-1 min-w-0">
-            <nav ref={navRef} className="-mb-px flex items-center gap-1 sm:gap-4 overflow-x-auto hide-scrollbar">
-              {TABS.map(([key, label]) => (
-                <button
-                  key={key}
-                  onClick={() => setActiveTab(key)}
-                  className={`py-3 sm:py-2 px-2 border-b-2 font-medium text-sm whitespace-nowrap flex-shrink-0 touch-manipulation ${
-                    key === 'start' && activeTab !== key
-                      ? 'border-nba-orange bg-nba-orange text-onaccent rounded-t'
-                      : activeTab === key
-                      ? 'border-nba-orange text-nba-orange'
-                      : 'border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-300'
-                  }`}
-                >
-                  {key === 'start' && <span className="inline-block w-2 h-2 mr-1.5 rounded-full bg-current animate-pulse" aria-hidden="true" />}
-                  {key === 'start' ? `${label} ${startStatus.slots}` : label}
-                </button>
-              ))}
-            </nav>
-            {edges.left && <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-gray-900 to-transparent" />}
-            {edges.right && <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-gray-900 to-transparent flex items-center justify-end pr-1 text-gray-400 text-xs">&rsaquo;</div>}
-            </div>
-            <button
-              onClick={toggleDraftMode}
-              title="Draft mode shows only what matters for the draft: no in-season tabs or columns. On by default until the draft."
-              className={`hidden sm:block mb-1 px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap flex-shrink-0 ${
-                draftMode ? 'bg-nba-orange text-onaccent border-nba-orange' : 'text-gray-400 border-gray-600 hover:text-gray-200'
-              }`}
-            >
-              Draft mode {draftMode ? 'on' : 'off'}
-            </button>
-          </div>
-        </div>
-
+        {activeTab === 'tonight' && <Tonight players={players} config={config} startStatus={startToday ? startStatus : null} />}
+        {activeTab === 'daily' && <DailyLeaders config={config} />}
+        {activeTab === 'lineup' && <LineupOptimizer config={config} onEditLeague={() => setLeagueModal('edit')} />}
         {activeTab === 'players' && (
-          <PlayerRankings
+          <Players
             players={players}
             fantasyTeams={fantasyTeams}
             config={config}
@@ -370,18 +313,10 @@ function App() {
             onUndraftPlayer={refreshAfter(undraftPlayer)}
           />
         )}
-        {activeTab === 'lineup' && <LineupOptimizer config={config} onEditLeague={() => setLeagueModal('edit')} />}
-        {activeTab === 'projections' && <Projections config={config} />}
-        {activeTab === 'trades' && caps.trade_finder && <TradeFinder config={config} />}
-        {activeTab === 'daily' && <DailyLeaders config={config} />}
-        {activeTab === 'tonight' && <TonightPickups players={players} config={config} />}
-        {activeTab === 'start' && startToday && <StartDay config={config} status={startStatus} />}
-        {activeTab === 'standings' && <TeamStandings config={config} />}
+        {activeTab === 'league' && <League config={config} teams={fantasyTeams} onTeamUpdate={refreshData} refreshTrigger={players.length} />}
         {activeTab === 'draft' && <DraftDay />}
-        {activeTab === 'teams' && isPhone && (
-          <TeamManager teams={fantasyTeams} onTeamUpdate={refreshData} refreshTrigger={players.length} config={config} asTab />
-        )}
       </main>
+      <BottomNav tabs={TABS} active={activeTab} onSelect={setActiveTab} dot={dots} />
     </div>
   );
 }

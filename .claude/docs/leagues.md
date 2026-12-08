@@ -48,7 +48,7 @@ stats) is shared by all leagues.
   `player_stats.league_player_stats(league)` (the league's position eligibility, then its scoring).
 - **Capabilities.** `LeagueConfig.capabilities()` (in `to_dict()` and `/api/fantasy`'s `config`,
   which adds `draft_plan`): `scoring`, `punts`, `positions` (filter chips; empty = all flex),
-  `auction`, `guillotine`, `faab`, `claims_per_week`, `team_wins`, `long_weeks`, `playoffs`, `trade_finder` (Yahoo + daily lineups + points: the Trade Finder tab). Tabs,
+  `auction`, `guillotine`, `faab`, `claims_per_week`, `team_wins`, `long_weeks`, `playoffs`, `trade_finder` (Yahoo + daily lineups + points: League's Trades section). Tabs,
   columns and controls switch on these names, never on a platform or league id: $ vs draft round,
   punt boxes, position filter, Team wins projections, FAAB line, playoff cut line, Eliminate,
   Daily Leaders' points vs category columns, the Draft Day tab (`draft_plan`: `draft_day.json` was built for this league).
@@ -197,7 +197,7 @@ stats) is shared by all leagues.
   4-game slate shows. Shows 5 next-best claims per week (the blind auction can be lost); an alternative can beat the
   chosen claim's single-week gain when the chosen one wins on the following weeks. Not modelled: FAAB bids, the
   next stage's pool (eliminated teams' players), waiver processing time. ~4 s.
-- **Team Standings** is a power ranking, not the league's real standings. `view=per_game`: one
+- **Team Standings** (League tab's Standings) is a power ranking, not the league's real standings. `view=per_game`: one
   game each of every team's `best_starters`. `view=week`: the current fantasy week through
   `player_week_games`. Injured players are left out unless `healthy_only=false`. Ranked by the sum
   of category ranks, which in a points league is the rank by projected points. `playoffs.teams`
@@ -244,7 +244,7 @@ stats) is shared by all leagues.
   the trade window (first week of a stage). Eliminating a team (`/fantasy-teams/<id>/eliminate`,
   Team Manager edit dialog) sets `fantasy_teams.eliminated_stage`, saves its roster to
   `released_roster` and releases the players to free agency, so pickups see them; `/restore`
-  undoes it minus players another team took since. Eliminated teams drop out of Team Standings
+  undoes it minus players another team took since. Eliminated teams drop out of the League standings
   and of the league-average opponent; Standings marks the bottom `per_stage` rows. Records aren't
   imported, so the red rows are the power ranking's guess, not the real stage standings. Auction
   prices and z-score pools still use the starting `num_teams`. `waivers.faab_budget` /
