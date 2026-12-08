@@ -133,7 +133,7 @@ const RosterTable = ({ title, players: all, days, nameClass, lit, dropName, addN
 };
 
 // Lineup Optimizer = the pickup desk (owner picked design C, 2026-10-26): the claim leads. Left, the
-// week's candidates (Weekly Pickups' model) with filters; right, the one you're looking at beside the
+// week's candidates (lineup_optimizer.get_pickup_candidates) with filters; right, the one you're looking at beside the
 // best pick and your roster as it is, category by category; the matchup and both rosters fold below.
 // Every number comes from lineup_optimizer.py: previews are /analyze what-ifs, not client maths.
 const LineupOptimizer = ({ config, onEditLeague }) => {

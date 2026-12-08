@@ -116,7 +116,7 @@ stats) is shared by all leagues.
   game's log5 chance). The constants come from the 2025-26 game logs: points swing 3.4x their mean,
   most counting stats 1-1.5x. A category's margin is my lead in SDs of the difference; P(win) is
   normal on it. A roster's value is its expected categories won (points leagues: the chance of
-  winning the week). One model for the Lineup Optimizer, Weekly Pickups and the CLI
+  winning the week). One model for the Lineup Optimizer and the CLI
   (`lineup_optimizer.py`); the old hand-tuned lineup score and its weight table are gone.
   **Calibrated 2026-10-13** (`.horizon/weekly_model_backtest.py`: 2025-26 logs, Dec-Apr, 4,800 random
   10-player head-to-head category matchups from the top 150 by minutes, each player's season-to-date
@@ -184,7 +184,7 @@ stats) is shared by all leagues.
   week, every drop (or an open spot) is tried; gain = change in expected categories won. Moves
   rank by gain + 0.01 x the change in summed margins (SDs), so when a week is as good as won or
   lost (Courtside against a weak team: 0.99+) a bigger margin still ranks first instead of
-  everything tying at 0. Weekly Pickups lists single moves. The Lineup Optimizer's best pickups
+  everything tying at 0. The Lineup Optimizer's candidate list shows single moves; its best pickups
   (`best_moves`) are greedy up to `claims_per_week` (Courtside 5): best move, then the best on top
   of it among the previous step's top 30, until nothing helps. Exhaustive claim combinations
   (5 of 150) are out of reach. ~0.4 s per league-week. `/api/analyze?add=&drop=` (repeatable) is
@@ -248,7 +248,7 @@ stats) is shared by all leagues.
   and of the league-average opponent; Standings marks the bottom `per_stage` rows. Records aren't
   imported, so the red rows are the power ranking's guess, not the real stage standings. Auction
   prices and z-score pools still use the starting `num_teams`. `waivers.faab_budget` /
-  `faab_per_stage` are shown (Weekly Pickups), not enforced, and spending isn't tracked.
+  `faab_per_stage` are settings only: not shown, not enforced, spending isn't tracked.
 - **Schedule.** `[[week start, opponent abbreviation], ...]`; a week ends the day before the next
   starts (last week: 7 days). `LeagueConfig.weeks()` (in `to_dict()`) gives each week's start,
   end, `days` (Courtside weeks 7 and 17 are 14) and `playoffs` (from `playoffs.first_week`); every

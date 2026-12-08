@@ -6,7 +6,6 @@ import LineupOptimizer from './components/LineupOptimizer';
 import DailyLeaders from './components/DailyLeaders';
 import TonightPickups from './components/TonightPickups';
 import TeamStandings from './components/TeamStandings';
-import WeeklyPickups from './components/WeeklyPickups';
 import Projections from './components/Projections';
 import LeagueSettings from './components/LeagueSettings';
 import DraftDay from './components/DraftDay';
@@ -21,7 +20,7 @@ import {
 // league (useLeagueViewState) and follows the league's capabilities, never its platform or id.
 const ALL_TABS = [
   ['start', 'Start', true], ['daily', 'Daily Leaders', true], ['tonight', 'Tonight', true], ['players', 'Player Rankings'], ['lineup', 'Lineup Optimizer', true],
-  ['pickups', 'Weekly Pickups', true], ['trades', 'Trade Finder', true], ['projections', 'Projections'], ['standings', 'Team Standings', true],
+  ['trades', 'Trade Finder', true], ['projections', 'Projections'], ['standings', 'Team Standings', true],
   ['draft', 'Draft Day'], ['teams', 'Teams'],
 ];
 
@@ -373,7 +372,6 @@ function App() {
         )}
         {activeTab === 'lineup' && <LineupOptimizer config={config} onEditLeague={() => setLeagueModal('edit')} />}
         {activeTab === 'projections' && <Projections config={config} />}
-        {activeTab === 'pickups' && <WeeklyPickups config={config} />}
         {activeTab === 'trades' && caps.trade_finder && <TradeFinder config={config} />}
         {activeTab === 'daily' && <DailyLeaders config={config} />}
         {activeTab === 'tonight' && <TonightPickups players={players} config={config} />}

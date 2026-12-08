@@ -641,7 +641,7 @@ Each row has a $ box beside Draft: type the winning bid, Draft, the team. The pr
   (28%).** Streamers are $1-4 players with 4 games that week (Larsson, Simons, Lopez, Huff, Robinson). Not modelled: the
   claim then can't go to a breakout (18 undrafted players finished top 100 in 2025-26) or an injury replacement, and
   free agents past the pool. **No draft change**: the money isn't short, and the 10th spot's value comes from the late
-  bargains. Decide in-season by how hard the league claims; Weekly Pickups (`rank_moves`) ranks the weekly options.
+  bargains. Decide in-season by how hard the league claims; the Lineup Optimizer (`rank_moves`) ranks the weekly options.
 - **Nine strong + a $1 flex: rejected (2026-10-03, `nine.py` -> `out/nine.txt`).** Hold the last spot for $1-2 and spread
   the money over 9 (spot bar, money per spot and cap on 9); variants with $15-60 maxes x1.1 or spot bar 1.0. 40 drafts a
   room x 6, same seeds. **The 9 don't get stronger**: app $ of the best 9 358 (adopted) vs 351-354, unspent $50 vs

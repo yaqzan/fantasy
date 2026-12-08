@@ -26,8 +26,7 @@ a switcher in the header moves between them. Mine runs at [fantasy.yaqzan.dev](h
 ### Frontend (React)
 - Sortable player statistics table with all key fantasy metrics
 - Search functionality for players and teams
-- Lineup optimizer with a duration-based filter for picking the best lineup
-- Weekly pickups: free agents ranked by the categories they'd add that week, from the NBA schedule
+- Lineup optimizer: your week's matchup and free agents ranked by the categories they'd add, from the NBA schedule
 - Team standings view
 - Player pinning (favorites)
 - Hot streak indicators

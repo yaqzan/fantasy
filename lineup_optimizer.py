@@ -1,6 +1,6 @@
 """Weekly matchups: a roster's week against its opponent, the pickups that help most, and what-ifs.
 
-One model for the Lineup Optimizer, Weekly Pickups and this CLI. A team's week is the games its
+One model for the Lineup Optimizer and this CLI. A team's week is the games its
 players make the lineup for (player_week_games: daily leagues fill each day's slots, weekly
 leagues play their best starters every game). Each category total has a variance from game-to-game
 noise, and the chance of beating the opponent in it is normal on the difference
@@ -527,7 +527,7 @@ def get_matchup(league, timeframe='projected', week_start=None, week_end=None, o
 
 def get_pickup_candidates(league, week_start=None, week_end=None, opponent_abv=None, timeframe='projected',
                           limit=40):
-    """Weekly Pickups: free agents ranked by how many more categories they'd win me this week, each
+    """The Lineup Optimizer's candidate list (`/api/pickups`): free agents ranked by how many more categories they'd win me this week, each
     with the drop that suits him best (or an open spot). Only his team's games count, and in
     daily-lineup leagues only the days he'd make my lineup. Judged against Week.opponent, else a
     copy of my team (an even match)."""
