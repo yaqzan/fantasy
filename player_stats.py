@@ -140,29 +140,32 @@ SCHEDULE_TTL = 600
 
 
 def _season_lines(season):
-    """{NBA player id: ({stat: per-game array, oldest first}, [game dates])} of his played games (minutes > 0) this
+    """{NBA player id: ({stat: per-game array, oldest first}, [game dates], [teams])} of his played games (minutes > 0) this
     season, every player in one query, re-read only when the lines change (count, latest date, NBA rows: an ESPN-folded
     game replaced by the NBA's keeps the first two; minutes and points: an in-place correction keeps all three). DD2 /
     TD3 per game from the line."""
     import numpy as np
     from fantasy_database import GameLine as G
+    from nba_rotation import NORM
     key = (season,) + tuple(G.select(fn.COUNT(G.player_id), fn.MAX(G.game_date), fn.SUM(G.source == 'nba'),
                                       fn.SUM(G.min), fn.SUM(G.pts))
                             .where(G.season == season).scalar(as_tuple=True))
     hit = _cached.get('lines')
     if hit and hit[0] == key:
         return hit[1]
-    cols = [G.player_id, G.game_date] + [getattr(G, s.lower()) for s in LINE_STATS]
+    cols = [G.player_id, G.game_date, G.team] + [getattr(G, s.lower()) for s in LINE_STATS]
     rows = {}
     for r in G.select(*cols).where((G.season == season) & (G.min > 0)).order_by(G.game_date).tuples():
         rows.setdefault(r[0], []).append(r[1:])
     out = {}
     for pid, rs in rows.items():
-        a = np.array([[v or 0 for v in r[1:]] for r in rs], float)
+        a = np.array([[v or 0 for v in r[2:]] for r in rs], float)
         games = dict(zip(LINE_STATS, a.T))
         tens = (a[:, 1:6] >= 10).sum(1)   # PTS REB AST STL BLK in double figures
         games['DD2'], games['TD3'] = (tens >= 2).astype(float), (tens >= 3).astype(float)
-        out[pid] = (games, [r[0] for r in rs])
+        # teams in one code set: a game ESPN folded in tonight carries ESPN's (GS, NY, SA, NO, UTAH, WSH) until the NBA's row
+        # replaces it, which would read as a trade (inseason.project down-weights other teams' games)
+        out[pid] = (games, [r[0] for r in rs], [NORM.get(r[1], r[1]) for r in rs])
     _cached['lines'] = (key, out)
     return out
 
@@ -203,12 +206,13 @@ def _add_projections(player_stats, preseason, team_win):
     '_proj': the line as it is, the model's view before this season. '_projected': THE projection, the one stats
     choice the app uses: the line moved by his preseason games (preseason.adjust), then updated by his real games this
     season (inseason.project: minutes and per-minute rates on their own clocks, the prior fading slowly), so early
-    samples don't swing him around and a real role change shows. Players with no line keep the old recent-form numbers
+    samples don't swing him around and a real role change shows. MIN_week: minutes a game over his next few games
+    (inseason.week_minutes, a faster clock; only role_minutes.factors reads it). Players with no line keep the old recent-form numbers
     (half the season, half the last 10) in '_projected'. Also GP_ros / ROS_SHARE / TEAM_LEFT: his expected games over
     the rest of the season (_availability)."""
     from projections import player_lines, season_label
     from preseason import adjust, preseason_totals
-    from inseason import project
+    from inseason import project, week_minutes
     from daily_leaders import nba_today
     lines = player_lines(season_label())
     if not lines:
@@ -220,7 +224,7 @@ def _add_projections(player_stats, preseason, team_win):
     today = nba_today()
     team_dates = _team_dates(date(today.year if today.month >= 7 else today.year - 1, 7, 1))
     rostered = list(Player.select().where(Player.id.in_(list(lines)), Player.team.is_null(False), Player.pos.is_null(False)))
-    played_today = {TEAM_DICT.get(p.team, p.team) for p in rostered if games.get(p.id, (None, [None]))[1][-1:] == [today]}
+    played_today = {TEAM_DICT.get(p.team, p.team) for p in rostered if games.get(p.id, (None, [None], None))[1][-1:] == [today]}
     keys = dict(PROJECTED_STATS, MIN='min')
     for player in rostered:
         line = lines[player.id]
@@ -229,12 +233,13 @@ def _add_projections(player_stats, preseason, team_win):
                                                       'Positions': nba_positions(player), 'GP': 0})
         current = (in_season and player.api_updated_at is not None and player.api_updated_at.date() >= first_game)
         pre = pre_totals.get(player.id)
-        mine, dates = games.get(player.id, ({}, []))
+        mine, dates, teams = games.get(player.id, ({}, [], []))
         for n, source in (('_proj', line), ('_projected', adjust(line, pre))):
             prior = {key: source[attr] or 0.0 for key, attr in keys.items()}
             if n == '_projected' and mine:
                 totals = {k: getattr(player, k.lower(), None) or 0 for k in TOTAL_ONLY} if current else None
-                prior = project(prior, mine, totals)
+                stats['MIN_week'] = week_minutes(prior['MIN'], mine['MIN'])   # the optimizer's next games (role_minutes.factors)
+                prior = project(prior, mine, totals, teams)
             for key, value in prior.items():
                 stats[f'{key}{n}'] = value
             stats[f'WIN%{n}'] = stats[f'W{n}'] = team_win.get(team_name, 0.5)

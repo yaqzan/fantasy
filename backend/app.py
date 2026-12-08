@@ -331,7 +331,7 @@ def get_fantasy_players():
             'auction_value_10': stats.get('AUCTION_VALUE_10', 0),
             'auction_value_projected': stats.get('AUCTION_VALUE_projected', 0),
             'auction_value_proj': stats.get('AUCTION_VALUE_proj', 0),
-            'hot_overall': round(stats.get('Z-SCORE_5', 0) - stats.get('Z-SCORE', 0), 1),
+            'trend': _trend_json(stats, points_league),
             'is_injured': out,
             'injury_status': player.injury_status if player else None,  # Yahoo's: O/INJ out, Q/D/P/DTD day-to-day
             'injured_return': (player.injured_return if out else None),
@@ -356,8 +356,8 @@ def get_fantasy_players():
 
 def _rotation_json(r, stats, points):
     """The poller's tonight entry for a player (never mutated: it is shared state), plus in points leagues `fpts`
-    (expected FPTS tonight if he plays: his projected FPTS x tonight's minutes over his projected minutes, the
-    optimizer's factor) and `gain` (that minus his projected FPTS). The "Tonight" sort is p x fpts."""
+    (expected FPTS tonight if he plays: his projected FPTS x tonight's minutes over his projected minutes: the
+    role change only; the optimizer also moves his base to the week minutes clock, projections.md "Week minutes") and `gain` (that minus his projected FPTS). The "Tonight" sort is p x fpts."""
     if not r or r.get('inactive') or not points:
         return r
     fp, mins = stats.get('FPTS_projected'), stats.get('MIN_projected')
@@ -365,6 +365,20 @@ def _rotation_json(r, stats, points):
         return r
     f = min(max((mins + r['opp']) / mins, 0.5), 2.0)
     return {**r, 'fpts': round(fp * f, 1), 'gain': round(fp * (f - 1), 1)}
+
+
+def _trend_json(stats, points):
+    """The hot/cold badge: his minutes on the week clock (inseason.week_minutes: his last few games) against THE
+    projection's, and in points leagues the FPTS a game that is worth at his projected per-minute rate. A gap like this
+    carried in full into the next week in the 2023-26 backtest, and nothing past what the projection already holds into
+    the rest of the season (projections.md "Week minutes"). The old badge (last 5 vs season) carried 30% / 14%."""
+    week, mins = stats.get('MIN_week'), stats.get('MIN_projected')
+    if week is None or not mins or mins < 4:
+        return None
+    out = {'min': round(week - mins, 1), 'week': round(week, 1), 'proj': round(mins, 1)}
+    if points and stats.get('FPTS_projected'):
+        out['fpts'] = round(stats['FPTS_projected'] * (week / mins - 1), 1)
+    return out
 
 
 def _ros_json(stats, league):

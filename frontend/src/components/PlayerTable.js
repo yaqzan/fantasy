@@ -21,13 +21,16 @@ const percentileZ = (score) => {
 const RECENT = [['5', 'L5', 'Last 5 games'], ['10', 'L10', 'Last 10 games']];  // [n, label, title]; sorts on stats.FPTS.value_<n>
 const RECENT_DELTA_PER_SD = 4;   // FPTS a game that a recent average may sit from the season average per aura SD
 const deltaClass = (d) => d >= 3 ? 'text-green-400' : d >= 1 ? 'text-green-300' : d <= -3 ? 'text-red-400' : d <= -1 ? 'text-orange-300' : 'text-gray-400';
-// This season's FPTS a game minus the preseason projection (null until both exist): the Δ column and its sort.
+// The running projection's FPTS a game minus the preseason projection's (null until both exist): the Δ column and its
+// sort. What his season has really changed: ~96% of this gap held up over the rest of the season in the 2023-26
+// backtest; the raw season average's gap held ~53% (projections.md "Quick reads").
 const fptsDelta = (p) => {
   const f = p.stats?.FPTS || {};
-  return f.value_proj && f.value_season ? f.value_season - f.value_proj : null;
+  return f.value_proj && f.value_projected && p.games_played ? f.value_projected - f.value_proj : null;
 };
 // Rotation model (nba_rotation.py + role_minutes.py): tonight's minutes if he plays (mif), the change from teammates
-// who are out or back against what his projection carries (opp, the optimizer's factor), why (one line), his chance
+// who are out or back against what his projection carries (opp: the role change only; the optimizer's factor also has
+// the week minutes clock), why (one line), his chance
 // of playing (p). Points leagues: fpts = expected FPTS tonight if he plays, gain = vs his projection. Only players
 // whose team has a posted lineup carry one. rotation_opp / rotation_tonight sort them.
 const RISK_P = 0.6;
@@ -78,39 +81,38 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
 
   // Get aura styling based on hot/cold intensity
   const getHotAura = (diff) => {
-    if (diff >= 20) return 'text-orange-300 drop-shadow-[0_0_8px_rgba(251,146,60,0.9)] animate-pulse';
-    if (diff >= 15) return 'text-orange-300 drop-shadow-[0_0_6px_rgba(251,146,60,0.7)]';
-    if (diff >= 10) return 'text-orange-400 drop-shadow-[0_0_4px_rgba(251,146,60,0.5)]';
+    if (diff >= 6) return 'text-orange-300 drop-shadow-[0_0_8px_rgba(251,146,60,0.9)] animate-pulse';
+    if (diff >= 4.5) return 'text-orange-300 drop-shadow-[0_0_6px_rgba(251,146,60,0.7)]';
+    if (diff >= 3) return 'text-orange-400 drop-shadow-[0_0_4px_rgba(251,146,60,0.5)]';
     return 'text-orange-400';
   };
 
   const getColdAura = (diff) => {
     const absDiff = Math.abs(diff);
-    if (absDiff >= 20) return 'text-cyan-300 drop-shadow-[0_0_8px_rgba(103,232,249,0.9)] animate-pulse';
-    if (absDiff >= 15) return 'text-cyan-300 drop-shadow-[0_0_6px_rgba(103,232,249,0.7)]';
-    if (absDiff >= 10) return 'text-blue-300 drop-shadow-[0_0_4px_rgba(147,197,253,0.5)]';
+    if (absDiff >= 6) return 'text-cyan-300 drop-shadow-[0_0_8px_rgba(103,232,249,0.9)] animate-pulse';
+    if (absDiff >= 4.5) return 'text-cyan-300 drop-shadow-[0_0_6px_rgba(103,232,249,0.7)]';
+    if (absDiff >= 3) return 'text-blue-300 drop-shadow-[0_0_4px_rgba(147,197,253,0.5)]';
     return 'text-blue-300';
   };
 
-  // Hot/Cold indicator comparing 5-game to season overall
+  // Hot/cold: his minutes over his last few games (the week clock) against his running projection's, as FPTS a game
+  // in points leagues, minutes in category leagues (backend _trend_json). A gap like this carried in full into the
+  // next week in the 2023-26 backtest, and nothing extra into the rest of the season.
+  const TREND_SHOW = 2;
   const getHotColdIndicator = (player) => {
-    const diff = Math.round(player.hot_overall || 0);
-    const threshold = 5;
-    
-    if (diff >= threshold) {
-      return (
-        <span className={`${getHotAura(diff)}`} title={`5-game OVR is ${diff} higher than season`}>
-          <span className="text-xs">+{diff}</span>🔥
-        </span>
-      );
-    } else if (diff <= -threshold) {
-      return (
-        <span className={`${getColdAura(diff)}`} title={`5-game OVR is ${Math.abs(diff)} lower than season`}>
-          <span className="text-xs">{diff}</span>❄️
-        </span>
-      );
-    }
-    return null;
+    const t = player.trend;
+    if (!t) return null;
+    const pts = t.fpts != null;
+    const diff = pts ? t.fpts : t.min;
+    if (Math.abs(diff) < TREND_SHOW) return null;
+    const label = `${diff > 0 ? '+' : ''}${diff.toFixed(pts ? 1 : 0)}${pts ? '' : 'm'}`;
+    const title = `Next few games: ${pts ? `${label} FPTS a game` : `${label.replace('m', '')} minutes a game`} against his running projection `
+      + `(${t.week} minutes a game lately vs ${t.proj}). Trends like this have held for the next week, not the rest of the season.`;
+    return (
+      <span className={diff > 0 ? getHotAura(diff) : getColdAura(diff)} title={title}>
+        <span className="text-xs">{label}</span>{diff > 0 ? '🔥' : '❄️'}
+      </span>
+    );
   };
 
 
@@ -277,7 +279,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                 </th>
               )}
               {points && <>
-                <th className={`table-header text-center ${STAT_W} !px-0 sm:!px-1 whitespace-nowrap cursor-pointer hover:text-white`} title="This season's FPTS a game against the preseason projection: green is beating it. Click to sort."
+                <th className={`table-header text-center ${STAT_W} !px-0 sm:!px-1 whitespace-nowrap cursor-pointer hover:text-white`} title="What his season has changed: his running projection's FPTS a game against the preseason projection (green is up). About all of this gap has held up over the rest of a season; the raw season average's gap only about half. Click to sort."
                     onClick={() => handleSort('fpts_delta')}>Δ<span className="hidden sm:inline ml-1"><SortIcon columnKey="fpts_delta" /></span></th>
                 {RECENT.map(([n, label, title]) => (
                   <th key={label} className={`table-header text-center ${STAT_W} !px-0 sm:!px-1 whitespace-nowrap cursor-pointer hover:text-white`} title={`${title}: FPTS a game. Click to sort.`}
@@ -417,9 +419,9 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                   const delta = fptsDelta(player);
                   const cell = `px-px sm:px-1 py-1 text-center tabular-nums whitespace-nowrap ${STAT_W} ${fade}`;
                   return <>
-                    <td className={cell} title={delta == null ? 'No projection or no games yet' : `${f.value_season} a game this season against a preseason projection of ${f.value_proj}${player.small_sample ? ' (small sample)' : ''}`}>
+                    <td className={cell} title={delta == null ? 'No projection or no games yet' : `Running projection ${f.value_projected} a game against a preseason projection of ${f.value_proj} (${f.value_season} a game so far)`}>
                       {delta == null ? <span className="text-gray-600">-</span> : (
-                        <span className={`text-xs sm:text-sm font-semibold ${player.small_sample ? 'opacity-50' : ''} ${deltaClass(delta)}`}>
+                        <span className={`text-xs sm:text-sm font-semibold ${deltaClass(delta)}`}>
                           {delta >= 0.5 ? '▲' : delta <= -0.5 ? '▼' : '='}{Math.abs(delta).toFixed(1)}
                         </span>
                       )}

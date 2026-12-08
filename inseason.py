@@ -7,7 +7,14 @@ per-minute rates on different clocks.
 a = games ago (0 = his latest), n = games played (minutes > 0). Constants fit on 2016-2025 game logs, walk-forward
 scored 2023-25 (.horizon/unified-projection: spec.py, verify_U.py; results in .claude/docs/projections.md "In-season
 update"). Stats the fit doesn't cover borrow a neighbour's K (FOLLOW). `minutes_weights` is THE definition of what
-the projected minutes carry: role_minutes measures its minutes delta against the same weights."""
+the projected minutes carry: role_minutes measures its minutes delta against the same weights.
+
+Traded mid-season: games for a team other than his latest game's weigh OLD_TEAM_MIN on the minutes clock and
+OLD_TEAM_RATE on the rates clock (fit 2016-22, scored 2023-25: traded players' error -10%; projections.md).
+The week clock (`week_minutes`, `week_minutes_weights`): the same minutes formula with constants fit for the next 7 days
+(follows his last 2-3 games, trusts the prior 4x less); the optimizer's next FORECAST_GAMES games use it through
+role_minutes.factors. It is worse for the rest of the season, so THE projection keeps the clock above
+(.horizon/running-projection-v2, projections.md "Week minutes")."""
 import numpy as np
 
 MIN_K, MIN_R, MIN_HALF = 64.0, 16.0, 5.0     # minutes: prior worth Km games, the latest game 1 + R, half-life 5 games
@@ -16,6 +23,8 @@ TAU = 80.0                                   # K(n) = K / (1 + n / TAU): the pri
 RATE_K = {'PTS': 10, 'REB': 16, 'AST': 10, 'STL': 48, 'BLK': 24, 'FG3M': 16, 'TOV': 20, 'FGA': 6, 'FGM': 12,
           'FTA': 16, 'FTM': 16}              # prior minutes x K the prior rate is worth
 FOLLOW = {'BLKA': 'FGA', 'PF': 'REB', 'DD2': 'PTS', 'TD3': 'PTS', 'TECH': 'STL'}   # unfitted stats take this stat's K
+OLD_TEAM_MIN, OLD_TEAM_RATE = 0.25, 0.5          # weight of games for a team he has since left
+WEEK_K, WEEK_R, WEEK_HALF, WEEK_TAU = 16.0, 16.0, 2.0, 40.0   # week clock: prior Km = 16 / (1 + n/40), latest 1 + 16 x 2^(-a/2)
 
 
 def rate_k(stat):
@@ -28,27 +37,49 @@ def minutes_weights(n):
     return MIN_K / (1 + n / TAU), 1 + MIN_R * 2.0 ** (-a / MIN_HALF)
 
 
+def week_minutes_weights(n):
+    """(prior weight, per-game weights OLDEST first) of the week clock after n played games."""
+    a = np.arange(n - 1, -1, -1, dtype=float)
+    return WEEK_K / (1 + n / WEEK_TAU), 1 + WEEK_R * 2.0 ** (-a / WEEK_HALF)
+
+
+def week_minutes(prior_min, mins):
+    """Minutes a game over the next few games: the week clock on his played games (minutes, OLDEST first)."""
+    mins = np.asarray(mins, float)
+    if not len(mins):
+        return prior_min or 0.0
+    k, w = week_minutes_weights(len(mins))
+    return float((k * (prior_min or 0.0) + w @ mins) / (k + w.sum()))
+
+
 def rate_weights(n):
     """Per-game weights OLDEST first of the per-minute rates after n played games."""
     return 2.0 ** (-np.arange(n - 1, -1, -1, dtype=float) / RATE_HALF)
 
 
-def project(prior, games, totals=None):
+def project(prior, games, totals=None, teams=None):
     """{stat: per game} after his games this season.
 
     prior  {stat: per game} from the preseason-adjusted line, 'MIN' included.
     games  {stat: array of per-game values, OLDEST first}, 'MIN' required (played games only, minutes > 0); stats in
            `prior` without an array here use `totals`.
     totals {stat: season total}: stats with no game-by-game record (times blocked, technicals: NBA gives totals),
-           spread over his games at his season per-minute rate."""
+           spread over his games at his season per-minute rate.
+    teams  his team in each of those games (same order, one code set): games for a team other than the latest one's
+           are down-weighted (OLD_TEAM_MIN / OLD_TEAM_RATE). None = all one team; a None entry = the latest team."""
     mins = np.asarray(games.get('MIN', ()), float)
     n = len(mins)
     m0 = prior.get('MIN') or 0.0
     if not n:
         return dict(prior)
     km, w = minutes_weights(n)
-    mpg = (km * m0 + w @ mins) / (km + w.sum())
     v = rate_weights(n)
+    latest = next((t for t in reversed(teams) if t), None) if teams is not None and len(teams) == n else None
+    if latest:   # a game with no team recorded counts as the latest team's
+        old = np.array([bool(t) and t != latest for t in teams])
+        w = np.where(old, w * OLD_TEAM_MIN, w)
+        v = np.where(old, v * OLD_TEAM_RATE, v)
+    mpg = (km * m0 + w @ mins) / (km + w.sum())
     vm = v @ mins
     out = {'MIN': mpg}
     for stat, p in prior.items():

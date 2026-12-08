@@ -203,8 +203,41 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   FGM at K 6 fixes those slices but is worse overall (FG% RMSE 3.86 -> 4.15 points; the refit picks 12 in every test season,
   `verify_fgm.py`), so K stays 12.
   Re-fit after a season of live games. A first-game call-up has no prior of his own (no line): he sits outside the pool.
+  **Traded mid-season** (2026-12-08): games for a team other than his latest game's weigh x0.25 on the minutes clock and x0.5
+  on the rates clock (`inseason.OLD_TEAM_MIN/RATE`; `game_lines.team` per game). Traded players' error .254 -> .230 [-.041,-.012],
+  FPTS MAE 4.65 -> 4.50 [-.38,+.05] (n=148, 2023-25); refits before each test season picked .1-.25 / .5. Nobody else moves.
   The old form (per stat `(K x prior + games + R x last 10) / (K + n + R x n10)`, 2026-10-24) is the "live" column above; before it,
   a "Recent form" default (half season, half last 10, no prior) was 25-59% worse than either.
+- **Running projection v2 (2026-12-08; research `.horizon/running-projection-v2/`: NOTES.md has the table, out/f*.md the runs).**
+  Owner: make it aware of recent play, minutes changes, role (injury replacement), give a quick read of how well a player is
+  playing, test everything, keep it simple. Protocol: fit 2016-22, score 2023-25, every checkpoint, ROS and next-7-days targets.
+  - **Nothing simpler competes**: ROS FPTS MAE U 4.14 vs season average 5.10, last 10 5.33, last 5 5.91, prior alone 5.36;
+    next week U 6.41 vs 6.66 / 6.68 / 7.06 / 7.87.
+  - **Rejected (no gain or too small)**: blowout / OT minutes; league scoring environment; "production earns minutes" (FPTS per
+    minute, +/-, team wins); schedule (opponent pace + what each opponent allows: next week -0.4%); rookie prior weights
+    (rookie stat error -5% but FPTS / ranks unchanged). **Injury replacement in the season projection**: knowing exactly who
+    sits ahead would cut ROS FPTS MAE 3%, but from absence streaks the gain is 0 and even perfect return dates for the
+    currently injured give -0.1%: it lives in the nightly role model (rotation.md), not here.
+  - **U is calibrated for the season**: its move vs preseason carries 0.96 of itself; a streak beyond it carries ~0 (players
+    10 FPTS/g above it over their last 5 delivered +0.8 vs it, like everyone). **For the next week it under-reacts**: that
+    gap carried .22-.28 (10 above -> +3.0), and almost all of it is minutes.
+- **Week minutes (2026-12-08).** The optimizer's next `FORECAST_GAMES` games use a faster minutes clock: `inseason.week_minutes`
+  (prior Km = 16 / (1 + n/40), game a back 1 + 16 x 2^(-a/2): follows his last 2-3 games), U's per-minute rates unchanged
+  (a faster rate clock gained ~0). Stored as `MIN_week`; `role_minutes.factors` serves `(MIN_week + delta) / MIN_projected` with
+  the role delta measured against the same clock (`'_week'` weighting + centre). No traded-player rule on this clock (untested
+  there). Walk-forward refits of the clock picked (16,2,16,40) for 2023 and (32,2,32,40) for 2024-25: the half-life of 2 games is stable. Next 7 days FPTS MAE 6.408 -> 6.309
+  [-.130,-.068], Spearman +.006 (T=5: -0.26). With the role delta, replay of 2025-26 with the NBA's pregame sheet: tonight's
+  minutes MAE 4.695 -> 4.598 [-.107,-.088], forecast nights k=2/3/4 -.05/-.04/-.04 (CIs clear). Players back from an absence
+  or after a short last game: still better (U over-projects them by 2-4 min). **Not for the season**: the same clock on the
+  whole projection costs ROS FPTS MAE +0.16, middle clocks lose on both, so THE projection keeps U's.
+- **Quick reads (2026-12-08, `f18_indicators.md`; share of the gap the future delivered, FPTS/g, 2023-25).** Player Rankings
+  Δ (points leagues) = running projection - preseason projection: 0.96 delivered over the rest of the season (raw season
+  average - preseason, the old Δ: 0.53, and 0.37 at 5 games). Hot / cold badge = `/api/fantasy` `trend` {min, week, proj,
+  fpts}: week-clock minutes vs THE projection's (x his projected FPTS per minute in points leagues), shown at +-2 FPTS (points)
+  or +-2 min (a display threshold, ~7% of players): ~0.99 delivered over the next week (the old badge, last 5 vs season value:
+  0.30 next week, 0.14 rest of season). Both correlate .17 with what follows: the new badge is sized right, not sharper. Δ in
+  production is `_projected` - `_proj`, so it also carries the preseason games' adjustment (the research compared the same prior).
+  Daily Leaders' streak (last 10 vs season) is the old kind and is unchanged.
 - **Rest of season (2026-11-04; `player_stats._availability`, `_rest_of_season`).** `GP_ros` = his share of the team's games left x
   those games; share = `(15 x projected games / 82 + games played) / (15 + team games so far)` x a factor for his current absence
   streak (team games missed in a row: 0 .97, 1 .89, 2-3 .85, 4-7 .82, 8-15 .77, 16+ .94). Fit 2016-22, scored 2023-25

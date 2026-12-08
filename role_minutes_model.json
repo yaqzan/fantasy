@@ -510,6 +510,12 @@
    "tonightB": -0.73,
    "futureS": -0.36,
    "futureB": -1.98
+  },
+  "_week": {
+   "tonightS": -0.0,
+   "tonightB": -0.85,
+   "futureS": -0.33,
+   "futureB": -2.11
   }
  }
 }

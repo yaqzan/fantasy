@@ -48,7 +48,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 
 Detail: leagues, categories, daily vs weekly lineups -> `.claude/docs/leagues.md`.
 Lineup Optimizer / Pickup Desk (file map, traps; read before touching `lineup_optimizer.py`, `week_actuals.py` or `LineupOptimizer.js`) -> `.claude/docs/lineup-optimizer.md`.
-Projections (players, rookies, team wins, sources, backtests) -> `.claude/docs/projections.md`.
+Projections (players, rookies, team wins, sources, backtests; the in-season Running Projection, week minutes, quick reads) -> `.claude/docs/projections.md`.
 Draft strategy: what the room pays for, price-tier returns, category pairs, anchor builds -> `.claude/docs/draft-strategy.md`.
 Frontend colour schemes (CSS variables behind the Tailwind classes), logo -> `.claude/docs/frontend.md`.
 Trade Finder (x-for-(x-1) trades with the freed spot streamed; Yahoo points; funnel, checks, traps) -> `.claude/docs/trade-finder.md`.

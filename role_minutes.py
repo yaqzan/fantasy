@@ -39,6 +39,7 @@ OUT_FLOOR = 0.9          # Yahoo O/INJ with no usable date: at least this likely
 SLIP = [(-4, 0.05), (-1, 0.15), (0, 0.40), (3, 0.60), (7, 0.75), (14, 0.88), (28, 0.95)]
 SHORT_FLOOR = 0.85       # a "short" ESPN date (placeholder): out at least this likely before it
 WT = '_projected'        # the one stats choice factors() serves (MIN_projected)
+WEEK = '_week'           # ... on the week clock: MIN_week (inseason.week_minutes) + the delta against that clock's context
 FACTOR_MIN, FACTOR_MAX = 0.5, 2.0
 DELTA_CAP = 15.0         # minutes, either way
 MAX_MIN = 44.0
@@ -285,6 +286,10 @@ class Season:
             from inseason import minutes_weights
             k, w = minutes_weights(n)
             return float(k), w
+        if weighting == WEEK:          # the week clock factors() serves (inseason.week_minutes_weights)
+            from inseason import week_minutes_weights
+            k, w = week_minutes_weights(n)
+            return float(k), w
         if weighting in ('_5', '_10'):
             w = np.zeros(n); w[max(0, n - int(weighting[1:])):] = 1.0
             return 0.0, w
@@ -504,9 +509,11 @@ def tonight_sheet(today):
 
 
 def factors(player_stats, days, suffix, today=None, sheet=None):
-    """{name: {day: minutes factor}} for every player in player_stats whose team plays on `days`: (MIN{suffix} + delta)
-    / MIN{suffix}, delta = expected minutes change vs what that stats choice already contains, clipped to
-    [FACTOR_MIN, FACTOR_MAX]. Players without data get no entry (factor 1.0). {} if the model can't be built."""
+    """{name: {day: minutes factor}} for every player in player_stats whose team plays on `days`: (MIN_week + delta)
+    / MIN{suffix}: his minutes on the week clock (a faster one than THE projection's: it scores better over the next
+    games, worse over the season; projections.md "Week minutes") plus the expected change vs what that clock already
+    contains, clipped to [FACTOR_MIN, FACTOR_MAX]. No MIN_week (no games yet): MIN{suffix} + the '_projected' delta.
+    Players without data get no entry (factor 1.0). {} if the model can't be built."""
     from daily_leaders import nba_today
     if suffix != WT:
         return {}   # only THE projection carries a minutes line the role model's delta is measured against
@@ -527,8 +534,9 @@ def factors(player_stats, days, suffix, today=None, sheet=None):
     for team in teams:
         for d, k in s.team_days(team, days).items():
             if k <= FORECAST_GAMES:
-                scen[(team, d)] = s.scenario(team, d, k, ctx, (WT,))
+                scen[(team, d)] = s.scenario(team, d, k, ctx, (WT, WEEK))
     center(scen, WT, s)
+    center(scen, WEEK, s)
     out = defaultdict(dict)
     for (team, d), sc in scen.items():
         for name, pid, st in teams[team]:
@@ -536,7 +544,8 @@ def factors(player_stats, days, suffix, today=None, sheet=None):
             base = float(st.get(f'MIN{suffix}') or 0)
             if r is None or base < 4:
                 continue
-            f = (base + r['delta'][WT]) / base
+            week = st.get('MIN_week')
+            f = ((week + r['delta'][WEEK]) if week is not None else (base + r['delta'][WT])) / base
             if math.isfinite(f) and abs(f - 1) > 0.005:
                 out[name][d] = round(min(max(f, FACTOR_MIN), FACTOR_MAX), 3)
     return dict(out)
@@ -545,7 +554,8 @@ def factors(player_stats, days, suffix, today=None, sheet=None):
 def center(scen, wt, s):
     """Subtract the centre (model['center'][wt], constants in role_minutes_model.json by tonight/forecast x
     starter/bench). '_projected': the value that makes U's minutes + delta unbiased per group on the 2023-26 season walk
-    (`.horizon/review-U/walk_u.py`, then `.horizon/role-minutes/calibrate_center.py --write`; rotation.md). Constants,
+    (`.horizon/review-U/walk_u.py`, then `.horizon/role-minutes/calibrate_center.py --write`; rotation.md). '_week': the
+    same on the week clock (`.horizon/running-projection-v2/driver/walk_week.py week`, then calib_week.py). Constants,
     not live slate means: those moved with how many teams had posted a lineup. Mutates `scen` {(team, day): {pid: result}}."""
     c = s.m.get('center', {}).get(wt, {})
     for sc in scen.values():
