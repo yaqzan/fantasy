@@ -196,7 +196,8 @@ stats) is shared by all leagues.
   each week judged against its scheduled opponent, the roster carrying over, so a claim that pays next week's
   4-game slate shows. Shows 5 next-best claims per week (the blind auction can be lost); an alternative can beat the
   chosen claim's single-week gain when the chosen one wins on the following weeks. Not modelled: FAAB bids, the
-  next stage's pool (eliminated teams' players), waiver processing time. ~4 s.
+  next stage's pool before the cut (whose players a cut will release; once a team is eliminated here its players are
+  free agents, so the plan sees them), waiver processing time. ~4 s.
 - **Team Standings** (League tab's Standings) is a power ranking, not the league's real standings. `view=per_game`: one
   game each of every team's `best_starters`. `view=week`: the current fantasy week through
   `player_week_games`. Injured players are left out unless `healthy_only=false`. Ranked by the sum
@@ -214,8 +215,13 @@ stats) is shared by all leagues.
   2026-11-30), four rounds Feb 15 - Mar 21 (weeks 18-21; Fantrax's rules page said 2 periods in October, 4 on
   2026-11-30; our weeks 20-21 added then). **Don't take Fantrax's `getLeagueInfo` `playoffs.numPlayoffTeams` (4)**:
   matchups are entered by hand and the field is stale (it misled an agent 2026-11-30).
+- **Courtside playoffs are single-week rounds** (Yahoo settings, re-checked 2026-12-08): 8 of 14, reseeded, weeks 19/20/21
+  (Mar 8-28), `has_multiweek_championship` 0. The two-week matchups are regular-season weeks 7 and 17 only.
+  **The weekly model runs ~10% over real scores** (real/model FPTS per day, weeks 1-6, today's rosters, no claims: league
+  median 0.90, range 0.77-1.03; an inactive team 0.57): it assumes perfect lineups. Calibrate by team before simulating
+  standings. Title odds, seed paths, trade sims (gitignored): `.horizon/courtside-standings-2026-12-08/`.
 - **Player value** (`calculate_overall_scores`): per category, a z-score of the per-game value
-  against the scaling pool (1.8 x `num_teams x roster.size`, `SCALING_POOL_FACTOR`, re-ranked 3
+  against the scaling pool (1.8 x `teams_alive x roster.size`, `SCALING_POOL_FACTOR`, re-ranked 3
   times from the qualified players; bigger than the drafted set because it tracked categories won
   better, draft-strategy.md "10 spots"), capped at ±3, then summed (`VALUE`; `Z-VALUE` without punted categories). Ratios are
   scored as impact, attempts per game x (rate shrunk by `prior` - pool rate). Display scores are
@@ -225,7 +231,7 @@ stats) is shared by all leagues.
   64 spots too low); both were tried 2026-09. Non-auction leagues show the draft round (value
   rank / teams) instead of $.
 - **Auction values** (`calculate_auction_values`): value over replacement. Each drafted player
-  (`num_teams x roster.size`) costs $1; the rest of `num_teams x budget` goes by (value -
+  (`teams_alive x roster.size`) costs $1; the rest of `teams_alive x budget` goes by (value -
   first undrafted player's value) ^ `draft.price_exponent`, rounded to whole dollars that add up
   to the budget. `/api/fantasy` prices every timeframe (`auction_value_<period>`) so the table's
   $ always sits on the same stats as its rank. **One projection** (2026-10-24; was three: model, preseason-adjusted, "recent form"): the stats choices are
@@ -248,8 +254,11 @@ stats) is shared by all leagues.
   eliminate each one here after a cut; `pull_fantrax.py rosters` skips eliminated teams so a sync never gives them
   players back (2026-12-08: four cut Guillotine teams were never eliminated and stayed ranked). Eliminated teams drop out of the League standings
   and of the league-average opponent; Standings marks the bottom `per_stage` rows. Records aren't
-  imported, so the red rows are the power ranking's guess, not the real stage standings. Auction
-  prices and z-score pools still use the starting `num_teams`. `waivers.faab_budget` /
+  imported, so the red rows are the power ranking's guess, not the real stage standings. **Valuation counts
+  teams alive** (`LeagueConfig.teams_alive` = `num_teams` less eliminated teams; ordinary leagues: `num_teams`): z-score
+  pool, OVR, rest-of-season replacement, auction $ and Daily Leaders' scale (its 1-hour cache lags an eliminate). Fewer
+  teams = a shallower pool, so replacement rises and free agents' value / $ / ROS fall (2026-12-08, 10 of 14 alive: pool
+  252 -> 180, the top free agents' Z-VALUE about 1.1 lower; ranks barely move). Pickup gains (expected categories won) don't use the team count. `waivers.faab_budget` /
   `faab_per_stage` are settings only: not shown, not enforced, spending isn't tracked.
 - **Schedule.** `[[week start, opponent abbreviation], ...]`; a week ends the day before the next
   starts (last week: 7 days). `LeagueConfig.weeks()` (in `to_dict()`) gives each week's start,
