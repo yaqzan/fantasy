@@ -242,9 +242,11 @@ stats) is shared by all leagues.
   `per_stage` worst records are eliminated and every record resets. `LeagueConfig.stage_info()`
   (in `to_dict()`, so the header shows it) gives the stage, its weeks and dates, teams in it and
   the trade window (first week of a stage). Eliminating a team (`/fantasy-teams/<id>/eliminate`,
-  Team Manager edit dialog) sets `fantasy_teams.eliminated_stage`, saves its roster to
+  League tab: tap the team, Edit team) sets `fantasy_teams.eliminated_stage`, saves its roster to
   `released_roster` and releases the players to free agency, so pickups see them; `/restore`
-  undoes it minus players another team took since. Eliminated teams drop out of the League standings
+  undoes it minus players another team took since. **Fantrax keeps listing cut teams** (and lets them bid):
+  eliminate each one here after a cut; `pull_fantrax.py rosters` skips eliminated teams so a sync never gives them
+  players back (2026-12-08: four cut Guillotine teams were never eliminated and stayed ranked). Eliminated teams drop out of the League standings
   and of the league-average opponent; Standings marks the bottom `per_stage` rows. Records aren't
   imported, so the red rows are the power ranking's guess, not the real stage standings. Auction
   prices and z-score pools still use the starting `num_teams`. `waivers.faab_budget` /

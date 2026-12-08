@@ -72,12 +72,15 @@ function App() {
   const caps = config.capabilities || {};
 
   // Draft mode shows only what matters for drafting. Off unless switched on with the header
-  // toggle, which is remembered per league (localStorage).
+  // toggle, which is remembered per league (localStorage). It exists only in draft season (owner, 2026-12-08:
+  // player_stats.draft_window, 30 days before opening day to the day before): outside it the switches, the Draft tab and
+  // the live draft reload are gone, whatever was stored.
   const [draftModeOverride, setDraftModeOverride] = useState({});
   const storedDraftMode = (() => {
     try { return leagueId ? localStorage.getItem(`fantasy.draftMode.${leagueId}`) : null; } catch (e) { return null; }
   })();
-  const draftMode = (draftModeOverride[leagueId] ?? storedDraftMode ?? 'off') === 'on';
+  const draftSeason = Boolean(config.draft_window?.open);
+  const draftMode = draftSeason && (draftModeOverride[leagueId] ?? storedDraftMode ?? 'off') === 'on';
   const toggleDraftMode = () => {
     const next = draftMode ? 'off' : 'on';
     setDraftModeOverride(prev => ({ ...prev, [leagueId]: next }));
@@ -86,8 +89,8 @@ function App() {
   const [draftPlanData, setDraftPlanData] = useState(null);
   useEffect(() => {
     setDraftPlanData(null);
-    if (leagueId) getDraftDay().then(setDraftPlanData).catch(() => setDraftPlanData(null));
-  }, [leagueId]);
+    if (leagueId && draftSeason) getDraftDay().then(setDraftPlanData).catch(() => setDraftPlanData(null));
+  }, [leagueId, draftSeason]);
   // Each league has its own Draft Day plan, or none (capability draft_plan).
   const draftPlan = draftMode && caps.draft_plan && draftPlanData?.league === leagueId ? draftPlanData : null;
 
@@ -176,9 +179,9 @@ function App() {
 
   // Live draft: picks also arrive from outside the page (pull_fantrax.py / pull_yahoo.py draft --watch), so
   // reload the board: every minute in an auction, every 15 s in a snake (60-second picks; the Yahoo sync polls
-  // every 20 s; a reload is ~0.3 s). Runs in draft mode or whenever the league has a draft plan (Draft mode
+  // every 20 s; a reload is ~0.3 s). Runs in draft mode, or in draft season when the league has a draft plan (Draft mode
   // off on a phone otherwise showed stale picks). Prices, values and position fit recompute from the fresh rosters.
-  const liveDraft = draftMode || Boolean(caps.draft_plan);
+  const liveDraft = draftMode || (draftSeason && Boolean(caps.draft_plan));
   useEffect(() => {
     if (!liveDraft || !leagueId) return undefined;
     const timer = setInterval(() => { if (!document.hidden) loadData(false); }, caps.auction ? 60000 : 15000);
@@ -247,7 +250,7 @@ function App() {
       onEditLeague={() => setLeagueModal('edit')}
       onNewLeague={() => setLeagueModal('create')}
       draftMode={draftMode}
-      onToggleDraftMode={toggleDraftMode}
+      onToggleDraftMode={draftSeason ? toggleDraftMode : null}
     />
   );
 
@@ -275,7 +278,8 @@ function App() {
   // full-height boxes (DraftBoard) how much to leave.
   const navPad = `calc(${BOTTOM_NAV_HEIGHT} + env(safe-area-inset-bottom))`;
   return (
-    <div className="min-h-screen bg-gray-900 [--nav-h:var(--nav-phone)] sm:[--nav-h:0px]" style={{ '--nav-phone': navPad }}>
+    <div className="min-h-screen bg-gray-900 [--nav-h:var(--nav-phone)] sm:[--nav-h:0px]"
+         style={{ '--nav-phone': navPad, paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
       {header}
       {leagueModalView}
       {pull > 0 && (
@@ -287,10 +291,10 @@ function App() {
         {loadError && (
           <div className="mb-4 p-3 rounded bg-red-900/40 border border-red-700 text-red-200 text-sm">{loadError}</div>
         )}
-        <TopNav tabs={TABS} active={activeTab} onSelect={setActiveTab} dot={dots} right={
+        <TopNav tabs={TABS} active={activeTab} onSelect={setActiveTab} dot={dots} right={draftSeason &&
           <button
             onClick={toggleDraftMode}
-            title="Draft mode shows only what matters for the draft: no in-season tabs or columns. On by default until the draft."
+            title="Draft mode shows only what matters for the draft: no in-season tabs or columns. Only in draft season: 30 days before opening day to the day before."
             className={`mb-1 px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap flex-shrink-0 ${
               draftMode ? 'bg-nba-orange text-onaccent border-nba-orange' : 'text-gray-400 border-gray-600 hover:text-gray-200'
             }`}
@@ -314,7 +318,7 @@ function App() {
           />
         )}
         {activeTab === 'league' && <League config={config} teams={fantasyTeams} onTeamUpdate={refreshData} refreshTrigger={players.length} />}
-        {activeTab === 'draft' && <DraftDay />}
+        {activeTab === 'draft' && TABS.some(([key]) => key === 'draft') && <DraftDay />}
       </main>
       <BottomNav tabs={TABS} active={activeTab} onSelect={setActiveTab} dot={dots} />
     </div>

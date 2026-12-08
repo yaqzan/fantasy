@@ -12,7 +12,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fantasy_database import (DB, Player, Team, FantasyTeam, FantasyTeamPlayer,
                               PlayerProjection, ProjectionAdjustment)
 from projections import season_label
-from player_stats import (league_player_stats, calculate_auction_values, calculate_team_totals, week_schedule,
+from player_stats import (draft_window, league_player_stats, calculate_auction_values, calculate_team_totals, week_schedule,
                           team_games, player_week_games, best_starters, small_sample_floor, auction_value_at,
                           TEAM_DICT, STAT_SUFFIXES, what_if_line, default_stat_type)
 from fantasy_config import TEAMNAMES, FPOINTS_SCORING
@@ -350,7 +350,8 @@ def get_fantasy_players():
 
     players_data.sort(key=lambda x: x['overall_rank'] if x['overall_rank'] else 999)
     return jsonify({'players': players_data, 'total': len(players_data),
-                    'config': {**league_config(league), 'rotation_as_of': rot['as_of'] if rot_players else None, 'rotation_day': rot['day'] if rot_players else None}})
+                    'config': {**league_config(league), 'rotation_as_of': rot['as_of'] if rot_players else None, 'rotation_day': rot['day'] if rot_players else None,
+                               'draft_window': draft_window()}})
 
 
 def _rotation_json(r, stats, points):

@@ -408,6 +408,8 @@ def sync_rosters(fantrax_league_id, apply):
         if not team.platform_team_id:
             print(f'  {team.abv}: no Fantrax team id, skipped (pull_fantrax.py teams links it)')
             continue
+        if team.eliminated_stage:   # guillotine: Fantrax still lists cut teams (and lets them bid); they hold nobody here
+            continue
         data = call(s, fantrax_league_id, 'getTeamRosterInfo', teamId=team.platform_team_id)
         want = {}
         for table in data['tables']:

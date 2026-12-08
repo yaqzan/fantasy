@@ -74,6 +74,21 @@ def season_window(today=None):
     return first - timedelta(days=PRESEASON_DAYS), last + timedelta(days=POSTSEASON_DAYS)
 
 
+DRAFT_LEAD_DAYS = 30
+
+
+def draft_window(today=None):
+    """Draft season (owner, 2026-12-08): drafts run from 30 days before opening day to the day before it, so draft mode
+    and the Draft tab exist only then. Opening day is the stored NBA schedule's first game: until next season's schedule
+    is pulled (pull_api_data.py --season), the window is unknown and closed."""
+    today = today or date.today()
+    first = season_first_game(today)
+    if first is None:
+        return {'open': False, 'opens': None, 'season_start': None}
+    opens = first - timedelta(days=DRAFT_LEAD_DAYS)
+    return {'open': opens <= today < first, 'opens': opens.isoformat(), 'season_start': first.isoformat()}
+
+
 def is_preseason(today=None):
     """True from July 1 until the NBA season's first regular-season game (stored schedule): the
     players table still holds last season's stats."""

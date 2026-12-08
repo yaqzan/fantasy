@@ -32,7 +32,7 @@ touch icons and shows a letter instead. `public/manifest.json` must exist: a mis
 
 ## Live draft refresh
 
-Draft mode reloads players and teams every 60s (App.js; skipped while the tab is hidden), because
+Draft mode (and, in draft season, a league with a draft plan) reloads players and teams every 60s (App.js; skipped while the tab is hidden), because
 `pull_fantrax.py draft --watch` writes picks behind the page's back. Values recompute in the browser
 from those rosters. Typed bids are DraftBoard state and survive the reload.
 
@@ -64,7 +64,10 @@ down 80px to close; Esc, the scrim or x also close). `GET /api/player-card?id=` 
 Five tabs, the same on every screen (`App.js` `ALL_TABS`, `components/AppNav.js`): **Tonight, Live, Matchup, Players,
 League**. Desktop: a row under the header (draft-mode pill at its right). Phones: a fixed bottom bar (icons + labels,
 `BOTTOM_NAV_HEIGHT`); the page pads its bottom by it and exposes `--nav-h` so full-height boxes (DraftBoard) stop above it.
-Draft mode shows **Draft** (with a draft plan), Players, League. Merged pages and where they went (`MERGED` maps the old
+Draft mode shows **Draft** (with a draft plan), Players, League. **Draft mode exists only in draft season** (owner,
+2026-12-08; `player_stats.draft_window`, in the `/api/fantasy` config): 30 days before the stored opening day to the day
+before it. Outside it the switches (desktop pill, phone menu), the Draft tab and the live draft reload are gone, whatever
+was stored. Next season's window opens once its schedule is pulled (`python pull_api_data.py --season 2027-28`). Merged pages and where they went (`MERGED` maps the old
 keys, e.g. a server default or a bookmark): Start -> top of Tonight (`Tonight.js`: beside the pickups from `lg`, above them
 on phones; the tab gets a pulsing dot on a conflict day); Projections -> Players (`Players.js`, a Rankings | Projections
 `Segmented` switch inside the Rankings toolbar so the search box keeps its slot); Team Standings + the Fantasy Teams
@@ -162,4 +165,6 @@ must keep its `sm:` twin.
   clicks a hidden `<input type="checkbox" switch>` (Safari 18+ ticks on a switch toggle). Swipe down or tap outside to close. Each pick from it shows an Undo toast for 8s. A drafted
   player's name opens the usual DraftModal. Row swipes are deliberately not used: they would fight
   the board's sideways scroll. Desktop never sees any of it.
-- `maximum-scale=1` in the viewport stops iOS zooming on every focused small input.
+- `maximum-scale=1` in the viewport stops iOS zooming on every focused small input. `viewport-fit=cover` makes iOS report
+  the home-indicator inset (`env(safe-area-inset-bottom)`, 0 without it), which the bottom bar pads by; the status bar
+  style is `black` (opaque), so nothing slides under it at the top.
