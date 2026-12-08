@@ -361,21 +361,31 @@ class Season:
             lo = max(x for x in (1, 2, 4, 8, 16) if s >= x)
             return ab['out_k'][f'{lo}_{10 if h >= 10 else 5}'][min(k, 30) - 1]
 
+        def back():
+            # games after a short tag has run its course: half the 1-game-absence table, half the healthy base. Both
+            # tables alone miss: out_k (fit on untagged absences) held a short tag near 60% to play for weeks, the
+            # base over-states (2026-27 ESPN snapshots: actual out .22-.24 there, back() .24; rotation.md)
+            return (table(1) + table(0)) / 2
+
         rep = (ctx.get('reports') or {}).get(p)
         status = self.injury.get(p)
         if rep and rep.get('status') == 'Out' and rep.get('return_date'):
             q = rep.get('quality')
+            ret = rep['return_date']
             if q == 'long':
-                return 1.0 - _slip_cdf((d - rep['return_date']).days)
+                return 1.0 - _slip_cdf((d - ret).days)
             base = table(max(streak, 1))
-            return max(base, SHORT_FLOOR) if d < rep['return_date'] else base
+            if d < ret:
+                return max(base, SHORT_FLOOR)
+            first = next((x for x in self.schedule(team) if x >= ret), d)   # his first game on/after the date
+            return base if d <= first else back()
         if status in OUT_STATUSES:
             v = table(max(streak, 1))
             return max(v, OUT_FLOOR) if k == 1 else v
         if status in DAY_TO_DAY_CHANCE or (rep and rep.get('status') == 'Day-To-Day'):
             if k == 1:
                 return 1 - DAY_TO_DAY_CHANCE.get(status, 0.5)
-            return table(max(streak, 1) if streak else 1)
+            return back()
         return table(streak)
 
     def schedule(self, team):
