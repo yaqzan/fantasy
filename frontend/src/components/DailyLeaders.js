@@ -357,7 +357,7 @@ const DailyLeaders = ({ config }) => {
         ))}
         <button onClick={() => { setView({ owner: 'all' }); setGameId(null); }}
                 disabled={!(ownerOn.length > 0 || gameId !== null)}
-                className={`shrink-0 px-1.5 sm:px-2.5 py-1 rounded-full border border-gray-600 text-xs font-medium text-gray-300 hover:text-white ${ownerOn.length > 0 || gameId !== null ? '' : 'invisible'}`}>
+                className={`shrink-0 px-1.5 sm:px-2.5 py-1 rounded-full border border-gray-600 text-xs font-medium text-gray-300 hover:text-white ${ownerOn.length > 0 || gameId !== null ? '' : 'hidden'}`}>
           Clear
         </button>
         <div className="shrink-0 flex rounded-full border border-gray-600 text-xs overflow-hidden"

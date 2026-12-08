@@ -118,7 +118,6 @@ must keep its `sm:` twin.
   2026-12-08: a Claude session sets leagues up); only the no-league empty state offers to create one.
 - Tabs are the bottom bar (see Tabs); the draft-mode pill is desktop-only (phones: the menu switch).
 - Rosters live in League (tap a team); there is no Fantasy Teams panel above the tabs any more.
-- Known (2026-12-08): Live's one-row toolbar overflows a 390px phone by ~7px (the invisible Clear chip still takes its width).
 - Desktop toolbars (owner, 2026-10-20): no "Daily Leaders" title; the date stepper (Daily Leaders) and the search box (Player Rankings) are the same
   14rem x 42px slot at the left of the row, same look, so the first control never moves between tabs; the rest of the row follows at the same x.
 - Player Rankings table (in-season) copies Daily Leaders' geometry so tab switches don't jump (owner, 2026-10-20): bare toolbar row
