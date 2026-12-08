@@ -342,7 +342,7 @@ def get_fantasy_players():
             'injured_return': (player.injured_return if out else None),
             'injured_games': ((player.injured_games_to_miss or None) if out else None),
             'nba_year': stats.get('NBA_YEAR'),
-            'rotation': _rotation_json(rot_players.get(player.id) if player else None, stats, points_league, surge.get(player.id) if player else None),
+            'rotation': _rotation_json(rot_players.get(player.id) if player else None, stats, points_league),
             'surge': surge.get(player.id) if player else None,
             **_ros_json(stats, league),
             'what_if': _what_if_json(stats_all, league, player_name),
@@ -360,26 +360,19 @@ def get_fantasy_players():
                                'draft_window': draft_window()}})
 
 
-def _rotation_json(r, stats, points, surge=None):
+def _rotation_json(r, stats, points):
     """The poller's tonight entry for a player (never mutated: it is shared state), moved onto the week minutes clock so
     Tonight matches the optimizer (role_minutes.factors): `mif` = MIN_week + the role delta against that clock
     (`opp_week`), `opp` = that minus his projected minutes (capped +-10 for display). The week clock plus its delta
     beat the role model's own minutes on the 2024-26 replay (MAE 4.61 vs 4.78 with the sheet; projections.md "Week
-    minutes"). No MIN_week (no games yet) or no `opp_week`: the poller's own numbers stay. Then the surge lift, and in
-    points leagues `fpts` (expected FPTS tonight if he plays: projected FPTS x mif / projected minutes, clipped .5-2 like
+    minutes"). No MIN_week (no games yet) or no `opp_week`: the poller's own numbers stay. No surge lift (removed
+    2026-12-08, owner: neutral, and it broke the match; rotation.md). In points leagues `fpts` (expected FPTS tonight if he plays: projected FPTS x mif / projected minutes, clipped .5-2 like
     the optimizer) and `gain` (that minus his projected FPTS). The "Tonight" sort is p x fpts."""
     fp, mins, week = stats.get('FPTS_projected'), stats.get('MIN_projected'), stats.get('MIN_week')
     on_week = bool(r and not r.get('inactive') and r.get('opp_week') is not None and week is not None and mins and mins >= 4)
     if on_week:
         mif = max(week + r['opp_week'], 0.0)
         r = {**r, 'mif': round(mif, 1), 'opp': round(max(-rotation.ROLE_OPP_CAP, min(rotation.ROLE_OPP_CAP, mif - mins)), 1)}
-    if r and not r.get('inactive') and surge and r.get('mif') is not None and r.get('opp') is not None:
-        # A recent minutes jump the minutes have not caught up with (Clayton 2026-11-09: 19.9 last 3 vs 16.4 projected):
-        # lift to what such jumps historically keep, before + hold x jump (role_minutes.HOLD). Only ever up. Kept on the week
-        # clock: on 2024-26 surge nights it moved MAE -0.08..+0.10 by kind, all rows -0.01..+0.02 (running-projection-v2).
-        lift = surge['before'] + surge['hold'] * surge['min'] - r['mif']
-        if lift > 0.3:
-            r = {**r, 'mif': round(r['mif'] + lift, 1), 'opp': round(r['opp'] + lift, 1), 'surge_lift': round(lift, 1)}
     if not r or r.get('inactive') or not points:
         return r
     if not fp or not mins or mins < 4 or r.get('opp') is None:

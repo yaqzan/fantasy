@@ -228,8 +228,9 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   Opp / Tonight columns use the same minutes** (`app._rotation_json`: `mif` = MIN_week + the poller's `opp_week`, `opp` =
   mif - MIN_projected, `fpts` = projected FPTS x mif / MIN_projected clipped .5-2; live 2026-12-08: mean gap to the optimizer
   0.66 -> 0.06 min). That also beats the role model's own minutes, the old `mif` (2024-26 replay with the sheet, centred:
-  4.61 vs 4.78 MAE). The surge lift stays on top: on surge nights max(week minutes, lift target) moved MAE -0.08..+0.10
-  depending on the HOLD kind assumed, all nights -0.01..+0.02, so neutral. No traded-player rule on this clock (untested
+  4.61 vs 4.78 MAE). The 2026-11-09 surge lift on top was removed (owner, 2026-12-08): on surge nights max(week minutes,
+  lift target) moved MAE -0.08..+0.10 by the HOLD kind assumed, all nights -0.01..+0.02 (`f19_tonight_week.md`), and it
+  made Tonight differ from the optimizer. Don't re-add it without beating that. No traded-player rule on this clock (untested
   there). Walk-forward refits of the clock picked (16,2,16,40) for 2023 and (32,2,32,40) for 2024-25: the half-life of 2 games is stable. Next 7 days FPTS MAE 6.408 -> 6.309
   [-.130,-.068], Spearman +.006 (T=5: -0.26). With the role delta, replay of 2025-26 with the NBA's pregame sheet: tonight's
   minutes MAE 4.695 -> 4.598 [-.107,-.088], forecast nights k=2/3/4 -.05/-.04/-.04 (CIs clear). Players back from an absence
