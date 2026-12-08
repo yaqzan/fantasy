@@ -220,6 +220,8 @@ stats) is shared by all leagues.
   **The weekly model runs ~10% over real scores** (real/model FPTS per day, weeks 1-6, today's rosters, no claims: league
   median 0.90, range 0.77-1.03; an inactive team 0.57): it assumes perfect lineups. Calibrate by team before simulating
   standings. Title odds, seed paths, trade sims (gitignored): `.horizon/courtside-standings-2026-12-08/`.
+  **`Week.returning` is a one-week tool:** it drops any return game under `RETURN_MIN_CHANCE` (.5) and SLIP past +28 days is
+  extrapolated, so a season-horizon sim must lift the cutoff (it zeroed March returners in the playoff weeks).
 - **Player value** (`calculate_overall_scores`): per category, a z-score of the per-game value
   against the scaling pool (1.8 x `teams_alive x roster.size`, `SCALING_POOL_FACTOR`, re-ranked 3
   times from the qualified players; bigger than the drafted set because it tracked categories won
