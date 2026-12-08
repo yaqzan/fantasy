@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, '.cache', 'lineup_alert.json')
-OUT_TAGS = {'O', 'INJ', 'NA', 'SUSP'}          # Yahoo tags that mean he will not play
+OUT_TAGS = {'O', 'INJ', 'OFS', 'NA', 'SUSP'}          # Yahoo tags that mean he will not play
 BENCH = {'BN', 'IL', 'IL+', 'NA', ''}
 LEAD_MIN = 90
 

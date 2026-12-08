@@ -31,7 +31,7 @@ HISTORY_DAYS = 250     # how far back game_lines / nba_lineups are read (a whole
 GROUP = {'PG': 'G', 'SG': 'G', 'G': 'G', 'SF': 'W', 'F': 'W', 'PF': 'B', 'C': 'B', 'FC': 'B', 'GF': 'W'}
 # Yahoo status -> assumed chance he plays (same table the optimizer uses; not calibrated)
 DAY_TO_DAY_CHANCE = {'P': 0.9, 'Q': 0.5, 'DTD': 0.5, 'GTD': 0.5, 'D': 0.2}
-OUT_STATUSES = ('O', 'INJ')
+OUT_STATUSES = ('O', 'INJ', 'OFS')
 FAST_REFRESH, EMPTY_REFRESH, SLOW_REFRESH = 10 * 60, 20 * 60, 60 * 60
 STATE_MAX_AGE = 3 * 3600   # a state older than this is not served (the poller is stuck)
 RATE_PER_10 = 0.75     # % lift in FPTS per minute per 10 freed minutes of new absences (2025-26 fit, rate_fit in rotation.md); no position term

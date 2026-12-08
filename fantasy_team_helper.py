@@ -168,7 +168,7 @@ def get_waiver_dates(league):
 DAY_TO_DAY_CHANCE = {'P': 0.9, 'Q': 0.5, 'DTD': 0.5, 'GTD': 0.5, 'D': 0.2}
 
 
-OUT_STATUSES = ('O', 'INJ')
+OUT_STATUSES = ('O', 'INJ', 'OFS')   # OFS = Yahoo's out for season (Simmons, Hukporti, Veesaar 2026-12-08)
 
 
 def get_injured_players():

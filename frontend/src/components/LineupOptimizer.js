@@ -54,7 +54,7 @@ const weekChance = (side, points) => {
 };
 // The injured list at a glance, no sentences: each slot is a chip, a player with no Yahoo tag still in IL is amber (he locks the lineup
 // and blocks adds), my Out / INJ players on the active roster are red with where they can go.
-const OUT_STATUS = ['O', 'INJ'];
+const OUT_STATUS = ['O', 'INJ', 'OFS'];
 const IlStrip = ({ data }) => {
   const il = data.il || [], injury = data.injury || {}, slots = data.il_slots || 0;
   const outActive = data.roster.filter(p => OUT_STATUS.includes(injury[p]));

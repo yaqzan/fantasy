@@ -32,7 +32,7 @@ import numpy as np
 MODEL_PATH = Path(__file__).parent / 'role_minutes_model.json'
 NBA_TO_TEAMS_ABV = {'BKN': 'BRK', 'CHA': 'CHO', 'PHX': 'PHO'}
 DAY_TO_DAY_CHANCE = {'P': 0.9, 'Q': 0.5, 'DTD': 0.5, 'GTD': 0.5, 'D': 0.2}   # Yahoo status -> chance he plays (optimizer's table)
-OUT_STATUSES = ('O', 'INJ')
+OUT_STATUSES = ('O', 'INJ', 'OFS')
 OUT_FLOOR = 0.9          # Yahoo O/INJ with no usable date: at least this likely out next game
 # Return-date slip: P(back by stated + x days) for a "long" ESPN estimate. ASSUMED until injury_score.py has scored
 # enough returns (no history of ESPN estimates exists): rarely early, usually within a week late, a long tail.

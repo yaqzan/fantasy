@@ -59,7 +59,7 @@ COOKIE_FILE = os.path.join(ROOT, 'yahoo_web.cookie')
 ADP_DIR = os.path.join(ROOT, '.cache')
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:131.0) Gecko/20100101 Firefox/131.0'
 NS = {'y': 'http://fantasysports.yahooapis.com/fantasy/v2/base.rng'}
-OUT_STATUSES = ('O', 'INJ')  # Yahoo statuses that mean he is not playing (same as fantasy_team_helper.OUT_STATUSES; that module needs the DB, this one imports without it)
+OUT_STATUSES = ('O', 'INJ', 'OFS')  # Yahoo statuses that mean he is not playing (same as fantasy_team_helper.OUT_STATUSES; that module needs the DB, this one imports without it)
 PAGE = 25  # Yahoo's maximum players per request
 
 load_dotenv(os.path.join(ROOT, '.env'))
@@ -184,7 +184,7 @@ def parse_player(node):
     return {'name': _text(node, 'y:name/y:full'),
             'positions': [p for p in positions if p in ('PG', 'SG', 'G', 'SF', 'PF', 'F', 'C')],
             'undroppable': _text(node, 'y:is_undroppable') == '1',
-            'status': _text(node, 'y:status'),    # '' healthy; O / INJ out, DTD / GTD day to day, NA not active
+            'status': _text(node, 'y:status'),    # '' healthy; O / INJ / OFS (out for season) out, DTD / GTD day to day, NA not active
             'il': _text(node, 'y:selected_position/y:position') in ('IL', 'IL+')}
 
 
