@@ -4,7 +4,7 @@ import useRosterRefresh from '../useRosterRefresh';
 import RosterStatus from './RosterStatus';
 import useLeagueViewState, { statOptions, validStat } from '../useLeagueViewState';
 import { PlayerName } from './PlayerCard';
-import { WeekSelect, defaultWeekStart, validWeek, selectClass, shortDate, weekdayLetter, weekDays } from '../weeks';
+import { WeekSelect, defaultWeekStart, selectClass, shortDate, weekdayLetter, weekDays } from '../weeks';
 import { orderColumns } from '../dailyLeaders';
 import WeekPlan from './WeekPlan';
 import WaiverChip from './WaiverChip';
@@ -146,37 +146,17 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
   // Open days only exist with daily lineups: a weekly lineup's starters play every game.
   const daily = !!league?.settings?.roster?.daily_lineups;
   const openSlots = daily ? slots : null;
+  // Only the stats choice is stored; a week stored by older builds is dropped.
   const [view, setView] = useLeagueViewState(league?.id, 'lineup', {
-    week: defaultWeekStart(weeks), statType: config.default_stat_type || 'projected',
-  }, (picked) => validWeek(weeks)(validStat(config)(picked)));
-  // No claims left this week: the page opens on next week instead (a pickup can only help then), and a note offers the
-  // way back to this week's chances. The owner's own week choice always wins.
-  // On a week's last day the default opens on next week (its lineups are set), but a claim you still hold can catch
-  // today's games: open on this week then, with a note, and move on to next week only when no claim is left.
-  const lastDay = (() => {
-    const t = new Date();
-    const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-    const i = weeks.findIndex(w => w.start <= today && today <= w.end);
-    return i >= 0 && weeks[i].end === today && weeks[i + 1] && view.week === weeks[i + 1].start ? { current: weeks[i].start, next: weeks[i + 1].start, reason: 'last-day' } : null;
-  })();
-  const [weekOverride, setWeekOverride] = useState(lastDay?.current || null);   // a week start shown instead of view.week
-  const [autoNote, setAutoNote] = useState(lastDay);       // {current, next, reason}: the week we left and the one we moved to
-  const weekChosen = useRef(false);                         // the owner picked a week himself: never switch for him
-  const autoTried = useRef(false);
-  const activeWeek = weekOverride || view.week;
-  // A tab left open past midnight: the "last day" override (this week, held for a claim) ends with the week.
-  useEffect(() => {
-    if (!weekOverride || weekChosen.current) return undefined;
-    const check = () => {
-      const t = new Date();
-      const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-      const w = weeks.find(x => x.start === weekOverride);
-      if (w && today > w.end) { setWeekOverride(null); setAutoNote(null); }
-    };
-    check();
-    const id = setInterval(check, 30000);
-    return () => clearInterval(id);
-  }, [weekOverride, weeks]);
+    statType: config.default_stat_type || 'projected',
+  }, (picked) => { const out = validStat(config)(picked); delete out.week; return out; });
+  // The page always opens on the current week, and moves to next week at 11 pm on its last day (defaultWeekStart),
+  // whatever claims are left (owner, 2026-12-08). A week picked by hand lasts for this visit only (the tab remounts
+  // per league): never stored, so it can't bring back a stale week next time.
+  const [chosen, setChosen] = useState(null);               // a week start picked in the week menu
+  const [now, setNow] = useState(() => new Date());         // a tab left open crosses 11 pm on its own
+  useEffect(() => { const id = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(id); }, []);
+  const activeWeek = chosen || defaultWeekStart(weeks, now);
   const [data, setData] = useState(null);
   const [candidates, setCandidates] = useState([]);
   const [pickupsError, setPickupsError] = useState(null);   // why there are no candidates (e.g. every player undroppable)
@@ -195,7 +175,6 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
 
   useEffect(() => {
     let cancelled = false;
-    let switched = false;   // moved on to another week: the next run owns the loading flag
     const quiet = silentReload.current;   // a roster refresh: reload under the old page, keep what the owner picked
     silentReload.current = false;
     if (!quiet) { setLoading(true); setError(null); setData(null); setCandidates([]); setPickupsError(null); setSelected(null); setManual(null); setDayPick({}); }
@@ -203,16 +182,6 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
     Promise.all([analyze(activeWeek, view.statType), getPickups(activeWeek, view.statType).catch(err => ({ error: errorMessage(err) }))])
       .then(([matchup, pickups]) => {
         if (cancelled) return;
-        if (matchup.claims_left === 0 && !weekChosen.current && !autoTried.current) {
-          autoTried.current = true;
-          const i = weeks.findIndex(w => w.start === activeWeek);
-          if (i >= 0 && weeks[i + 1]) {
-            setAutoNote({ current: activeWeek, next: weeks[i + 1].start, reason: 'no-claims' });
-            setWeekOverride(weeks[i + 1].start);   // the effect runs again on the new week
-            switched = true;
-            return;
-          }
-        }
         loaded.current = matchup;
         setData(matchup);
         setPickupsError(pickups?.error || null);
@@ -221,7 +190,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
         if (!quiet) setSelected(list[0]?.name || null);
       })
       .catch(err => { if (!cancelled) setError(errorMessage(err)); })
-      .finally(() => { if (!cancelled && !switched) setLoading(false); });
+      .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; loaded.current = null; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeWeek, view.statType, reload]);
@@ -341,7 +310,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
     <div className="bg-gray-800 rounded-lg shadow-xl p-3 sm:p-6">
       <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-4">
         <h2 className="text-2xl font-bold text-nba-orange mr-2 sm:mr-4">Lineup Optimizer</h2>
-        <WeekSelect weeks={weeks} value={activeWeek} onChange={(week) => { weekChosen.current = true; setAutoNote(null); setWeekOverride(null); setView({ week }); }} />
+        <WeekSelect weeks={weeks} value={activeWeek} onChange={setChosen} />
         <div className="flex items-center space-x-2">
           <span className="text-sm text-gray-300">Stats:</span>
           <select value={view.statType} onChange={(e) => setView({ statType: e.target.value })} className={selectClass}>
@@ -356,17 +325,6 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
         <div className="mb-4 p-3 rounded bg-red-900/40 border border-red-700 text-red-200 text-sm flex items-center justify-between gap-2">
           <span>{error}</span>
           {onEditLeague && <button onClick={onEditLeague} className="btn-secondary text-xs shrink-0">League settings</button>}
-        </div>
-      )}
-      {data && autoNote && (activeWeek === autoNote.next || activeWeek === autoNote.current) && (
-        <div className="mb-4 p-3 rounded bg-gray-700 border border-gray-600 text-sm text-gray-200 flex flex-wrap items-center justify-between gap-2">
-          <span>{activeWeek === autoNote.next
-            ? (autoNote.reason === 'last-day' ? 'Next week.' : 'No claims left this week, so this is next week.')
-            : (autoNote.reason === 'last-day' ? "Last day of this week and you still have a claim: it can catch tonight's games."
-              : 'This week: no claims left, so a pickup cannot change these chances.')}</span>
-          <button onClick={() => setWeekOverride(activeWeek === autoNote.next ? autoNote.current : autoNote.next)} className="btn-secondary text-xs shrink-0">
-            {activeWeek === autoNote.next ? (autoNote.reason === 'last-day' ? 'Back to this week' : "See this week's chances") : 'Next week'}
-          </button>
         </div>
       )}
       {loading && !data && <div className="py-8 flex justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-nba-orange"></div></div>}

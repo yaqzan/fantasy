@@ -23,14 +23,15 @@ export const weekDays = (start, end) => {
   return days;
 };
 
-// The week to open on: the one being played, or the next once today is its last day (its lineups
-// are set). Before the season the first week, after it the last.
-export const defaultWeekStart = (weeks) => {
+// The week to open on: the one being played until 11 pm (local) on its last day, then the next (owner,
+// 2026-12-08: claims made after that count for the next week's midnight pickup window, whatever claims are left).
+// Before the season the first week, after it the last.
+export const defaultWeekStart = (weeks, now = new Date()) => {
   if (!weeks?.length) return null;
-  const today = isoDay(new Date());
-  const i = weeks.findIndex(w => today <= w.end);
-  if (i === -1) return weeks[weeks.length - 1].start;
-  return weeks[i].end === today && weeks[i + 1] ? weeks[i + 1].start : weeks[i].start;
+  const shifted = new Date(now.getTime() + 60 * 60 * 1000);   // 11 pm counts as the next day
+  const day = isoDay(shifted);
+  const i = weeks.findIndex(w => day <= w.end);
+  return i === -1 ? weeks[weeks.length - 1].start : weeks[i].start;
 };
 
 export const selectClass = 'px-3 py-1.5 bg-gray-700 border border-gray-600 rounded-md text-white text-sm focus:outline-none focus:ring-2 focus:ring-nba-orange focus:border-transparent';

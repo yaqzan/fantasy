@@ -253,7 +253,7 @@ stats) is shared by all leagues.
   starts (last week: 7 days). `LeagueConfig.weeks()` (in `to_dict()`) gives each week's start,
   end, `days` (Courtside weeks 7 and 17 are 14) and `playoffs` (from `playoffs.first_week`); every
   week picker labels range and day count (`frontend/src/weeks.js`) and opens on the week being
-  played, or the next one on its last day. The player table shows each NBA team's GP for this and
+  played until 11 pm local on its last day, then the next. The player table shows each NBA team's GP for this and
   next week (`config.current_week`/`next_week`). Empty schedule: Monday-Sunday weeks, no opponent.
   "Fill weeks from NBA calendar" (`/api/leagues/generate-weeks`) makes opening day + every Monday
   from the stored NBA schedule, opponents blank. Fantrax leagues: `pull_fantrax.py schedule` copies
