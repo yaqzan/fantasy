@@ -420,7 +420,9 @@ Scripts and player lists: `.horizon/courtside-2026/` (`prep.py`, `sim.py`, `plan
   players the runner-up bids were $16-21 and the winner overpaid by $12-17; the same four teams bid every time,
   the nine full-budget teams never appeared. Supply (2025-26 claims vs NBA game logs): 13 of 15 claimed players were
   healthy (played within 3 days); only two were injured stashes (one out 33 days and never returned, one out 19 days).
-  Six went on to 31-44 FP/g after the claim, about one a month from mid-November to March. Ladders (names): `.horizon/courtside-2026/data/faab_offers.md`;
+  Six went on to 31-44 FP/g after the claim, about one a month from mid-November to March. Dec 3: the season's best
+  waiver player (34 FP/g) went for $55, beating our $41; the winner was left with $17, so by Dec 8 only two teams could
+  bid past $20 and neither had ever bid past $21. Ladders (names): `.horizon/courtside-2026/data/faab_offers.md`;
   script: `.horizon/courtside-2026/faab.py`.
 - **The room drafts on Yahoo's ADP.** Courtside's 2025 draft: pick - ADP sd ~0.2 x ADP (4 picks in round 1, 9-12 in
   rounds 2-8), mean -1 to -2, a few big reaches. Yahoo's default rank is category-built: it overrates defenders and
