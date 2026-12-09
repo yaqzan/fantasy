@@ -77,7 +77,8 @@ for the best"); the board's player filter covers the rare lookup. One line per o
 title odds (half-spot value muted), red "+x" when it feeds the partner's title odds.
 - **Scrub** = my player `keepers.keep_rule` does not keep (see lineup-optimizer.md "Do not drop": no flag, keep value under 1.25
   x the best free agent off waivers by projection and last-10 form, not new to his team): a partner gets that for free. Never
-  offered; the page shows the line.
+  offered; the page shows the line. Kept = offerable (owner 2026-12-08: "if I'm hesitant to drop it means it's worth something
+  more than a streamer to someone").
 - **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 3.
 - **Ranking**: `season_odds.SeasonOdds` (Yahoo points leagues): 40k seasons from Yahoo's scoreboards (record, points for,
   schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded
