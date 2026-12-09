@@ -72,8 +72,9 @@ risk; the exhaustive run was not repeated with it. x=3 (stage A keeps 6000 of ~4
 ## Offer board (`trade_board.py`, `season_odds.py`, `/api/trade-board`, League tab "Offers")
 
 Owner 2026-12-08: the best trades that gain me a roster spot without offering a scrub, kept as a list to work through.
-- **Scrub** = my player under `SCRUB_MARGIN` (1.15) x the best healthy free agent's FPTS/g: a partner gets that for free (owner:
-  "even Green is a streamer"). Never offered; the page shows the line.
+- **Scrub** = my player under `SCRUB_MARGIN` (1.25) x the best healthy free agent's FPTS/g, waiver players left out (owner: a
+  waiver player goes to a FAAB bid, nobody streams him): a partner gets that for free (owner: "even Green is a streamer"; 1.25
+  keeps him under the line). Never offered; the page shows the line.
 - **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 3.
 - **Ranking**: `season_odds.SeasonOdds` (Yahoo points leagues): 40k seasons from Yahoo's scoreboards (record, points for,
   schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded

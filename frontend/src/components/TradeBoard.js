@@ -124,7 +124,7 @@ const TradeBoard = () => {
       </p>
       {b && (
         <p className="text-[11px] text-gray-500 mt-1">
-          Scrub = under {b.scrub_line} FPTS/game (the best free agent, {b.best_free_agent} {b.best_free_agent_fpg}, plus {Math.round((b.scrub_margin - 1) * 100)}%):
+          Scrub = under {b.scrub_line} FPTS/game (the best free agent off waivers, {b.best_free_agent} {b.best_free_agent_fpg}, plus {Math.round((b.scrub_margin - 1) * 100)}%):
           {' '}{b.scrubs.join(', ') || 'none'}. Built {ago(data.age_seconds)}{data.stale ? ' on older rosters' : ''} · {all.length} offers · the partner gains at least {b.min_market} by the room's values.
           {b.note && ` ${b.note}`}
         </p>

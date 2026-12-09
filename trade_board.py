@@ -6,8 +6,9 @@ what they do to my title chances, with each offer's status (declined by the owne
 Pure math, no LLM: the trade finder's ILP plus season_odds' simulation. Rebuilt after each nightly stats refresh (nightly()),
 when the page finds it stale (at most every AUTO_EVERY), or on Rebuild; the page reads the cached JSON.
 
-1. Scrubs: my players within SCRUB_MARGIN of the best healthy free agent's FPTS per game. A partner can pick that up for
-   free (owner: "even Green is a streamer"), so they are never in an offer; the board shows the line.
+1. Scrubs: my players within SCRUB_MARGIN of the best healthy free agent's FPTS per game, players still on waivers left out
+   (owner 2026-12-08: a waiver player goes to a FAAB bid, nobody streams him). A partner can pick that up for free (owner:
+   "even Green is a streamer"), so scrubs are never in an offer; the board shows the line.
 2. Candidates: trade_finder.find_trades with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs kept, the room's value
    of the deal at least MIN_MARKET for the partner.
 3. Ranking: season_odds on the best EVAL_TOP (plus the best per partner): my title and playoff chances with the freed spot
@@ -27,7 +28,7 @@ import time
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-SCRUB_MARGIN = 1.15      # x the best healthy free agent's FPTS per game
+SCRUB_MARGIN = 1.25      # x the best healthy free agent off waivers (owner: Green 33.5 is a streamer; Grimes 27.1 -> 33.9)
 MIN_MARKET = 3.0         # room value the partner must gain (trade_finder market, 0-100)
 FINDER_TOP = 12          # rows per anchor search
 EVAL_TOP = 24            # candidates through the season odds (plus the best per partner)
@@ -58,10 +59,13 @@ def roster_fingerprint(lg):
 # ---------------------------------------------------------------- build (the subprocess)
 
 def scrubs(ctx, lg):
+    from fantasy_team_helper import get_waiver_dates
     inst = ctx.insts[0]
     owned = {p for r in ctx.rosters.values() for p in r['active'] + r['il']}
+    waivers = get_waiver_dates(lg)
     pool = sorted(((d.fpts, p) for p, d in inst.players.items()
-                   if p not in owned and ctx.player(p) and ctx.player(p).has_stats and not ctx.player(p).out), reverse=True)
+                   if p not in owned and p not in waivers and ctx.player(p) and ctx.player(p).has_stats
+                   and not ctx.player(p).out), reverse=True)
     best_fpg, best = pool[0] if pool else (0.0, None)
     line = best_fpg * SCRUB_MARGIN
     mine = [p for p in ctx.rosters[lg.my_team]['active'] if p in inst.players]
