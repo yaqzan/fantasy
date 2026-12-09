@@ -422,7 +422,7 @@ Scripts and player lists: `.horizon/courtside-2026/` (`prep.py`, `sim.py`, `plan
   healthy (played within 3 days); only two were injured stashes (one out 33 days and never returned, one out 19 days).
   Six went on to 31-44 FP/g after the claim, about one a month from mid-November to March. Dec 3: the season's best
   waiver player (34 FP/g) went for $55, beating our $41; the winner was left with $17, so by Dec 8 only two teams could
-  bid past $20 and neither had ever bid past $21. **Money only matters for established starters** (2026-12-08,
+  bid past $20, neither had ever bid past $21, and neither bid on that player at all (ladder: $55, our $41, a $20 all-in). **Money only matters for established starters** (2026-12-08,
   `faab_supply.py`, every add/drop vs NBA game logs): of 13 players dropped this season who went on to 30+ FP/g, 9 cost
   $0-6 (free-agent adds or unopposed claims); real bids went only to starters the room already knew. Five players
   with 10+ games at 30+ FP/g were dropped Nov 7 - Dec 7; the room bid on the three well-known ones and ignored two. Teams: 3 dormant, 6 active streamers who never bid, 4 bidders. Spend-down plan
