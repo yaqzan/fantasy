@@ -22,7 +22,10 @@ matchups are skipped). Streamers (and their waiver clearing dates, the market ru
   called +16% for them): the 8 arm's-length Courtside trades (7 from 2025-26, 2026-27's Nov 5; each player's view 2 days before the
   trade, no games yet = 0; 2026-27's earlier three came in the first two weeks, preseason-rank trades; 2025-26 teams 1+2 swapped
   the same players ~20 times, out). Agreed trades balance to 13% mean |log ratio| on FPG surplus over 18 (k 1.0; 1.25 is a coin
-  flip, leave-one-out 0.18); the old 100 x exp(-(rank-1)/35) on a rank view: 0.86; power in rank: 0.36+. The rejected offer was
+  flip, leave-one-out 0.18); the old 100 x exp(-(rank-1)/35) on a rank view: 0.86; power in rank: 0.36+. Discounting by games
+  played (x GP share^a, the owner's "a missed-games player is unreliable", 2026-12-09) fits worse: a 0.5 -> 0.30, 1 -> 0.49 (this
+  room traded for injured players at full FPG), so the curve ignores availability. A second offer rejected 2026-12-09 was +9% on
+  the live board (+14% at the fit's 2-days-before view): 3 healthy mid players for the partner's best player + a starter. The rejected offer was
   about even for them (+4%): an even deal is refused, so the board requires a 10% win for the partner (judgement; agreed trades
   miss balance by +-13%, so it sits inside the noise). Script and data:
   `.horizon/courtside-standings-2026-12-08/trade_value_fit.py` (2025-26 game log `gamelog_2025-26.csv`, trades
