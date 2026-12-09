@@ -1,0 +1,259 @@
+"""Offer board (owner 2026-12-08): the best trades that gain me a roster spot (x for x-1) without offering a scrub, ranked by
+what they do to my title chances, with each offer's status (declined by the owner, accepted = seen on the rosters).
+
+    python trade_board.py <league id>      (the API runs it in the background; ~5 min)
+
+Pure math, no LLM: the trade finder's ILP plus season_odds' simulation. Rebuilt after each nightly stats refresh (nightly()),
+when the page finds it stale (at most every AUTO_EVERY), or on Rebuild; the page reads the cached JSON.
+
+1. Scrubs: my players within SCRUB_MARGIN of the best healthy free agent's FPTS per game. A partner can pick that up for
+   free (owner: "even Green is a streamer"), so they are never in an offer; the board shows the line.
+2. Candidates: trade_finder.find_trades with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs kept, the room's value
+   of the deal at least MIN_MARKET for the partner.
+3. Ranking: season_odds on the best EVAL_TOP (plus the best per partner): my title and playoff chances with the freed spot
+   streamed at the finder's value, and at half of it (the spot's worth is the plan's assumption), and the partner's title
+   chance before and after (a trade that feeds a contender shows).
+Result: .cache/trade_board_<league>.json. Statuses (STATUSES) live in the trade_offers table (set_status). While an offer is
+`offered`, the page hides every other offer that shares one of my players or its partner, so what is left can be sent at once.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SCRUB_MARGIN = 1.15      # x the best healthy free agent's FPTS per game
+MIN_MARKET = 3.0         # room value the partner must gain (trade_finder market, 0-100)
+FINDER_TOP = 12          # rows per anchor search
+EVAL_TOP = 24            # candidates through the season odds (plus the best per partner)
+AUTO_EVERY = 6 * 3600    # the page refreshes a stale board by itself at most this often
+STALE_LOCK = 20 * 60     # a run that left its lock this long ago is dead
+# open; offered (sent, waiting: its players and partner are off the table for other offers, the page hides those);
+# declined (ticked by the owner: its players are free again); accepted (seen on the rosters, or set by hand)
+STATUSES = ('open', 'offered', 'declined', 'accepted')
+
+
+def cache_path(league_id, ext='json'):
+    return os.path.join(ROOT, '.cache', f'trade_board_{league_id}.{ext}')
+
+
+def offer_key(partner, give, get):
+    raw = f"{partner}|{','.join(sorted(give))}>{','.join(sorted(get))}"
+    return hashlib.sha1(raw.encode('utf-8')).hexdigest()[:20]
+
+
+def roster_fingerprint(lg):
+    """Changes whenever any roster in the league changes (a trade, an add): the board was built on other rosters."""
+    from fantasy_database import FantasyTeam, FantasyTeamPlayer
+    rows = sorted((t.abv or '', p.player_name or '') for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)
+                  for p in FantasyTeamPlayer.select().where(FantasyTeamPlayer.fantasy_team_id == t.id))
+    return hashlib.sha1(json.dumps(rows).encode('utf-8')).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------- build (the subprocess)
+
+def scrubs(ctx, lg):
+    inst = ctx.insts[0]
+    owned = {p for r in ctx.rosters.values() for p in r['active'] + r['il']}
+    pool = sorted(((d.fpts, p) for p, d in inst.players.items()
+                   if p not in owned and ctx.player(p) and ctx.player(p).has_stats and not ctx.player(p).out), reverse=True)
+    best_fpg, best = pool[0] if pool else (0.0, None)
+    line = best_fpg * SCRUB_MARGIN
+    mine = [p for p in ctx.rosters[lg.my_team]['active'] if p in inst.players]
+    return line, best, best_fpg, [p for p in mine if inst.players[p].fpts < line], mine
+
+
+def build(league_id, log=print):
+    import lineup_optimizer as lo
+    import trade_finder as tf
+    from leagues import get_league
+    from player_stats import default_stat_type
+    from season_odds import SeasonOdds, Unsupported
+    t0 = time.time()
+    lg = get_league(league_id)
+    fingerprint = roster_fingerprint(lg)
+    ctx = tf.context(lg, lo.timeframe_suffix(default_stat_type(lg)))
+    if ctx is None or lg.my_team not in ctx.rosters:
+        raise SystemExit('no full week left, or no team set as mine')
+    line, best, best_fpg, scrub, mine = scrubs(ctx, lg)
+    inst = ctx.insts[0]
+    anchors = [p for p in mine if p not in scrub and not (ctx.player(p) and ctx.player(p).out)]
+    log(f'scrub line {line:.1f} ({best} {best_fpg:.1f} x {SCRUB_MARGIN}); scrubs {scrub}; anchors {anchors}')
+    found = {}
+    for x in (2, 3):
+        for p in anchors:
+            r = tf.find_trades(lg, [p], keep=scrub, x=x, min_market=MIN_MARKET, top=FINDER_TOP)
+            for t in r.get('trades', []):
+                found[offer_key(t['partner'], t['give'], t['get'])] = t
+            log(f'  {x} for {x - 1}, {p}: {len(r.get("trades", []))}')
+    rows = sorted(found.values(), key=lambda t: -t['me']['week'])
+    pick = rows[:EVAL_TOP]
+    for partner in {t['partner'] for t in rows}:
+        best_row = next(t for t in rows if t['partner'] == partner)
+        if best_row not in pick:
+            pick.append(best_row)
+    odds, base, note = None, None, None
+    try:
+        odds = SeasonOdds(lg, log=log)
+        b = odds.run()
+        me = odds.ix[lg.my_team]
+        base = {'playoff': float(b['playoff'][me]), 'title': float(b['title'][me]),
+                'teams': {t: {'playoff': float(b['playoff'][i]), 'title': float(b['title'][i])} for t, i in odds.ix.items()}}
+    except (Unsupported, SystemExit, Exception) as e:   # a lapsed Yahoo login (SystemExit) too: the FPTS ranking still lands
+        note = f'no season odds: {e}'
+        log(note)
+        odds = None
+    out = []
+    for t in rows:
+        row = {'key': offer_key(t['partner'], t['give'], t['get']), 'partner': t['partner'], 'partner_name': t['partner_name'],
+               'give': t['give'], 'get': t['get'], 'cut': t['cut'], 'me': t['me'], 'market': t['market'],
+               'partner_week': t['partner_week'], 'partner_stream': t.get('partner_stream'), 'partner_adds': t.get('partner_adds'),
+               'odds': None}
+        if odds is not None and t in pick and t['partner'] in odds.ix:
+            res = {}
+            for share in (1.0, 0.5):
+                d = odds.trade_deltas(lg.my_team, t['partner'], t['give'], t['get'], t['cut'], spot_value=t['me']['slot'] * share)
+                r = odds.run(d)
+                res[share] = (r, d)
+            (full, d1), (half, _) = res[1.0], res[0.5]
+            me, them = odds.ix[lg.my_team], odds.ix[t['partner']]
+            po = [w for w in odds.po_weeks if w in d1]
+            row['odds'] = {'title': float(full['title'][me]), 'playoff': float(full['playoff'][me]),
+                           'title_half': float(half['title'][me]), 'playoff_half': float(half['playoff'][me]),
+                           'partner_title_before': base['teams'][t['partner']]['title'],
+                           'partner_title_after': float(full['title'][them]),
+                           'playoff_fpts': round(sum(d1[w][lg.my_team] for w in po) / max(len(po), 1), 1)}
+            log(f"  odds {t['partner']} {t['give']} -> {t['get']}: {row['odds']['title']:.1%} ({row['odds']['title_half']:.1%})")
+        out.append(row)
+    out.sort(key=lambda r: (r['odds'] is None, -(r['odds']['title'] if r['odds'] else r['me']['week'])))
+    payload = {'league': lg.id, 'built': datetime.now().isoformat(timespec='seconds'), 'seconds': round(time.time() - t0),
+               'fingerprint': fingerprint, 'scrub_line': round(line, 1), 'scrub_margin': SCRUB_MARGIN,
+               'best_free_agent': best, 'best_free_agent_fpg': round(best_fpg, 1), 'scrubs': scrub, 'anchors': anchors,
+               'min_market': MIN_MARKET, 'base': base, 'note': note, 'trades': out,
+               'my_fpg': {p: round(inst.players[p].fpts, 1) for p in mine}}
+    os.makedirs(os.path.dirname(cache_path(lg.id)), exist_ok=True)
+    tmp = cache_path(lg.id) + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(payload, f, indent=1)
+    os.replace(tmp, cache_path(lg.id))
+    log(f'done: {len(out)} trades, {payload["seconds"]} s')
+    return payload
+
+
+# ---------------------------------------------------------------- the API side
+
+_procs = {}
+
+
+def running(league_id):
+    proc = _procs.get(league_id)
+    if proc is not None and proc.poll() is None:
+        return True
+    lock = cache_path(league_id, 'lock')   # a run started by an earlier server process
+    return os.path.exists(lock) and time.time() - os.path.getmtime(lock) < STALE_LOCK
+
+
+def start(league_id):
+    """Start a build in its own process (season_odds changes a module constant; the API keeps its own). False = one runs."""
+    if running(league_id):
+        return False
+    os.makedirs(os.path.join(ROOT, '.cache'), exist_ok=True)
+    log = open(cache_path(league_id, 'log'), 'w', encoding='utf-8')
+    env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
+    _procs[league_id] = subprocess.Popen([sys.executable, os.path.join(ROOT, 'trade_board.py'), league_id], cwd=ROOT,
+                                         stdout=log, stderr=subprocess.STDOUT, env=env,
+                                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    log.close()
+    return True
+
+
+def _offers(league_id):
+    from fantasy_database import TradeOffer
+    return list(TradeOffer.select().where(TradeOffer.league == league_id))
+
+
+def set_status(lg, key, status, partner='', give=(), get=()):
+    from fantasy_database import TradeOffer
+    if status not in STATUSES:
+        raise ValueError(f'status is one of {", ".join(STATUSES)}')
+    row = TradeOffer.get_or_none((TradeOffer.league == lg.id) & (TradeOffer.key == key))
+    if row is None:
+        TradeOffer.create(league=lg.id, key=key, status=status, partner=partner, give_names=json.dumps(list(give)),
+                          get_names=json.dumps(list(get)), updated=datetime.now())
+    else:
+        TradeOffer.update(status=status, updated=datetime.now(), **({'partner': partner, 'give_names': json.dumps(list(give)),
+                          'get_names': json.dumps(list(get))} if partner else {})).where(
+            (TradeOffer.league == lg.id) & (TradeOffer.key == key)).execute()
+
+
+def board(lg, autostart=True):
+    """The last built board with each offer's status. An OFFERED offer whose players now sit on the other side (my roster
+    holds what I'd get and none of what I'd give) is marked accepted (only offered ones: a smaller deal inside a bigger one
+    that landed passes the same test). An offered or accepted offer a rebuild dropped is added back from the table
+    (`gone`), so its players stay tied up and it can still be captured. A board built on other rosters is `stale`; a stale
+    or missing one starts a rebuild by itself, at most every AUTO_EVERY seconds."""
+    from fantasy_database import FantasyTeam
+    from lineup_optimizer import _roster
+    path = cache_path(lg.id)
+    payload = None
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as f:
+            payload = json.load(f)
+    stale = payload is None or payload.get('fingerprint') != roster_fingerprint(lg)
+    age = time.time() - os.path.getmtime(path) if payload else None
+    started = False
+    if autostart and (payload is None or (stale and age > AUTO_EVERY)):
+        started = start(lg.id)
+    offers = _offers(lg.id)
+    statuses = {o.key: o.status for o in offers}
+    if payload:
+        listed = {t['key'] for t in payload['trades']}
+        for o in offers:
+            if o.status in ('offered', 'accepted') and o.key not in listed:
+                payload['trades'].append({'key': o.key, 'partner': o.partner, 'partner_name': '', 'gone': True,
+                                          'give': json.loads(o.give_names or '[]'), 'get': json.loads(o.get_names or '[]')})
+        me = FantasyTeam.get_or_none((FantasyTeam.league == lg.id) & (FantasyTeam.abv == lg.my_team))
+        mine = set(_roster(me)) if me else set()
+        for t in payload['trades']:
+            if statuses.get(t['key']) == 'offered' and set(t['get']) <= mine and not (set(t['give']) & mine):
+                set_status(lg, t['key'], 'accepted', t['partner'], t['give'], t['get'])
+                statuses[t['key']] = 'accepted'
+    return {'board': payload, 'statuses': statuses, 'stale': stale, 'running': running(lg.id) or started,
+            'age_seconds': round(age) if age is not None else None}
+
+
+def nightly():
+    """After the nightly stats refresh (daily_leaders' poller, nightly_stats on_done): rebuild every league's board on the new
+    stats, one hidden process per league with a trade finder. Never raises (it rides on the poller)."""
+    try:
+        from leagues import list_leagues
+        for lg in list_leagues():
+            if lg.capabilities().get('trade_finder'):
+                start(lg.id)
+    except Exception as e:   # the board is a courtesy: never break the poller
+        print(f'trade board nightly: {e}')
+
+
+def main(league_id):
+    lock = cache_path(league_id, 'lock')
+    os.makedirs(os.path.dirname(lock), exist_ok=True)
+    with open(lock, 'w') as f:
+        f.write(str(os.getpid()))
+    try:
+        build(league_id, log=lambda s: print(s, flush=True))
+    finally:
+        try:
+            os.remove(lock)
+        except OSError:
+            pass
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2:
+        raise SystemExit('python trade_board.py <league id>')
+    main(sys.argv[1])

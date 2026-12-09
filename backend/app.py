@@ -780,6 +780,42 @@ def trades():
     return jsonify(result)
 
 
+@fantasy_api.route('/trade-board')
+def trade_board_get():
+    """Offer board (trade_board.py): the best x-for-(x-1) trades with no scrub offered, ranked by my title chances, and each
+    offer's status. A missing or stale board starts a background rebuild (~5 min; `running`)."""
+    import trade_board
+    league = current_league()
+    if not league.capabilities()['trade_finder']:
+        return jsonify({'supported': False, 'reason': 'The offer board is for Yahoo daily-lineup points leagues.'})
+    return jsonify({'supported': True, **trade_board.board(league)})
+
+
+@fantasy_api.route('/trade-board/refresh', methods=['POST'])
+def trade_board_refresh():
+    import trade_board
+    league = current_league()
+    if not league.capabilities()['trade_finder']:
+        return jsonify({'error': 'The offer board is for Yahoo daily-lineup points leagues.'}), 400
+    return jsonify({'started': trade_board.start(league.id), 'running': True})
+
+
+@fantasy_api.route('/trade-board/status', methods=['POST'])
+def trade_board_status():
+    """{key, status: open|offered|declined|accepted, partner, give, get}: the owner marks an offer sent, declined or back open."""
+    import trade_board
+    league = current_league()
+    body = request.get_json(silent=True) or {}
+    if not body.get('key'):
+        return jsonify({'error': 'key is required'}), 400
+    try:
+        trade_board.set_status(league, str(body['key'])[:40], body.get('status', 'declined'), str(body.get('partner', ''))[:10],
+                               body.get('give') or [], body.get('get') or [])
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    return jsonify({'ok': True})
+
+
 @fantasy_api.route('/stage-plan')
 def stage_plan():
     """Guillotine: the claims for each remaining week of the current stage (lineup_optimizer.plan_stage)."""

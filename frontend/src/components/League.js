@@ -6,6 +6,7 @@ import { PlayerName } from './PlayerCard';
 import Segmented from './Segmented';
 import TeamEditModal from './TeamEditModal';
 import TradeFinder from './TradeFinder';
+import TradeBoard from './TradeBoard';
 
 // League (owner, 2026-12-08: Team Standings, the Fantasy Teams panel / phone Teams tab and Trade Finder as one tab).
 // Standings: every team ranked by roster strength (a power ranking, not the real standings), its category ranks as
@@ -64,7 +65,7 @@ const League = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
   const points = caps.scoring === 'points';
   const hasSlots = Boolean(caps.positions?.length);
   const rosterSize = config?.league?.settings?.roster?.size || 13;
-  const sections = [['standings', 'Standings'], ...(caps.trade_finder ? [['trades', 'Trades']] : [])];
+  const sections = [['standings', 'Standings'], ...(caps.trade_finder ? [['offers', 'Offers'], ['trades', 'Trades']] : [])];
   const [view, setViewState] = useLeagueViewState(config?.league?.id, 'standings', {
     statType: config?.default_stat_type || 'projected', healthy: true, view: 'per_game', section: 'standings',
   }, validStat(config));
@@ -112,6 +113,14 @@ const League = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
       <div className="py-2">
         <div className="mb-3">{switcher}</div>
         <TradeFinder config={config} />
+      </div>
+    );
+  }
+  if (section === 'offers') {
+    return (
+      <div className="py-2">
+        <div className="mb-3">{switcher}</div>
+        <TradeBoard />
       </div>
     );
   }

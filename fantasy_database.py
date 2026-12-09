@@ -465,6 +465,23 @@ class TeamProjection(BaseModel):
         primary_key = CompositeKey('season', 'source', 'team')
 
 
+class TradeOffer(BaseModel):
+    """Offer board (trade_board.py): the owner's status for one offer, keyed by trade_board.offer_key(partner, give, get).
+    open / offered (sent, waiting) / declined (the owner ticked it) / accepted (seen on the rosters). The offers themselves
+    are rebuilt, not stored."""
+    league = CharField(max_length=64, column_name='league_id')
+    key = CharField(max_length=40)
+    status = CharField(max_length=12)
+    partner = CharField(max_length=10, null=True)
+    give_names = TextField(null=True, column_name='give')   # JSON names, for reading the table by hand
+    get_names = TextField(null=True, column_name='get')     # (not `get`: that would hide Model.get)
+    updated = DateTimeField(default=datetime.now)
+
+    class Meta:
+        table_name = 'trade_offers'
+        primary_key = CompositeKey('league', 'key')
+
+
 ALL_MODELS = [Team, Player, Game, League, FantasyTeam, FantasyTeamPlayer, LeaguePlayerFlag, TechnicalFoul,
               ScannedGame, DailyPlayerStats, PlayerSeason, PlayerProjection, ProjectionAdjustment, TeamProjection,
-              GameLine, PreseasonLine, NbaLineup, RotationPick, InjuryReport, DepthChart]
+              GameLine, PreseasonLine, NbaLineup, RotationPick, InjuryReport, DepthChart, TradeOffer]

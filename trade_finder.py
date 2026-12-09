@@ -210,16 +210,42 @@ def context(lg, suffix, n=SAMPLE_WEEKS):
 
 # ---------------------------------------------------------------- what the room thinks a player is worth
 
+def league_view_ranks(lg):
+    """{player: rank} as the other managers see him in the Yahoo app (owner 2026-12-08: they don't have our projections; they
+    look at Yahoo's Rank and the game logs, so recency matters). The geometric mean of
+    - the season Rank: total FPTS (Yahoo's own order; ours matched it exactly over its top 200, Spearman 1.0), so missed games
+      count against a player, and
+    - FPTS per game over his last 10 games played (the game log),
+    so a player strong in one view keeps real value (a star back from injury), and a long absence or a slump still costs.
+    {} preseason (July to opening night the stats are last season's): the caller falls back to the draft ranks."""
+    from player_stats import is_preseason, league_player_stats
+    if is_preseason():
+        return {}
+    ps = league_player_stats(lg)
+    played = [p for p, s in ps.items() if (s.get('GP') or 0) > 0]
+    if not played:
+        return {}
+    total = sorted(played, key=lambda p: -(ps[p].get('FPTS') or 0) * ps[p]['GP'])
+    recent = sorted(played, key=lambda p: -(ps[p].get('FPTS_10') or 0))
+    r_total = {p: i + 1 for i, p in enumerate(total)}
+    r_recent = {p: i + 1 for i, p in enumerate(recent)}
+    return {p: float(np.sqrt(r_total[p] * r_recent[p])) for p in played}
+
+
 def market_values(ctx, tau=MARKET_TAU):
-    """{player: 0-100 trade value}: 100 x exp(-(rank - 1) / tau). Rank = the mean of Yahoo's pre-draft rank (the room's anchor;
-    `.cache/yahoo_adp_<league>.json`, `pull_yahoo.py adp`) and today's rank by projected FPTS per game among everyone rostered
-    plus the pool (current form, injuries, role); either one alone when the other is missing. A judgement, not a fit: nobody
-    traded a star for two role players, so the curve must be steeper than the FPTS lineup math (Wembanyama rank 2 = 98, a rank-100
-    player = 6 at tau 35)."""
+    """{player: 0-100 trade value}: 100 x exp(-(rank - 1) / tau). Rank = what the league sees: in season, `league_view_ranks`
+    (season FPTS total and recent FPTS per game; a player who hasn't played counts as last). Preseason: the mean of
+    Yahoo's pre-draft rank (`.cache/yahoo_adp_<league>.json`, `pull_yahoo.py adp`) and today's rank by projected FPTS per game
+    among everyone rostered plus the pool; either alone when the other is missing. A judgement, not a fit: nobody traded a star
+    for two role players, so the curve must be steeper than the FPTS lineup math (rank 2 = 98, a rank-100 player = 6 at tau 35)."""
     import json
     import os
     from projections import norm_name
     inst = ctx.insts[0]
+    view = league_view_ranks(ctx.lg)
+    if view:
+        past = max(view.values()) + 1
+        return {p: 100.0 * float(np.exp(-(view.get(p, past) - 1.0) / tau)) for p in inst.players}
     ranked = sorted(inst.players, key=lambda p: -inst.players[p].fpts)
     now = {p: i + 1 for i, p in enumerate(ranked)}
     adp = {}

@@ -320,7 +320,7 @@ def poll_once():
     for day in _polled_days():
         try:
             cur = slate(day, poll=True)
-            nightly_stats.tick(day, cur, on_done=_forget_stats)
+            nightly_stats.tick(day, cur, on_done=_after_stats)
             wake += [due_at(cur), nightly_stats.next_check(day), recheck(day, cur)]
         except Exception as e:  # ESPN down or slow: try again soon
             print(f'daily leaders poll {day}: {e}')
@@ -330,6 +330,13 @@ def poll_once():
         _days.pop(day, None)  # browsed old dates don't pile up
     midnight = datetime.combine(today + timedelta(days=1), datetime.min.time(), NBA_TZ).timestamp() + 60
     return min([w for w in wake if w is not None] + [midnight])
+
+
+def _after_stats():
+    """The nightly stats refresh finished: drop the stale caches, rebuild the offer boards on the new stats (trade_board)."""
+    _forget_stats()
+    import trade_board
+    trade_board.nightly()
 
 
 def _forget_stats():

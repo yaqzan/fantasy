@@ -16,8 +16,14 @@ matchups are skipped). Streamers (and their waiver clearing dates, the market ru
   - `me.week` = `swap + slot`. `me.season` = per week x the schedule weeks left (assumes the market and lineups hold).
 - **Their side = the room's value, not lineup math (owner 2026-11-08: "nobody gives up Wemby for breadcrumbs like CMB").** The first
   version accepted a trade when the partner's LINEUP FPTS rose; FPTS is linear and the lineup has empty slots, so it offered Rank 2 for
-  Rank 103 + a mid player. Now `market_values`: 100 x exp(-(rank-1)/tau), tau 35 (UI Steep 20 / Normal 35 / Flat 60), rank = mean of
-  Yahoo's pre-draft rank (`.cache/yahoo_adp_<league>.json`) and today's FPTS/g rank among rostered + pool. A partner needs
+  Rank 103 + a mid player. Now `market_values`: 100 x exp(-(rank-1)/tau), tau 35 (UI Steep 20 / Normal 35 / Flat 60), rank = what
+  the league SEES (owner 2026-12-08: league mates use the Yahoo app, its Rank and the game logs, never our projections):
+  `league_view_ranks` = geometric mean of the season-total-FPTS rank (Yahoo's Rank order; ours matched it exactly over its top 200,
+  Spearman 1.0, so no Yahoo fetch) and the FPTS/g rank over the last 10 games played. Geometric so a star back from injury keeps real
+  value (Edwards at 4 GP: total rank 289 alone would price him at 0); a player with no games this season is worth 0 to them, and
+  with ~485 ranked players a partner's forced cut of a rank-150+ player costs ~0. Our side stays on our projections. Preseason
+  (`is_preseason`: the stats are last season's): the old blend, mean of Yahoo's pre-draft rank
+  (`.cache/yahoo_adp_<league>.json`) and today's projected FPTS/g rank. A partner needs
   `market = value(what they get) - value(what they give) - value(the player they cut)` >= `min_market` (default 0 = fair). Not fitted
   to any trade data (none exists): at tau 20-35 the top offers are identical; at 60 star-for-two trades come back. A trade must
   ALSO raise their own lineup (no claims, forced cut, OUT players to a free IL slot first) by `min_lineup` (default 0).
@@ -58,7 +64,27 @@ risk; the exhaustive run was not repeated with it. x=3 (stage A keeps 6000 of ~4
 - Positions are ignored (the planner's default), partners' IL players are not targets, injured (OUT) players are never targets.
 - Today's injury list zeroes a player for all 3 weeks (`Week.injured`), so an OUT star is never a target; ESPN return dates would be new scope.
 - `me.season` = week value x weeks left (playoffs included) and assumes the market rule holds all season.
-- Acceptance is the room's rank value only: no draft capital, positional need or ROS injury view. Raise `min_market` for an offer they would take.
+- Acceptance is the room's view only (Yahoo rank + recent game logs): no draft capital, positional need or injury-return view. Raise `min_market` for an offer they would take.
 - The best offers give away real market value (a star in the package) because the freed spot is worth ~80 FPTS/wk and the swap costs ~30: it is a big FPTS gain only if the spot is truly worth that, so Keep your best players and compare.
 - Rosters are the DB's (hourly Yahoo sync); sync before trusting a result.
 - Public repo: concrete trade targets and numbers for one player go in gitignored `.horizon/`, not here.
+
+## Offer board (`trade_board.py`, `season_odds.py`, `/api/trade-board`, League tab "Offers")
+
+Owner 2026-12-08: the best trades that gain me a roster spot without offering a scrub, kept as a list to work through.
+- **Scrub** = my player under `SCRUB_MARGIN` (1.15) x the best healthy free agent's FPTS/g: a partner gets that for free (owner:
+  "even Green is a streamer"). Never offered; the page shows the line.
+- **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 3.
+- **Ranking**: `season_odds.SeasonOdds` (Yahoo points leagues): 40k seasons from Yahoo's scoreboards (record, points for,
+  schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded
+  one round per playoff week. Per trade: both rosters re-projected every week left, my freed spot at the finder's `slot`, and
+  again at half (the page's bracket number); the partner's title chance before/after flags a trade that feeds a contender.
+  It lowers `lineup_optimizer.RETURN_MIN_CHANCE` to 0 (a season view must count March returners), so it only runs in its own
+  process: the API starts `python trade_board.py <league>` hidden (~5 min), writes `.cache/trade_board_<league>.json`.
+- **Statuses** (`trade_offers` table): open, offered (sent: the page hides every open offer sharing one of my players or the
+  partner, so what's left can go out at once), declined (ticked), accepted (auto, ONLY for an offered row, when my roster holds
+  the `get` and none of the `give`: a smaller deal inside a bigger one that landed passes the same test; an accepted trade's
+  players stay tied up). An offered/accepted row a rebuild dropped is re-added from the table (`gone`) so it stays tied and capturable. A board built on other rosters is `stale`; a stale or missing one rebuilds itself at most every 6 h, Rebuild forces it.
+- **Nightly**: pure math, no LLM. `daily_leaders._after_stats` (the nightly stats refresh's `on_done`) calls `trade_board.nightly()`,
+  which rebuilds every trade-finder league's board on the new stats; the page only reads the cache.
+- Player-level results stay out of this public doc (`.horizon/courtside-standings-2026-12-08/`).

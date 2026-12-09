@@ -219,6 +219,12 @@ export const getTrades = async ({ give = [], keep = [], x = 2, minMarket = 0, mi
   return (await api.get('/trades', { params })).data;
 };
 
+// Offer board (trade_board.py): the saved best trades with no scrub offered, their statuses; refresh rebuilds it (~5 min).
+export const getTradeBoard = async () => (await api.get('/trade-board')).data;
+export const refreshTradeBoard = async () => (await api.post('/trade-board/refresh')).data;
+export const setTradeOfferStatus = async (t, status) =>
+  (await api.post('/trade-board/status', { key: t.key, status, partner: t.partner, give: t.give, get: t.get })).data;
+
 // The tab the app opens on ('daily' around game nights, else 'players').
 export const getDefaultTab = async () => (await api.get('/default-tab')).data.tab;
 
