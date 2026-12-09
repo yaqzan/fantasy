@@ -61,6 +61,7 @@ const TradeBoard = () => {
   const [query, setQuery] = useState('');
   const [showDeclined, setShowDeclined] = useState(false);
   const [showTied, setShowTied] = useState(false);
+  const [showInactive, setShowInactive] = useState(false);
 
   const load = useCallback(() => getTradeBoard().then(setData).catch(e => setError(errorMessage(e))), []);
   useEffect(() => { load(); }, [load]);
@@ -89,8 +90,11 @@ const TradeBoard = () => {
   const rank = { accepted: 0, offered: 1, open: 2, declined: 3 };
   const q = query.trim().toLowerCase();
   const hit = (t) => !q || [...t.give, ...t.get].some(p => p.toLowerCase().includes(q));
+  // a manager who stopped setting lineups won't answer: hidden unless shown (pending/accepted ones always show)
+  const away = (t) => b?.activity?.[t.partner]?.level === 'inactive' && !['offered', 'accepted'].includes(st(t));
   const rows = [...all].sort((x, y) => rank[st(x)] - rank[st(y)]).filter(hit)
-    .filter(t => (showDeclined || st(t) !== 'declined') && (showTied || !tied(t)));
+    .filter(t => (showDeclined || st(t) !== 'declined') && (showTied || !tied(t)) && (showInactive || !away(t)));
+  const nInactive = all.filter(away).length;
   const nDeclined = all.filter(t => st(t) === 'declined').length;
   const nTied = all.filter(tied).length;
   const targets = data?.targets || [];
@@ -118,6 +122,8 @@ const TradeBoard = () => {
             ))}
           </span>
         )}
+        {nInactive > 0 && <button onClick={() => setShowInactive(s => !s)} title="Offers to managers with no lineup move in 14 days"
+          className={`${btn} ${showInactive ? 'border-gray-400 text-gray-200' : 'border-gray-600'}`}>Inactive {nInactive}</button>}
         {nDeclined > 0 && <button onClick={() => setShowDeclined(s => !s)} className={`${btn} ${showDeclined ? 'border-gray-400 text-gray-200' : 'border-gray-600'}`}>Declined {nDeclined}</button>}
         <button onClick={refresh} disabled={data?.running} className={`ml-auto ${btn} border-gray-600 disabled:opacity-50`}
           title={b ? `Built ${ago(data.age_seconds)} ago` : undefined}>
@@ -130,7 +136,7 @@ const TradeBoard = () => {
       {found && (
         <div className="mt-2 space-y-1">
           <div className="text-xs text-gray-400">Every offer for {found.want}{found.trades.length ? '' : ': none the room accepts'}</div>
-          {found.trades.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={found.base} owner={owner(t.partner)} act={(found.activity || b?.activity)?.[t.partner]} />)}
+          {found.trades.filter(t => showInactive || !away(t)).map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={found.base} owner={owner(t.partner)} act={(found.activity || b?.activity)?.[t.partner]} />)}
         </div>
       )}
       <div className="mt-2 space-y-1">
