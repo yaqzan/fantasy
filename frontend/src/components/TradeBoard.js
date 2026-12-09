@@ -11,7 +11,7 @@ const btn = 'px-1.5 py-0.5 rounded border text-xs';
 const pts = (x) => `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}`;
 const tone = (x) => (x > 0.001 ? 'text-green-300' : x < -0.001 ? 'text-red-300' : 'text-gray-400');
 
-const OfferRow = ({ t, status, onStatus, tied, base, owner }) => {
+const OfferRow = ({ t, status, onStatus, tied, base, owner, act }) => {
   const o = t.odds;
   const offered = status === 'offered', declined = status === 'declined', accepted = status === 'accepted';
   const feeds = o && o.partner_title_after - o.partner_title_before;
@@ -30,6 +30,12 @@ const OfferRow = ({ t, status, onStatus, tied, base, owner }) => {
         </>
       )}
       <span className="font-semibold text-nba-orange" title={t.partner_name}>{owner || t.partner}</span>
+      {act && act.level !== 'active' && (
+        <span className={`rounded px-1 text-[11px] ${act.level === 'inactive' ? 'bg-red-900/60 text-red-200' : 'bg-yellow-900/60 text-yellow-200'}`}
+          title={act.last ? `Lineup set ${act.days} of the last 14 days; last ${act.last}` : 'No lineup move in 14 days'}>
+          {act.level === 'inactive' ? 'inactive' : `sets ${act.days}/14d`}
+        </span>
+      )}
       <span className="min-w-0 text-gray-300">
         {t.give.map((p, i) => <span key={p}>{i > 0 && ', '}<PlayerName name={p} /></span>)}
         <span className="text-gray-500"> → </span>
@@ -124,11 +130,11 @@ const TradeBoard = () => {
       {found && (
         <div className="mt-2 space-y-1">
           <div className="text-xs text-gray-400">Every offer for {found.want}{found.trades.length ? '' : ': none the room accepts'}</div>
-          {found.trades.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={found.base} owner={owner(t.partner)} />)}
+          {found.trades.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={found.base} owner={owner(t.partner)} act={(found.activity || b?.activity)?.[t.partner]} />)}
         </div>
       )}
       <div className="mt-2 space-y-1">
-        {rows.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={b?.base} owner={owner(t.partner)} />)}
+        {rows.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={b?.base} owner={owner(t.partner)} act={b?.activity?.[t.partner]} />)}
       </div>
     </div>
   );

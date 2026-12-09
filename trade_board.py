@@ -125,6 +125,12 @@ def build(league_id, log=print, want=None):
         note = f'no season odds: {e}'
         log(note)
         odds = None
+    try:   # who still sets lineups: an offer to a manager who stopped likely goes unanswered
+        import manager_activity
+        activity = manager_activity.activity(lg)
+    except (SystemExit, Exception) as e:   # a lapsed Yahoo login: the board still lands
+        activity = None
+        log(f'no manager activity: {e}')
     out = []
     for t in rows:
         row = {'key': offer_key(t['partner'], t['give'], t['get']), 'partner': t['partner'], 'partner_name': t['partner_name'],
@@ -148,7 +154,8 @@ def build(league_id, log=print, want=None):
                'fingerprint': fingerprint, 'scrub_line': round(line, 1), 'scrub_margin': keepers_x(),
                'best_free_agent': best, 'best_free_agent_fpg': round(best_fpg, 1), 'scrubs': scrub, 'anchors': anchors,
                'min_market': MIN_MARKET, 'base': base, 'note': note, 'trades': out,
-               'my_fpg': {p: round(inst.players[p].fpts, 1) for p in mine}, 'want': want}
+               'my_fpg': {p: round(inst.players[p].fpts, 1) for p in mine}, 'want': want,
+               'activity': activity}
     path = cache_path(lg.id, 'search.json' if want else 'json')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + '.tmp'

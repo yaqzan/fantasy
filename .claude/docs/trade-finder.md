@@ -80,7 +80,10 @@ risk; the exhaustive run was not repeated with it. x=3 (stage A keeps 6000 of ~4
 Owner 2026-12-08: the best trades that gain me a roster spot without offering a scrub, kept as a list to work through. It
 replaced the player-hunt Trade Finder page (`/api/trades`, removed: "I don't want to hunt for specific players I want to hunt
 for the best"). One line per offer: Offer, ✕ (declined), partner as the manager's name (`fantasy_teams.owner_name`, team
-name when Yahoo hides it; served live as `owners`), give → get, then `they see` (the partner's gain in the room's view:
+name when Yahoo hides it; served live as `owners`), an activity tag (`manager_activity.py`: a lineup move = a player on
+the team two days running whose slot changed; Yahoo never moves slots itself, claims/trades alone don't count; last 14 days
+from Yahoo daily rosters, cached in `.cache/daily_rosters/<league>/`; `inactive` = no move, `sets n/14d` = 3 or fewer; built
+into the board payload as `activity`; owner 2026-12-09: an offer to a clocked-out manager goes unanswered), give → get, then `they see` (the partner's gain in the room's view:
 market.they / what they give, cut included (tooltip: get, give, cut), red under the 10% bar, on every row; owner 2026-12-08: show what they'd see, not only our numbers) and the
 title-odds CHANGES in points vs now: `you` (green/red, spot at measured capture), `them` (red when it feeds the partner); absolutes in the tooltips (owner read 11.1% as a gain when it was down from 14.0). Offers that don't raise my title odds
 (spot at measured capture) are hidden, pending/accepted ones excepted (owner: "why are we presenting trades that make me worse?"). Sendable | All switch: Sendable
