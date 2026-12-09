@@ -518,8 +518,9 @@ def get_matchup(league, timeframe='projected', week_start=None, week_end=None, o
                                  'adds': list(adds), 'drops': list(drops), 'day': start.isoformat(),
                                  'day_options': {p: [d.isoformat() for d in week.add_days(p)] if league.daily_lineups else [] for p in added}}
     if moves:
+        import keepers
         steps, final, windows = best_moves(week, roster, theirs or mine.totals, suffix,
-                                           undroppable, claims, owned)
+                                           keepers.undroppable(league, week.stats), claims, owned)
         result['moves'] = {**_side_json(week, week.team(final, suffix, owned, windows), theirs, suffix, theirs_now),
                            'steps': [{'add': m.add, 'drop': m.drop, 'day': m.day.isoformat(), 'gain': round(m.gain, 3),
                                       'add_score': round(week.stats[m.add].get(f'Z-SCORE{suffix}', 0), 1),
@@ -546,9 +547,10 @@ def get_pickup_candidates(league, week_start=None, week_end=None, opponent_abv=N
     mine = week.team(roster, suffix, owned).totals
     label, theirs = week.opponent(opponent_abv, suffix)
     theirs = theirs or mine
-    undroppable = set(get_undroppable_players(league))
+    import keepers
+    undroppable = keepers.undroppable(league, stats)   # flags + the calculated keep rule (keepers.py)
     if len(roster) >= league.roster_size and all(p in undroppable for p in roster):
-        return {'error': 'Your roster is full and every player on it is marked undroppable'}
+        return {'error': 'Roster full and every player is kept (flag or keep rule)'}
     candidates = week.free_agents(suffix)
     ranked, base = rank_moves(week, roster, theirs, suffix, candidates, undroppable, owned)
     floor = small_sample_floor(stats)
@@ -603,7 +605,8 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
     if not weeks:
         return {'error': 'No weeks left in this stage'}
     roster = get_all_my_team_players(league)
-    undroppable = set(get_undroppable_players(league))
+    import keepers
+    undroppable = keepers.undroppable(league)   # flags + the calculated keep rule (keepers.py)
     owned0 = list(roster)    # the current week's played games belong to today's roster, not to a path's claims
     built, ranks = {}, {}    # the alternatives pass below repeats the beam pass's weeks and its first rank_moves
 

@@ -296,7 +296,7 @@ def build_instance(lg, week, suffix, opp, roster_il=None):
     """The live Instance for my team's week, through the repo's own Week (`week`, already loaded). `roster_il`: (active, IL)
     to start from instead of today's (next week's plan continues from this week's end state)."""
     import lineup_optimizer as lo
-    from fantasy_team_helper import get_undroppable_players, claims_left
+    from fantasy_team_helper import claims_left
     from leagues import slot_reach
     from projections import norm_name
     from player_stats import AVAILABILITY
@@ -310,9 +310,10 @@ def build_instance(lg, week, suffix, opp, roster_il=None):
     T = len(days)
     roster, il = roster_il if roster_il else lo._active_roster(lg)
     owned_all = roster + il
-    undroppable = set(get_undroppable_players(lg))
     C = claims_left(lg, week.week_start)
     stats = week.stats
+    import keepers
+    undroppable = keepers.undroppable(lg, stats)   # flags + the calculated keep rule (keepers.py)
     tipped = week.actual.tipped if week.actual else set()
     weights = week.day_weights or {}
     tagged = lo._injury_statuses(owned_all)   # Yahoo's tag per player: any of O/INJ/Q/D/P keeps him IL-legal
@@ -444,8 +445,9 @@ def build_instance(lg, week, suffix, opp, roster_il=None):
     # band the league leaves alone: Wagler 26.3 down to 23.9, 2026-11-08). A player on waivers more than one band ABOVE the
     # market (PJ Washington 33.5 > 26.3 + 2.4) is wanted by other teams: he is still planned from his clearing date, but
     # `contested` marks his add as a FAAB bid; one inside or just above it (Aldama 27.3, Kuzma 26.9) is planned with no bid
-    # flag. Every waiver player is plannable from his clearing date (pdata's first_add). The same cutoff protects my own stars: nobody on my
-    # roster above market + band is dropped, nothing on the wire comes close (owner: "too good to drop").
+    # flag. Every waiver player is plannable from his clearing date (pdata's first_add). The same cutoff protects other teams'
+    # players (the trade finder plans every roster) and a continued plan's pickups; my own DB roster uses keepers.keep_rule
+    # instead (owner 2026-12-08: the cutoff protected streamers like Green; recent form and a trade count).
     open_fpg = sorted((fpg_of(p) for p in fa if p not in on_waivers), reverse=True)
     market = open_fpg[0] if open_fpg else 0.0
     band = market - open_fpg[min(lg.claims_per_week or 5, len(open_fpg)) - 1] if open_fpg else 0.0
@@ -455,8 +457,9 @@ def build_instance(lg, week, suffix, opp, roster_il=None):
             contested.append(p)   # planned, but a bid: other teams want him too
         if p not in players:   # a continued plan's pickups are still free agents in the DB
             players[p] = pdata(p, False)
-    for p, d in players.items():
-        if d.owned and market > 0 and fpg_of(p) > market + band:
+    mine_db = set(lo.get_all_my_team_players(lg))
+    for p, d in players.items():   # everyone else's (the trade finder plans every roster; my pickups in a continued plan): the market rule
+        if d.owned and p not in mine_db and market > 0 and fpg_of(p) > market + band:
             d.undroppable = True
     for p, k in keep_values(lg, week, suffix, list(players), notes).items():
         players[p].keep = k

@@ -42,16 +42,19 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - **Own tunnel** `fantasy` (locally managed, `ops/cloudflared-config.yml`). Never route Fantasy
   through the dashboard-managed `trading-api` tunnel again.
 - Credentials only from `.env`; never a default league id or password in code.
+- **Terse UI, expert user** (owner 2026-12-08, after stripping over-explaining out of every feature): a page shows actions and
+  the numbers that decide them. No intro paragraphs, no footnotes on the method, no sentence restating what a control does,
+  tooltips a few words. Method and caveats go in `.claude/docs`, never on the page.
 - **Multi-league.** Rules, teams, rosters, undroppable flags and schedules belong to a league;
   every league-scoped query filters by it. Requests pick it with the `X-League` header. Never
   reintroduce league constants in `fantasy_config.py` (it holds NBA-wide settings only).
 
 Detail: leagues, categories, daily vs weekly lineups -> `.claude/docs/leagues.md`.
-Lineup Optimizer / Pickup Desk (file map, traps; read before touching `lineup_optimizer.py`, `week_actuals.py` or `LineupOptimizer.js`) -> `.claude/docs/lineup-optimizer.md`.
+Lineup Optimizer / Pickup Desk (file map, traps, nightly page cache; read before touching `lineup_optimizer.py`, `week_actuals.py` or `LineupOptimizer.js`) -> `.claude/docs/lineup-optimizer.md`.
 Projections (players, rookies, team wins, sources, backtests; the in-season Running Projection, week minutes, quick reads) -> `.claude/docs/projections.md`.
 Draft strategy: what the room pays for, price-tier returns, category pairs, anchor builds -> `.claude/docs/draft-strategy.md`.
 Frontend colour schemes (CSS variables behind the Tailwind classes), logo -> `.claude/docs/frontend.md`.
-Trade Finder + Offer board (x-for-(x-1) trades with the freed spot streamed, no-scrub shortlist ranked by title odds; Yahoo points) -> `.claude/docs/trade-finder.md`.
+Trade Finder + offer board (League tab Trades: no-scrub x-for-(x-1) offers ranked by title odds; Yahoo points) -> `.claude/docs/trade-finder.md`.
 Rotation / injury-minutes model + the live Opp column (lineups JSON, backtest, `nba_rotation.py`, traps) -> `.claude/docs/rotation.md`.
 Hosting, tunnel, watchdog, cutover history -> `.claude/docs/ops.md`.
 Kanban -> vault `Engineering Wiki/Projects/Fantasy/`.

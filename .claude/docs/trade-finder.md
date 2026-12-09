@@ -1,4 +1,4 @@
-# Trade Finder (trade_finder.py, `/api/trades`, tab "Trade Finder")
+# Trade Finder (trade_finder.py; its only UI is the offer board, League tab "Trades")
 
 Yahoo daily-lineup points leagues (capability `trade_finder`). x-for-(x-1) trades (2 for 1, 3 for 2): I send x players, get x-1
 back, and the roster spot that opens is rented to a streamer. Owner idea (2026-11-08): the spot is worth more than the extra player
@@ -16,7 +16,7 @@ matchups are skipped). Streamers (and their waiver clearing dates, the market ru
   - `me.week` = `swap + slot`. `me.season` = per week x the schedule weeks left (assumes the market and lineups hold).
 - **Their side = the room's value, not lineup math (owner 2026-11-08: "nobody gives up Wemby for breadcrumbs like CMB").** The first
   version accepted a trade when the partner's LINEUP FPTS rose; FPTS is linear and the lineup has empty slots, so it offered Rank 2 for
-  Rank 103 + a mid player. Now `market_values`: 100 x exp(-(rank-1)/tau), tau 35 (UI Steep 20 / Normal 35 / Flat 60), rank = what
+  Rank 103 + a mid player. Now `market_values`: 100 x exp(-(rank-1)/tau), tau 35, rank = what
   the league SEES (owner 2026-12-08: league mates use the Yahoo app, its Rank and the game logs, never our projections):
   `league_view_ranks` = geometric mean of the season-total-FPTS rank (Yahoo's Rank order; ours matched it exactly over its top 200,
   Spearman 1.0, so no Yahoo fetch) and the FPTS/g rank over the last 10 games played. Geometric so a star back from injury keeps real
@@ -69,12 +69,15 @@ risk; the exhaustive run was not repeated with it. x=3 (stage A keeps 6000 of ~4
 - Rosters are the DB's (hourly Yahoo sync); sync before trusting a result.
 - Public repo: concrete trade targets and numbers for one player go in gitignored `.horizon/`, not here.
 
-## Offer board (`trade_board.py`, `season_odds.py`, `/api/trade-board`, League tab "Offers")
+## Offer board (`trade_board.py`, `season_odds.py`, `/api/trade-board`, League tab "Trades")
 
-Owner 2026-12-08: the best trades that gain me a roster spot without offering a scrub, kept as a list to work through.
-- **Scrub** = my player under `SCRUB_MARGIN` (1.25) x the best healthy free agent's FPTS/g, waiver players left out (owner: a
-  waiver player goes to a FAAB bid, nobody streams him): a partner gets that for free (owner: "even Green is a streamer"; 1.25
-  keeps him under the line). Never offered; the page shows the line.
+Owner 2026-12-08: the best trades that gain me a roster spot without offering a scrub, kept as a list to work through. It
+replaced the player-hunt Trade Finder page (`/api/trades`, removed: "I don't want to hunt for specific players I want to hunt
+for the best"); the board's player filter covers the rare lookup. One line per offer: Offer, ✕ (declined), partner, give → get,
+title odds (half-spot value muted), red "+x" when it feeds the partner's title odds.
+- **Scrub** = my player `keepers.keep_rule` does not keep (see lineup-optimizer.md "Do not drop": no flag, keep value under 1.25
+  x the best free agent off waivers by projection and last-10 form, not new to his team): a partner gets that for free. Never
+  offered; the page shows the line.
 - **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 3.
 - **Ranking**: `season_odds.SeasonOdds` (Yahoo points leagues): 40k seasons from Yahoo's scoreboards (record, points for,
   schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded

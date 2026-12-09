@@ -718,7 +718,9 @@ def roster_sync():
 @fantasy_api.route('/analyze')
 def analyze():
     """Lineup Optimizer: my week against the opponent (lineup_optimizer.get_matchup). add/drop
-    (repeatable): a what-if roster (day: when the claim is made). moves=true: the best pickups for the week's claims."""
+    (repeatable): a what-if roster (day: when the claim is made). moves=true: the best pickups for the week's claims.
+    Served from page_cache between the nightly stats refresh and tip-off."""
+    import page_cache
     from lineup_optimizer import get_matchup
     league = current_league()
     week_start, week_end, opponent = _requested_week(league, request.args.get('week_start'))
@@ -726,13 +728,19 @@ def analyze():
         claim_day = date.fromisoformat(request.args['day']) if request.args.get('day') else None
     except ValueError:
         return jsonify({'error': 'day must be YYYY-MM-DD'}), 400
-    result = get_matchup(league, request.args.get('timeframe') or default_stat_type(league), week_start, week_end, opponent,
-                         adds=request.args.getlist('add'), drops=request.args.getlist('drop'),
-                         moves=request.args.get('moves', 'false').lower() == 'true', day=claim_day)
-    if 'error' in result:
-        return jsonify(result), 422
-    result['categories'] = category_meta(league.categories)
-    return jsonify(result)
+    timeframe = request.args.get('timeframe') or default_stat_type(league)
+    adds, drops = request.args.getlist('add'), request.args.getlist('drop')
+    moves = request.args.get('moves', 'false').lower() == 'true'
+
+    def build():
+        result = get_matchup(league, timeframe, week_start, week_end, opponent, adds=adds, drops=drops, moves=moves, day=claim_day)
+        if 'error' in result:
+            return result, 422
+        result['categories'] = category_meta(league.categories)
+        return result, 200
+    body, status = page_cache.serve(league, ('analyze', str(week_start), str(opponent), timeframe, tuple(sorted(adds)),
+                                             tuple(sorted(drops)), moves, str(claim_day)), build)
+    return jsonify(body), status
 
 
 @fantasy_api.route('/plan')
@@ -752,31 +760,6 @@ def week_plan():
                                   week_start, week_end, opponent, after)
     except RuntimeError as e:   # no feasible plan: a data gap, not a rule conflict
         return jsonify({'error': str(e)}), 422
-    return jsonify(result)
-
-
-@fantasy_api.route('/trades')
-def trades():
-    """Trade Finder (trade_finder.py): x-for-(x-1) trades that give up `give` (my players, repeatable) and rent the freed
-    spot to a streamer. No `give` = only my roster. keep (repeatable): players I won't offer. x: players I send out (2 or 3).
-    min_market: the least the ROOM's value (0-100, steep in rank) must rise for the partner; min_lineup: the least their own
-    lineup (FPTS/wk, no claims) must gain; tau: how steep (smaller = more
-    star-hungry). Yahoo daily points leagues."""
-    from trade_finder import cached_find_trades
-    league = current_league()
-    if not league.capabilities()['trade_finder']:
-        return jsonify({'supported': False, 'reason': 'The trade finder is for Yahoo daily-lineup points leagues.'})
-    try:
-        x = int(request.args.get('x', 2))
-        min_market = float(request.args.get('min_market', 0))
-        min_lineup = float(request.args.get('min_lineup', 0))
-        tau = min(max(float(request.args.get('tau', 35)), 5.0), 200.0)
-    except ValueError:
-        return jsonify({'error': 'x, min_market, min_lineup and tau must be numbers'}), 400
-    result = cached_find_trades(league, request.args.getlist('give'), request.args.getlist('keep'), min(max(x, 2), 3),
-                                min_market, min_lineup, tau, 15)
-    if 'error' in result:
-        return jsonify(result), 422
     return jsonify(result)
 
 
@@ -972,6 +955,7 @@ def pickups():
     """Free agents ranked by how many more categories they'd win you in a week, with the best drop
     (lineup_optimizer.get_pickup_candidates). Judged against the week's opponent once its roster
     is in, else the league's average team, else an evenly matched team."""
+    import page_cache
     from lineup_optimizer import get_pickup_candidates
     league = current_league()
     week_start, week_end, opponent = _requested_week(league, request.args.get('week_start'))
@@ -979,16 +963,20 @@ def pickups():
         limit = max(1, min(int(request.args.get('limit', 40)), 100))
     except ValueError:
         return jsonify({'error': 'limit must be a whole number'}), 400
-    result = get_pickup_candidates(league, week_start, week_end, opponent,
-                                   request.args.get('timeframe') or default_stat_type(league), limit=limit)
-    if 'error' in result:
-        return jsonify(result), 422
-    abbreviations = _team_abbreviations()
-    for candidate in result['candidates']:
-        team = candidate['team']
-        candidate['team_abv'] = abbreviations.get(team) or abbreviations.get(TEAM_DICT.get(team, team)) or team[:3].upper()
-    result['categories'] = category_meta(league.categories)
-    return jsonify(result)
+    timeframe = request.args.get('timeframe') or default_stat_type(league)
+
+    def build():
+        result = get_pickup_candidates(league, week_start, week_end, opponent, timeframe, limit=limit)
+        if 'error' in result:
+            return result, 422
+        abbreviations = _team_abbreviations()
+        for candidate in result['candidates']:
+            team = candidate['team']
+            candidate['team_abv'] = abbreviations.get(team) or abbreviations.get(TEAM_DICT.get(team, team)) or team[:3].upper()
+        result['categories'] = category_meta(league.categories)
+        return result, 200
+    body, status = page_cache.serve(league, ('pickups', str(week_start), str(opponent), timeframe, limit), build)
+    return jsonify(body), status
 
 
 # ---------------------------------------------------------------- daily leaders (live)

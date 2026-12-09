@@ -325,6 +325,8 @@ def poll_once():
         except Exception as e:  # ESPN down or slow: try again soon
             print(f'daily leaders poll {day}: {e}')
             wake.append(time.time() + REFRESH_SECONDS)
+    import page_cache
+    page_cache.maybe_warm()   # once per NBA date, when no night is live
     today = nba_today()
     for day in [d for d in _days if d < today - timedelta(days=7)]:
         _days.pop(day, None)  # browsed old dates don't pile up
@@ -333,7 +335,8 @@ def poll_once():
 
 
 def _after_stats():
-    """The nightly stats refresh finished: drop the stale caches, rebuild the offer boards on the new stats (trade_board)."""
+    """The nightly stats refresh finished: drop the stale caches, rebuild the offer boards on the new stats (trade_board).
+    The Lineup Optimizer pages warm on the poller's next pass (page_cache.maybe_warm)."""
     _forget_stats()
     import trade_board
     trade_board.nightly()

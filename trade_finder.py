@@ -400,24 +400,6 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
     }
 
 
-_results = {}
-_results_lock = threading.Lock()
-RESULT_TTL = 60
-
-
-def cached_find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARKET_TAU, top=15):
-    """find_trades, cached RESULT_TTL seconds per request; one search at a time (the first caller computes, the rest read it)."""
-    from live_roster import version as live_version   # a roster refresh of mine is a new result
-    key = (lg.id, tuple(sorted(give)), tuple(sorted(keep)), x, round(min_market, 1), round(min_lineup, 1), round(tau, 1), top, live_version(lg.id))
-    with _results_lock:
-        hit = _results.get(key)
-        if hit and time.time() - hit[0] < RESULT_TTL:
-            return hit[1]
-        out = find_trades(lg, give, keep, x, min_market, min_lineup, tau, top)
-        _results[key] = (time.time(), out)
-        return out
-
-
 def main(league=None, *give):
     from leagues import get_league
     lg = get_league(league)

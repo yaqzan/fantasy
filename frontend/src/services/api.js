@@ -210,16 +210,7 @@ export const getPlan = async (weekStart = null, timeframe = 'projected', afterPr
   return response.data;
 };
 
-// Trade Finder (trade_finder.py): x-for-(x-1) trades that give up `give` and rent the freed spot to a streamer; no `give` = only my roster.
-export const getTrades = async ({ give = [], keep = [], x = 2, minMarket = 0, minLineup = 0, tau = 35 } = {}) => {
-  const params = new URLSearchParams();
-  give.forEach(p => params.append('give', p));
-  keep.forEach(p => params.append('keep', p));
-  params.set('x', x); params.set('min_market', minMarket); params.set('min_lineup', minLineup); params.set('tau', tau);
-  return (await api.get('/trades', { params })).data;
-};
-
-// Offer board (trade_board.py): the saved best trades with no scrub offered, their statuses; refresh rebuilds it (~5 min).
+// Trades (trade_board.py): the saved best offers, their statuses; refresh rebuilds (~5 min).
 export const getTradeBoard = async () => (await api.get('/trade-board')).data;
 export const refreshTradeBoard = async () => (await api.post('/trade-board/refresh')).data;
 export const setTradeOfferStatus = async (t, status) =>
