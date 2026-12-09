@@ -194,7 +194,8 @@ stats) is shared by all leagues.
 - **Stage plan** (`plan_stage`, `/api/stage-plan`, `python lineup_optimizer.py <league> proj false true`): guillotine
   leagues only. The claims for each remaining week of the current stage: beam search (4 rosters) over `rank_moves`,
   each week judged against its scheduled opponent, the roster carrying over, so a claim that pays next week's
-  4-game slate shows. Shows 5 next-best claims per week (the blind auction can be lost); an alternative can beat the
+  4-game slate shows. Claims per week = `claims_left` (the current week: what Fantrax says is left, so a used claim
+  plans no add and lists no alternatives this week; later weeks: `claims_per_week`). Shows 5 next-best claims per week (the blind auction can be lost); an alternative can beat the
   chosen claim's single-week gain when the chosen one wins on the following weeks. Not modelled: FAAB bids, the
   next stage's pool before the cut (whose players a cut will release; once a team is eliminated here its players are
   free agents, so the plan sees them), waiver processing time. ~4 s.

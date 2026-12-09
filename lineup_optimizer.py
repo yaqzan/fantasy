@@ -586,7 +586,8 @@ def get_pickup_candidates(league, week_start=None, week_end=None, opponent_abv=N
 
 def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
     """The claims for the rest of the current guillotine stage, week by week. Each week has
-    `claims_per_week` claims, the roster carries over, and every week is judged against that
+    `claims_left` claims (the current week: what the platform says is left; later weeks: `claims_per_week`), the
+    roster carries over, and every week is judged against that
     week's scheduled opponent (the league average where its roster isn't in). A beam search keeps
     the `beam` best rosters by summed expected categories won, so a pickup that only pays off a
     week later (a 4-game week next, a better matchup) still shows. The stage's weeks only: the
@@ -619,6 +620,7 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
             ranks[key] = rank_moves(week, r, theirs, suffix, candidates, keep, owned0, windows, ghosts)
         return ranks[key]
 
+    n_claims = {w['start']: claims_left(league, w['start']) for w in weeks}
     states = [(0.0, roster, undroppable, [])]    # (summed expected, roster, keep, plan so far)
     for w in weeks:
         week = week_of(w)
@@ -632,7 +634,7 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
             expected0, _, _ = _value(week.team(state_roster, suffix, owned0).totals, theirs_now, league)
             options = [(expected0, state_roster, keep, [], None)]       # no claim
             frontier = [(state_roster, keep, [], expected0, {}, [])]    # + the claims' windows and dropped players
-            for _ in range(league.claims_per_week):
+            for _ in range(n_claims[w['start']]):
                 nxt = []
                 for r, k, made, _e, win, ghosts in frontier:
                     ranked, _ = ranked_moves(week, r, theirs_now, [c for c in pool if c not in r], k, win, ghosts)
@@ -666,6 +668,8 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
     # the next-best claims for each week of the chosen path
     path = list(get_all_my_team_players(league))
     for step, w in zip(plan, weeks):
+        if not n_claims[w['start']]:
+            continue    # no claim left this week: nothing to bid on
         week = week_of(w)
         label, theirs = week.opponent(w['opponent'] or None, suffix)
         theirs = theirs or week.team(path, suffix, owned0).totals
