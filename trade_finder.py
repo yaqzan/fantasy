@@ -267,10 +267,12 @@ def _proxy(ctx):
     return out
 
 
-def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARKET_TAU, top=15, timeframe=None, want=None):
+def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARKET_TAU, top=15, timeframe=None, want=None,
+                bars=None):
     """The trades worth offering. give: my players that must be in the offer; keep: my players that stay. x: players I send
     out (I get x-1 back). A partner takes a trade only if the ROOM's value (`market_values`) of what they get, less the
-    player they cut, beats what they give by the share `min_market` of it (0.10 = a 10% win in their eyes) AND their lineup
+    player they cut, beats what they give by the share `min_market` of it (0.10 = a 10% win in their eyes; `bars`
+    {partner: share} overrides it per manager, trade_board.partner_bars) AND their lineup
     (no claims) gains `min_lineup` FPTS a week: a trade must make them better, not only look it. `want`: only trades that
     bring me that player (the offer board's player search). What it does if they stream is shown. Returns the payload dict of /api/trades."""
     from player_stats import default_stat_type
@@ -310,6 +312,7 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
         if abv == lg.my_team or (want and want not in tm['active']):
             continue
         their = tm['active']
+        bar = (bars or {}).get(abv, min_market)
         targets = [p for p in their if ctx.player(p) and ctx.player(p).has_stats and not ctx.player(p).out]
         if want:   # every get combination holds him
             if want not in targets:
@@ -322,7 +325,7 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
             out_p, out_m = sum(proxy.get(p, 0.0) for p in out), sum(mv.get(p, 0.0) for p in out)
             for get in (((want,) + c for c in itertools.combinations(targets, x - 2)) if want else itertools.combinations(targets, x - 1)):
                 get_m = sum(mv.get(p, 0.0) for p in get)
-                if out_m - get_m - cut < min_market * get_m - 1.0:   # the room says they don't win enough
+                if out_m - get_m - cut < bar * get_m - 1.0:   # the room says they don't win enough
                     continue
                 get_p = sum(proxy.get(p, 0.0) for p in get)
                 cands.append((None, get_p - out_p, abv, out, list(get)))   # (-, my swap proxy, ...)
@@ -341,7 +344,7 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
         v_them, cut = ctx.with_forced_drop(after_them, len(ctx.rosters[abv]['il']))
         gain_them = v_them - base_theirs[abv]
         market = sum(mv.get(p, 0.0) for p in out) - sum(mv.get(p, 0.0) for p in get) - sum(mv.get(p, 0.0) for p in cut)
-        if market < min_market * sum(mv.get(p, 0.0) for p in get) or gain_them < min_lineup:
+        if market < (bars or {}).get(abv, min_market) * sum(mv.get(p, 0.0) for p in get) or gain_them < min_lineup:
             continue
         after_me = [p for p in mine if p not in out] + list(get)
         swap = ctx.lineup_avg(after_me) - base_lineup

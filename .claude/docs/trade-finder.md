@@ -106,7 +106,17 @@ sent from a search keeps its row on the board.
   x the best free agent off waivers by projection and last-10 form, not new to his team): a partner gets that for free. Never
   offered; the page shows the line. Kept = offerable (owner 2026-12-08: "if I'm hesitant to drop it means it's worth something
   more than a streamer to someone").
-- **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 0.10.
+- **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 0.10,
+  overridden per manager by `bars`.
+- **Per-manager bar** (owner 2026-12-09: "dependent on each owner"; `partner_bars`, judgement, not fitted): marking an offer
+  Offered stores what they saw (`trade_offers.sent_share` = market.they / market.get from the board/search cache, else
+  `evaluate_trade`; `sent_at`, `sent_market`); back to open clears it. Offered then ✕ = they said no at that share; accepted =
+  yes. A no at s lifts his bar to s + `BAR_STEP` 0.05; a yes at a caps it at a; a no at or above a share he took is about the
+  players (ignored); clamped 0 to `BAR_MAX` 0.30; no answers = 0.10. The build filters with it (`bars` in the payload) and
+  `/api/trade-board` serves it live, so the page's red "they see" uses each manager's bar (tooltip "needs"). Once ~10 offers
+  are answered, refit the league bar from `sent_share` + status. ✕ on an Offered row is the only way to record a no; clicking
+  Offered again (back to open) wipes it. The two rejections from before tracking (sent Dec 8) were backfilled (the Crash one at
+  0.10, the bar it passed when sent; `sent_market.backfill` says how).
 - **Ranking**: `season_odds.SeasonOdds` (Yahoo points leagues): 40k seasons from Yahoo's scoreboards (record, points for,
   schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded
   one round per playoff week. Every player at his own availability (`availability.py`, passed to the week model as
@@ -125,7 +135,7 @@ sent from a search keeps its row on the board.
   `trade_finder.evaluate_trade` so they keep their numbers. The partner's title chance before/after flags a trade that feeds a contender.
   It lowers `lineup_optimizer.RETURN_MIN_CHANCE` to 0 (a season view must count March returners), so it only runs in its own
   process: the API starts `python trade_board.py <league>` hidden (~5 min), writes `.cache/trade_board_<league>.json`.
-- **Statuses** (`trade_offers` table): open, offered (sent: the page hides every open offer sharing one of my players or the
+- **Statuses** (`trade_offers` table; `sent_*` per the bar above): open, offered (sent: the page hides every open offer sharing one of my players or the
   partner, so what's left can go out at once), declined (ticked), accepted (auto, ONLY for an offered row, when my roster holds
   the `get` and none of the `give`: a smaller deal inside a bigger one that landed passes the same test; an accepted trade's
   players stay tied up). An offered/accepted row a rebuild dropped is re-added from the table (`gone`) so it stays tied and capturable. A board built on other rosters is `stale`; a stale or missing one rebuilds itself at most every 6 h, Rebuild forces it.

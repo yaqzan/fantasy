@@ -9,7 +9,7 @@ or overwritten. An install from before leagues existed (teams with no league, a 
 import json
 import os
 
-from peewee import MySQLDatabase, IntegerField, CharField, TextField, BooleanField, DateField, FloatField
+from peewee import MySQLDatabase, IntegerField, CharField, TextField, BooleanField, DateField, DateTimeField, FloatField
 
 from fantasy_config import DB_NAME, DB_CONFIGS
 
@@ -80,6 +80,12 @@ def upgrade_schema(DB):
         ops.append(migrator.add_column('league_player_flags', 'waiver_until', DateField(null=True)))
     if 'price' not in {c.name for c in DB.get_columns('fantasy_team_players')}:
         ops.append(migrator.add_column('fantasy_team_players', 'price', IntegerField(null=True)))
+    if 'trade_offers' in DB.get_tables():
+        offer_cols = {c.name for c in DB.get_columns('trade_offers')}
+        for col, field in (('sent_at', DateTimeField(null=True)), ('sent_share', FloatField(null=True)),
+                           ('sent_market', TextField(null=True))):
+            if col not in offer_cols:
+                ops.append(migrator.add_column('trade_offers', col, field))
     if ops:
         migrate(*ops)
         print(f'applied {len(ops)} column change(s)')

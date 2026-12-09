@@ -468,7 +468,8 @@ class TeamProjection(BaseModel):
 class TradeOffer(BaseModel):
     """Offer board (trade_board.py): the owner's status for one offer, keyed by trade_board.offer_key(partner, give, get).
     open / offered (sent, waiting) / declined (the owner ticked it) / accepted (seen on the rosters). The offers themselves
-    are rebuilt, not stored."""
+    are rebuilt, not stored. sent_*: what the partner saw when it was marked offered (trade_board.partner_bars learns each
+    manager's bar from them: offered then declined = they said no)."""
     league = CharField(max_length=64, column_name='league_id')
     key = CharField(max_length=40)
     status = CharField(max_length=12)
@@ -476,6 +477,9 @@ class TradeOffer(BaseModel):
     give_names = TextField(null=True, column_name='give')   # JSON names, for reading the table by hand
     get_names = TextField(null=True, column_name='get')     # (not `get`: that would hide Model.get)
     updated = DateTimeField(default=datetime.now)
+    sent_at = DateTimeField(null=True)
+    sent_share = FloatField(null=True)     # their gain in the room's view / what they give (market.they / market.get)
+    sent_market = TextField(null=True)     # JSON market dict at send time (they, give, get)
 
     class Meta:
         table_name = 'trade_offers'

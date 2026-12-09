@@ -30,6 +30,8 @@ from datetime import datetime
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 MIN_MARKET = 0.10        # the partner must gain this share of what he gives, in the room's value (an even deal was rejected)
+BAR_STEP = 0.05          # a manager who said no to a share needs this much more (partner_bars; judgement)
+BAR_MAX = 0.30           # a learned bar never goes above this
 FINDER_TOP = 12          # rows per anchor search
 SEARCH_RATE = 12         # a player search rates its best this many (by FPTS/wk) with season odds; the rest show FPTS/wk
 AUTO_EVERY = 6 * 3600    # the page refreshes a stale board by itself at most this often
@@ -96,10 +98,13 @@ def build(league_id, log=print, want=None):
     inst = ctx.insts[0]
     anchors = [p for p in mine if p not in scrub and not (ctx.player(p) and ctx.player(p).out)]
     log(f'scrub line {line:.1f} ({best} {best_fpg:.1f}); scrubs {scrub}; anchors {anchors}')
+    bars = partner_bars(lg.id)
+    if bars:
+        log(f'manager bars: {bars}')
     found = {}
     for x in (2, 3):
         for p in ([None] if want else anchors):   # a player search: one pass over my whole roster per size
-            r = tf.find_trades(lg, [p] if p else [], keep=scrub, x=x, min_market=MIN_MARKET,
+            r = tf.find_trades(lg, [p] if p else [], keep=scrub, x=x, min_market=MIN_MARKET, bars=bars,
                                top=FINDER_TOP * 3 if want else FINDER_TOP, want=want)
             for t in r.get('trades', []):
                 found[offer_key(t['partner'], t['give'], t['get'])] = t
@@ -153,7 +158,7 @@ def build(league_id, log=print, want=None):
     payload = {'league': lg.id, 'built': datetime.now().isoformat(timespec='seconds'), 'seconds': round(time.time() - t0),
                'fingerprint': fingerprint, 'scrub_line': round(line, 1), 'scrub_margin': keepers_x(),
                'best_free_agent': best, 'best_free_agent_fpg': round(best_fpg, 1), 'scrubs': scrub, 'anchors': anchors,
-               'min_market': MIN_MARKET, 'base': base, 'note': note, 'trades': out,
+               'min_market': MIN_MARKET, 'bars': bars, 'base': base, 'note': note, 'trades': out,
                'my_fpg': {p: round(inst.players[p].fpts, 1) for p in mine}, 'want': want,
                'activity': activity}
     path = cache_path(lg.id, 'search.json' if want else 'json')
@@ -214,18 +219,70 @@ def _offers(league_id):
     return list(TradeOffer.select().where(TradeOffer.league == league_id))
 
 
+def _market_now(lg, key, partner, give, get):
+    """The room's view of an offer as the page showed it (board or search cache), else priced now; None if it can't be."""
+    for ext in ('json', 'search.json'):
+        try:
+            with open(cache_path(lg.id, ext), encoding='utf-8') as f:
+                for t in json.load(f).get('trades', []):
+                    if t.get('key') == key and t.get('market'):
+                        return t['market']
+        except (OSError, ValueError):
+            pass
+    try:
+        import trade_finder as tf
+        t = tf.evaluate_trade(lg, partner, list(give), list(get))
+        return t['market'] if t else None
+    except Exception:
+        return None
+
+
 def set_status(lg, key, status, partner='', give=(), get=()):
+    """Marking an offer `offered` records what the partner saw (sent_share = market.they / market.get, partner_bars learns
+    from it); back to `open` clears it (an undone send is not an answer)."""
     from fantasy_database import TradeOffer
     if status not in STATUSES:
         raise ValueError(f'status is one of {", ".join(STATUSES)}')
     row = TradeOffer.get_or_none((TradeOffer.league == lg.id) & (TradeOffer.key == key))
+    extra = {}
+    if status == 'offered' and not (row and row.status == 'offered' and row.sent_share is not None):
+        m = _market_now(lg, key, partner or (row and row.partner), give or json.loads((row and row.give_names) or '[]'),
+                        get or json.loads((row and row.get_names) or '[]'))
+        extra = {'sent_at': datetime.now(), 'sent_market': json.dumps(m) if m else None,
+                 'sent_share': round(m['they'] / m['get'], 4) if m and m.get('get') else None}
+    elif status == 'open':
+        extra = {'sent_at': None, 'sent_share': None, 'sent_market': None}
     if row is None:
         TradeOffer.create(league=lg.id, key=key, status=status, partner=partner, give_names=json.dumps(list(give)),
-                          get_names=json.dumps(list(get)), updated=datetime.now())
+                          get_names=json.dumps(list(get)), updated=datetime.now(), **extra)
     else:
-        TradeOffer.update(status=status, updated=datetime.now(), **({'partner': partner, 'give_names': json.dumps(list(give)),
+        TradeOffer.update(status=status, updated=datetime.now(), **extra, **({'partner': partner, 'give_names': json.dumps(list(give)),
                           'get_names': json.dumps(list(get))} if partner else {})).where(
             (TradeOffer.league == lg.id) & (TradeOffer.key == key)).execute()
+
+
+def partner_bars(league_id):
+    """{partner: the share of what they give they must gain in the room's view} for managers who answered a sent offer
+    (owner 2026-12-09: the bar is per manager). Rejected = offered then declined; accepted = accepted. A rejection at s
+    lifts his bar to s + BAR_STEP; an acceptance at a caps it there (a rejection at or above a share he took was about
+    the players, not the price: ignored). Between 0 and BAR_MAX (one no over a player he loves must not hide every
+    offer to him). Everyone else: MIN_MARKET."""
+    from fantasy_database import TradeOffer
+    rej, acc = {}, {}
+    for o in TradeOffer.select().where((TradeOffer.league == league_id) & TradeOffer.sent_share.is_null(False)):
+        if o.status == 'declined':
+            rej.setdefault(o.partner, []).append(o.sent_share)
+        elif o.status == 'accepted':
+            acc.setdefault(o.partner, []).append(o.sent_share)
+    bars = {}
+    for p in set(rej) | set(acc):
+        floor = min(acc[p]) if p in acc else None
+        no = [s for s in rej.get(p, []) if floor is None or s < floor]
+        hi = max(no) + BAR_STEP if no else None
+        bar = (max(MIN_MARKET, hi) if hi is not None else MIN_MARKET) if floor is None else \
+            (min(floor, max(MIN_MARKET, hi)) if hi is not None else min(floor, MIN_MARKET))
+        bars[p] = round(min(BAR_MAX, max(0.0, bar)), 4)
+    return bars
 
 
 def board(lg, autostart=True):
@@ -269,6 +326,7 @@ def board(lg, autostart=True):
     return {'board': payload, 'statuses': statuses, 'stale': stale, 'running': running(lg.id) or started,
             'age_seconds': round(age) if age is not None else None,
             'owners': {t.abv: t.owner_name or t.name for t in teams},   # the page shows managers, not abbreviations
+            'bars': partner_bars(lg.id),   # live: a no marked since the build already moves that manager's bar
             'targets': search_targets(lg),   # the player search's list
             'search': search, 'search_running': running(lg.id, True),
             'search_stale': bool(search) and search.get('fingerprint') != roster_fingerprint(lg)}
