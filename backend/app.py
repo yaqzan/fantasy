@@ -24,7 +24,7 @@ from leagues import (POINT_STATS, get_league, list_leagues, create_league, updat
 from datetime import date, datetime, timedelta
 import nba_rotation as rotation
 import role_minutes
-from daily_leaders import NBA_TZ
+from daily_leaders import NBA_TZ, lines_today
 
 app = Flask(__name__, static_folder=None)  # /static/* belongs to the React build (serve_frontend)
 CORS(app, resources={
@@ -357,7 +357,7 @@ def get_fantasy_players():
     players_data.sort(key=lambda x: x['overall_rank'] if x['overall_rank'] else 999)
     return jsonify({'players': players_data, 'total': len(players_data),
                     'config': {**league_config(league), 'rotation_as_of': rot['as_of'] if rot_players else None, 'rotation_day': rot['day'] if rot_players else None,
-                               'draft_window': draft_window()}})
+                               'draft_window': draft_window(), 'lines_today': lines_today()}})
 
 
 def _rotation_json(r, stats, points):

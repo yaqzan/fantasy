@@ -75,7 +75,8 @@ slot); Team Standings + the Fantasy Teams panel / phone Teams tab (`league`, `te
 **Tonight** (`Tonight.js`, owner 2026-12-09: "Tonight best describes the live tab, the games tonight"): the live board
 (`DailyLeaders.js`) plus the decisions (who to start on a conflict day, beside the pickups from `lg`, above them on phones;
 the tab gets a pulsing dot then; pickups `TonightPickups.js`). Once TODAY has stat lines the board leads; before tip-off
-(and while the board still shows last night, until the server flips at noon) the decisions lead; the blocks swap by CSS `order` so the board never remounts (keeps its fetch and refresh
+(and while the board still shows last night, until the server flips at noon) the decisions lead. The first order comes
+from `/api/fantasy` config `lines_today` (`daily_leaders.lines_today`, cache only) so the page doesn't jump on load; the blocks swap by CSS `order` so the board never remounts (keeps its fetch and refresh
 timer). The board shows only the standouts (`standsOut` in `dailyLeaders.js`; owner: "the players at the top are most
 important and only if they hit a certain threshold"): my players (`isMine`, any league: the gold rows), free agents with a pickup signal (`isPickup`), and
 nights of summed category z +1 or more (`LIVE_MIN_Z`), or the top 10 by FPTS in points leagues (`LIVE_TOP_FPTS`). A

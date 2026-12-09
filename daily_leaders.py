@@ -268,6 +268,15 @@ def slate(day, force=False, poll=False):
         return cur
 
 
+def lines_today():
+    """True once today's (NBA date) cached slate holds a box score: Tonight draws its live board first from the start
+    (the board itself confirms within a second). Reads the poller's cache only, never fetches: /api/fantasy must not wait
+    on ESPN."""
+    with _lock:
+        cur = _days.get(nba_today())
+    return bool(cur and cur['games'])
+
+
 RECHECK_AFTER_FINAL = (30 * 60, 3 * 3600)   # seconds after a night's last game went final: refetch every final box score
 RECHECK_MORNING_HOUR = 9                     # Eastern, the morning after: the last refetch (the stat-correction window is over)
 _rechecks = {}  # NBA date -> {'final_at': epoch every game was first seen final, 'done': refetches made}

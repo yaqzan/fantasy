@@ -8,8 +8,9 @@ import TonightPickups from './TonightPickups';
 // standouts) leads; before tip-off the decisions lead and the board (date stepper + scoreboard) follows. On a day with
 // more healthy players than active slots (startStatus set), "who to start" sits beside the pickups on wide screens,
 // above them on phones. The two blocks swap with CSS `order`, never a remount, so the board keeps its fetch and timer.
+// The first order comes from the server (`config.lines_today`, the poller's cache) so the page doesn't jump on load.
 const Tonight = ({ players, config, startStatus }) => {
-  const [lines, setLines] = useState(0);
+  const [lines, setLines] = useState(config.lines_today ? 1 : 0);
   const live = lines > 0;
   const pickups = (
     <section className="min-w-0 max-w-3xl">
