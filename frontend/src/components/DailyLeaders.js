@@ -4,7 +4,7 @@ import useLeagueViewState from '../useLeagueViewState';
 import { PlayerName } from './PlayerCard';
 import OwnerChip from './OwnerChip';
 import WaiverChip from './WaiverChip';
-import { BOX_COLUMNS, OWNER_FILTERS, orderColumns, paceMark, valueClass, fptsClass, paceDeltaClass, inGame, cellText, zAura, keepRow, isMine, ownerKey, orderGames, ownerKeys, toggleOwner, sortRows, defaultSort, paceRanks, worstDrag } from '../dailyLeaders';
+import { BOX_COLUMNS, OWNER_FILTERS, orderColumns, paceMark, valueClass, fptsClass, paceDeltaClass, inGame, cellText, zAura, keepRow, isMine, ownerKey, orderGames, ownerKeys, toggleOwner, sortRows, defaultSort, paceRanks, worstDrag, standsOut } from '../dailyLeaders';
 
 // 🔥/🧊 (daily_leaders.signals 'streak', 'trend'): the same read as Player Rankings' badge, his minutes over his last
 // few games (the week clock) against his running projection, in FPTS a game in points leagues. Held for the next week.
@@ -183,7 +183,9 @@ const GameProgress = ({ p }) => {
   );
 };
 
-const DailyLeaders = ({ config }) => {
+// Tonight's live board (Tonight.js). `onLines(n)` reports how many stat lines TODAY has (0 while another day is shown,
+// e.g. last night until the server flips at noon), so Tonight puts the board on top only once today's games tip. The board shows only the lines that stand out (standsOut) until "Show all".
+const DailyLeaders = ({ config, onLines }) => {
   const points = config?.capabilities?.scoring === 'points';
   const [{ owner: savedOwner, sort: pickedSort }, setView] = useLeagueViewState(config?.league?.id, 'daily', { owner: 'all' });
   const ownerFilter = ownerKeys(savedOwner).join(',') || 'all'; // one or several chips; the old Pickups chip is Available now
@@ -191,6 +193,7 @@ const DailyLeaders = ({ config }) => {
   const [day, setDay] = useState(null);      // null = the server's default (today once games tip)
   const [infoId, setInfoId] = useState(null); // the selected game's TV-channel modal is open
   const [gameId, setGameId] = useState(null); // a tapped scoreboard: only its players
+  const [showAll, setShowAll] = useState(false); // past the standsOut cut; per visit, never stored
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -220,6 +223,8 @@ const DailyLeaders = ({ config }) => {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setGameId(null); setInfoId(null); }, [day]);
+  const lineCount = data ? (data.date === data.today ? (data.players || []).length : 0) : null;
+  useEffect(() => { if (lineCount != null) onLines?.(lineCount); }, [lineCount, onLines]);
 
   // While games are unfinished, ask again just after the server's next refetch (at least a
   // minute apart); skipped while the browser tab is hidden, caught up when it shows again.
@@ -251,7 +256,10 @@ const DailyLeaders = ({ config }) => {
   const sort = pickedSort || defaultSort(data?.preseason);
   const game = (data?.games || []).find(g => g.id === gameId) || null;
   const pool = (data?.players || []).filter(p => inGame(game, p));
-  const rows = sortRows(ownerFilter, pool.filter(p => keepRow(ownerFilter, p)), sort);
+  const matched = sortRows(ownerFilter, pool.filter(p => keepRow(ownerFilter, p)), sort);
+  const cutting = !showAll && ownerOn.length === 0 && gameId === null;
+  const rows = cutting ? matched.filter(standsOut(pool, points)) : matched;
+  const hidden = matched.length - rows.length;
   const byPace = sort === 'pace';
   const ranks = byPace ? paceRanks(pool) : null;
   const counts = pool.reduce((acc, p) => ({ ...acc, [ownerKey(p)]: (acc[ownerKey(p)] || 0) + 1 }), {});
@@ -394,7 +402,7 @@ const DailyLeaders = ({ config }) => {
         <div className="text-center py-8 text-gray-400">
           {data?.games?.length && data.games.every(g => g.state === 'pre')
             ? `No game has tipped yet (first at ${clock(orderGames(data.games)[0].start)})`
-            : 'No stat lines'}
+            : hidden > 0 ? 'Nobody standing out yet' : 'No stat lines'}
         </div>
       ) : (
         <div className={`overflow-x-auto bg-gray-800 rounded-lg shadow-xl ${loading ? 'opacity-60' : ''}`}>
@@ -492,6 +500,11 @@ const DailyLeaders = ({ config }) => {
             </tbody>
           </table>
         </div>
+      )}
+      {hidden > 0 && (
+        <button onClick={() => setShowAll(true)} className="mt-2 w-full py-2 text-xs text-nba-orange hover:text-orange-300">
+          Show all {matched.length}
+        </button>
       )}
     </div>
   );

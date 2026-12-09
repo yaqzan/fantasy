@@ -90,6 +90,19 @@ export const toggleOwner = (saved, key) => {
   return next.length ? next.join(',') : 'all';
 };
 
+// The live board inside Tonight (owner, 2026-12-09: "the players at the top are most important, only if they hit a
+// certain threshold") shows only the nights that matter until "Show all": my players (isMine, any league: the gold rows), free agents with a
+// pickup signal, and big nights: summed category z of +1 or more (the board's green line), or in points leagues the
+// top LIVE_TOP_FPTS by FPTS (no zero line to cut at). An owner chip or a tapped game shows everything it matches.
+export const LIVE_MIN_Z = 1;
+export const LIVE_TOP_FPTS = 10;
+export const standsOut = (pool, points) => {
+  const top = points
+    ? new Set([...pool].filter(p => p.value != null).sort((a, b) => b.value - a.value).slice(0, LIVE_TOP_FPTS).map(p => p.espn_id))
+    : null;
+  return (p) => isMine(p) || isPickup(p) || (points ? top.has(p.espn_id) : (p.value ?? -99) >= LIVE_MIN_Z);
+};
+
 export const keepRow = (filter, p) => {
   if (filter === 'pickups') return isPickup(p);
   const keys = ownerKeys(filter);

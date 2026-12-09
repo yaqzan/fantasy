@@ -59,21 +59,34 @@ down 80px to close; Esc, the scrim or x also close). `GET /api/player-card?id=` 
   animate (`.pc-card` / `.pc-scrim` in `index.css`: ~160-190ms in, ~110-140ms out, none under
   reduced motion); the card unmounts after the close animation.
 
-## Tabs (owner, 2026-12-08)
+## Tabs (owner, 2026-12-08; reshaped 2026-12-09)
 
-Five tabs, the same on every screen (`App.js` `ALL_TABS`, `components/AppNav.js`): **Tonight, Live, Matchup, Players,
-League**. Desktop: a row under the header (draft-mode pill at its right). Phones: a fixed bottom bar (icons + labels,
+Five tabs, the same on every screen (`App.js` `ALL_TABS`, `components/AppNav.js`): **Tonight, Matchup, Players,
+Standings, Trades**. Desktop: a row under the header (draft-mode pill at its right). Phones: a fixed bottom bar (icons + labels,
 `BOTTOM_NAV_HEIGHT`); the page pads its bottom by it and exposes `--nav-h` so full-height boxes (DraftBoard) stop above it.
-Draft mode shows **Draft** (with a draft plan), Players, League. **Draft mode exists only in draft season** (owner,
+Draft mode shows **Draft** (with a draft plan), Players, Standings, Trades. **Draft mode exists only in draft season** (owner,
 2026-12-08; `player_stats.draft_window`, in the `/api/fantasy` config): 30 days before the stored opening day to the day
 before it. Outside it the switches (desktop pill, phone menu), the Draft tab and the live draft reload are gone, whatever
 was stored. Next season's window opens once its schedule is pulled (`python pull_api_data.py --season 2027-28`). Merged pages and where they went (`MERGED` maps the old
-keys, e.g. a server default or a bookmark): Start -> top of Tonight (`Tonight.js`: beside the pickups from `lg`, above them
-on phones; the tab gets a pulsing dot on a conflict day); Projections -> Players (`Players.js`, a Rankings | Projections
-`Segmented` switch inside the Rankings toolbar so the search box keeps its slot); Team Standings + the Fantasy Teams
-panel / phone Teams tab + Trade Finder -> League (`League.js`, below); Weekly Pickups -> Matchup.
+keys, e.g. a server default or a bookmark): Start and Live (Daily Leaders, `daily`) -> Tonight (below); Projections ->
+Players (`Players.js`, a Rankings | Projections `Segmented` switch inside the Rankings toolbar so the search box keeps its
+slot); Team Standings + the Fantasy Teams panel / phone Teams tab (`league`, `teams`) -> Standings; Weekly Pickups -> Matchup.
 
-**League** (`League.js`): Standings | Trades (Trades only with `trade_finder`). Standings = one ranked table: pinned
+**Tonight** (`Tonight.js`, owner 2026-12-09: "Tonight best describes the live tab, the games tonight"): the live board
+(`DailyLeaders.js`) plus the decisions (who to start on a conflict day, beside the pickups from `lg`, above them on phones;
+the tab gets a pulsing dot then; pickups `TonightPickups.js`). Once TODAY has stat lines the board leads; before tip-off
+(and while the board still shows last night, until the server flips at noon) the decisions lead; the blocks swap by CSS `order` so the board never remounts (keeps its fetch and refresh
+timer). The board shows only the standouts (`standsOut` in `dailyLeaders.js`; owner: "the players at the top are most
+important and only if they hit a certain threshold"): my players (`isMine`, any league: the gold rows), free agents with a pickup signal (`isPickup`), and
+nights of summed category z +1 or more (`LIVE_MIN_Z`), or the top 10 by FPTS in points leagues (`LIVE_TOP_FPTS`). A
+"Show all N" button under it lifts the cut for the visit (no way back but leaving the tab); an Avail/Mine chip or a tapped game shows everything it
+matches. Measured 2026-12-06 (155 lines): +1 z keeps 34-47 in the category leagues. The server opens the app on
+Tonight from the first tip-off until 8 am Eastern (`daily_leaders.default_tab` returns `tonight`).
+
+**Trades** (`Trades.js`, owner 2026-12-09): a tab in every league; the offer board (`TradeBoard.js`) where the league
+has `trade_finder` (Courtside, points), a "not built for this league yet" note elsewhere until it is built out.
+
+**Standings** (`Standings.js`): one ranked table: pinned
 team cell (rank chip, name, owner, starters' OVR), each category a filled chip (value over rank; green near the top,
 red near the bottom, grey mid-pack, the Matchup chip family). Tap a row: that team's roster opens under it (slot,
 OVR, injury pill, x = take him off, confirmed; Edit team). My roster starts open. Tap a category header to rank by
@@ -117,7 +130,7 @@ must keep its `sm:` twin.
 - Header: one row, logo + league picker + a menu button (colours, Draft mode switch in draft season, Settings, guillotine stage). No New league button anywhere (owner,
   2026-12-08: a Claude session sets leagues up); only the no-league empty state offers to create one.
 - Tabs are the bottom bar (see Tabs); the draft-mode pill is desktop-only (phones: the menu switch).
-- Rosters live in League (tap a team); there is no Fantasy Teams panel above the tabs any more.
+- Rosters live in Standings (tap a team); there is no Fantasy Teams panel above the tabs any more.
 - Desktop toolbars (owner, 2026-10-20): no "Daily Leaders" title; the date stepper (Daily Leaders) and the search box (Player Rankings) are the same
   14rem x 42px slot at the left of the row, same look, so the first control never moves between tabs; the rest of the row follows at the same x.
 - Player Rankings table (in-season) copies Daily Leaders' geometry so tab switches don't jump (owner, 2026-10-20): bare toolbar row

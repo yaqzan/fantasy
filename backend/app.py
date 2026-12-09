@@ -997,7 +997,7 @@ def pickups():
 
 @fantasy_api.route('/default-tab', methods=['GET'])
 def get_default_tab():
-    """The tab the app opens on: Daily Leaders from first tip-off until 8 am Eastern the next
+    """The tab the app opens on: Tonight (the live board) from first tip-off until 8 am Eastern the next
     morning, else Player Rankings (daily_leaders.default_tab)."""
     from daily_leaders import default_tab
     return jsonify({'tab': default_tab()})

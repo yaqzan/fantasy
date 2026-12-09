@@ -54,7 +54,7 @@ Lineup Optimizer / Pickup Desk (file map, traps, nightly page cache; read before
 Projections (players, rookies, team wins, sources, backtests; the in-season Running Projection, week minutes, quick reads) -> `.claude/docs/projections.md`.
 Draft strategy: what the room pays for, price-tier returns, category pairs, anchor builds -> `.claude/docs/draft-strategy.md`.
 Frontend colour schemes (CSS variables behind the Tailwind classes), logo -> `.claude/docs/frontend.md`.
-Trade Finder + offer board (League tab Trades: no-scrub x-for-(x-1) offers ranked by title odds; Yahoo points) -> `.claude/docs/trade-finder.md`.
+Trade Finder + offer board (Trades tab: no-scrub x-for-(x-1) offers ranked by title odds; Yahoo points) -> `.claude/docs/trade-finder.md`.
 Rotation / injury-minutes model + the live Opp column (lineups JSON, backtest, `nba_rotation.py`, traps) -> `.claude/docs/rotation.md`.
 Hosting, tunnel, watchdog, cutover history -> `.claude/docs/ops.md`.
 Kanban -> vault `Engineering Wiki/Projects/Fantasy/`.

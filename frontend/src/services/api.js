@@ -217,7 +217,7 @@ export const searchTradeBoard = async (player) => (await api.post('/trade-board/
 export const setTradeOfferStatus = async (t, status) =>
   (await api.post('/trade-board/status', { key: t.key, status, partner: t.partner, give: t.give, get: t.get })).data;
 
-// The tab the app opens on ('daily' around game nights, else 'players').
+// The tab the app opens on ('tonight' around game nights, else 'players'; old 'daily' maps to Tonight).
 export const getDefaultTab = async () => (await api.get('/default-tab')).data.tab;
 
 // Daily Leaders: date null = the server's default day; refresh asks for a refetch (floored at 2 min).

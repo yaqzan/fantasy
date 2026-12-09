@@ -59,7 +59,7 @@ stats) is shared by all leagues.
   values the league no longer has (a category, a week, a position chip). `<main key={leagueId}>`
   remounts every tab on a switch, so each reads its own league's state (test:
   `frontend/src/useLeagueViewState.test.js`, `CI=true npx react-scripts test --watchAll=false`). Draft mode is per league
-  too (`fantasy.draftMode.<league>`); off unless toggled on. Daily Leaders is the first tab. The
+  too (`fantasy.draftMode.<league>`); off unless toggled on. Tonight (live board + start + pickups) is the first tab. The
   app opens on it from the day's first tip-off until 8 am Eastern the next morning, else on Player
   Rankings (`/api/default-tab`, `daily_leaders.default_tab`; a click wins; draft mode falls back
   to Player Rankings).
@@ -199,7 +199,7 @@ stats) is shared by all leagues.
   chosen claim's single-week gain when the chosen one wins on the following weeks. Not modelled: FAAB bids, the
   next stage's pool before the cut (whose players a cut will release; once a team is eliminated here its players are
   free agents, so the plan sees them), waiver processing time. ~4 s.
-- **Team Standings** (League tab's Standings) is a power ranking, not the league's real standings. `view=per_game`: one
+- **Team Standings** (Standings tab) is a power ranking, not the league's real standings. `view=per_game`: one
   game each of every team's `best_starters`. `view=week`: the current fantasy week through
   `player_week_games`. Injured players are left out unless `healthy_only=false`. Ranked by the sum
   of category ranks, which in a points league is the rank by projected points. `playoffs.teams`
@@ -251,7 +251,7 @@ stats) is shared by all leagues.
   `per_stage` worst records are eliminated and every record resets. `LeagueConfig.stage_info()`
   (in `to_dict()`, so the header shows it) gives the stage, its weeks and dates, teams in it and
   the trade window (first week of a stage). Eliminating a team (`/fantasy-teams/<id>/eliminate`,
-  League tab: tap the team, Edit team) sets `fantasy_teams.eliminated_stage`, saves its roster to
+  Standings tab: tap the team, Edit team) sets `fantasy_teams.eliminated_stage`, saves its roster to
   `released_roster` and releases the players to free agency, so pickups see them; `/restore`
   undoes it minus players another team took since. **Fantrax keeps listing cut teams** (and lets them bid):
   eliminate each one here after a cut; `pull_fantrax.py rosters` skips eliminated teams so a sync never gives them
@@ -276,7 +276,7 @@ stats) is shared by all leagues.
   matchup list can run past the real rounds (check the settings page; WSOP's playoffs are below). The NBA leaves the Cup knockout window (Dec 4-11
   in 2026) unscheduled until the group stage ends, so those days have no games until a later
   schedule pull.
-- **Daily Leaders** (`daily_leaders.py`, `/api/daily-leaders`, the "Daily Leaders" tab): every
+- **Daily Leaders** (`daily_leaders.py`, `/api/daily-leaders`, the live board on the Tonight tab): every
   stat line of a day, ranked by the selected league, rows marked mine (highlighted) / taken
   (dimmed) / free. **Mine means mine in ANY league** (`my_players_everywhere`, row field `mine_any`; frontend
   `isMine`/`ownerKey` in `dailyLeaders.js`): the highlight, the My team filter and its count ignore which league is selected;

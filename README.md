@@ -61,7 +61,7 @@ MySQL:
 - `pull_history.py`: past seasons' player totals (one call a season), the model's history.
 - `pull_projections.py`: this season's projections: our model and ESPN's. Other sources load
   with `import_projections.py players <csv> --source <name>` (team wins: `teams <csv>`).
-- `daily_leaders.py`: live box scores from ESPN for the Live tab (daily leaders), scored per league
+- `daily_leaders.py`: live box scores from ESPN for the live board on the Tonight tab, scored per league
 
 `stats.nba.com` rate-limits aggressively and occasionally goes fully unresponsive; the ingest
 scripts retry with backoff (`nba_api_call` in `pull_api_data.py`). Keep `nba_api` current
@@ -84,7 +84,7 @@ Fantasy/
 │   └── package.json
 ├── requirements.txt             # Dependencies for the data-ingest scripts (root level)
 ├── pull_api_data.py             # NBA API backfill (players, rosters, game logs)
-├── daily_leaders.py             # Live box scores (Live tab)
+├── daily_leaders.py             # Live box scores (Tonight tab)
 ├── fantasy_database.py          # Peewee models: Player, Team, Game, FantasyTeam, DailyPlayerStats
 ├── pull_technical_fouls.py      # Technical fouls from play-by-play
 ├── leagues.py                   # League rules: category catalog, settings schema, CRUD

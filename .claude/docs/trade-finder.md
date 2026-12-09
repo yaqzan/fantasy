@@ -1,4 +1,4 @@
-# Trade Finder (trade_finder.py; its only UI is the offer board, League tab "Trades")
+# Trade Finder (trade_finder.py; its only UI is the offer board, Trades tab)
 
 Yahoo daily-lineup points leagues (capability `trade_finder`). x-for-(x-1) trades (2 for 1, 3 for 2): I send x players, get x-1
 back, and the roster spot that opens is rented to a streamer. Owner idea (2026-11-08): the spot is worth more than the extra player
@@ -75,7 +75,7 @@ risk; the exhaustive run was not repeated with it. x=3 (stage A keeps 6000 of ~4
 - Rosters are the DB's (hourly Yahoo sync); sync before trusting a result.
 - Public repo: concrete trade targets and numbers for one player go in gitignored `.horizon/`, not here.
 
-## Offer board (`trade_board.py`, `season_odds.py`, `/api/trade-board`, League tab "Trades")
+## Offer board (`trade_board.py`, `season_odds.py`, `/api/trade-board`, Trades tab)
 
 Owner 2026-12-08: the best trades that gain me a roster spot without offering a scrub, kept as a list to work through. It
 replaced the player-hunt Trade Finder page (`/api/trades`, removed: "I don't want to hunt for specific players I want to hunt

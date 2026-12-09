@@ -5,12 +5,11 @@ import { selectClass, shortDate } from '../weeks';
 import { PlayerName } from './PlayerCard';
 import Segmented from './Segmented';
 import TeamEditModal from './TeamEditModal';
-import TradeBoard from './TradeBoard';
 
-// League (owner, 2026-12-08: Team Standings, the Fantasy Teams panel / phone Teams tab and Trade Finder as one tab).
-// Standings: every team ranked by roster strength (a power ranking, not the real standings), its category ranks as
-// filled chips in the row (green near the top, red near the bottom, grey mid-pack), and a tap on the row opens that
-// team's roster in place. Tap a category header to rank by it. Trades: Trade Finder, where the league has it.
+// Standings (owner, 2026-12-08: Team Standings and the Fantasy Teams panel / phone Teams tab as one page; 2026-12-09:
+// its own tab, Trades beside it). Every team ranked by roster strength (a power ranking, not the real standings),
+// its category ranks as filled chips in the row (green near the top, red near the bottom, grey mid-pack), and a tap on
+// the row opens that team's roster in place. Tap a category header to rank by it.
 
 // A rank as a chip tone, by where it sits in the league: same green/red/grey family as the Matchup chips.
 const rankTone = (rank, n) => {
@@ -59,16 +58,14 @@ const Roster = ({ roster, rosterSize, hasSlots, onEdit, onRemove }) => {
   );
 };
 
-const League = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
+const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
   const caps = config?.capabilities || {};
   const points = caps.scoring === 'points';
   const hasSlots = Boolean(caps.positions?.length);
   const rosterSize = config?.league?.settings?.roster?.size || 13;
-  const sections = [['standings', 'Standings'], ...(caps.trade_finder ? [['trades', 'Trades']] : [])];
   const [view, setViewState] = useLeagueViewState(config?.league?.id, 'standings', {
-    statType: config?.default_stat_type || 'projected', healthy: true, view: 'per_game', section: 'standings',
+    statType: config?.default_stat_type || 'projected', healthy: true, view: 'per_game',
   }, validStat(config));
-  const section = sections.some(([k]) => k === view.section) ? view.section : 'standings';
   const [standings, setStandings] = useState(null);
   const [rosters, setRosters] = useState(null);
   const [error, setError] = useState(null);
@@ -81,7 +78,6 @@ const League = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
   // what can change the numbers (who, eliminated, rosters), not on the array.
   const teamKey = teams.map(t => `${t.id}:${t.eliminated_stage || ''}`).join(',');
   useEffect(() => {
-    if (section !== 'standings') return undefined;
     let cancelled = false;
     setLoading(true); setError(null);
     getTeamStandings(view.statType, view.healthy, view.view)
@@ -89,7 +85,7 @@ const League = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
       .catch(e => { if (!cancelled) setError(errorMessage(e)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [section, view.statType, view.healthy, view.view, teamKey, refreshTrigger]);
+  }, [view.statType, view.healthy, view.view, teamKey, refreshTrigger]);
   useEffect(() => {
     if (!teams.length) return undefined;
     let cancelled = false;
@@ -103,18 +99,6 @@ const League = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
     if (!window.confirm(`Take ${name} off ${team.name}? He becomes a free agent here (the next platform sync puts him back if he is still on that roster).`)) return;
     try { await undraftPlayer(name); onTeamUpdate(); } catch (e) { alert(`Error: ${errorMessage(e)}`); }
   };
-
-  const switcher = sections.length > 1 && (
-    <Segmented options={sections} value={section} onChange={(s) => setViewState({ section: s })} />
-  );
-  if (section === 'trades') {
-    return (
-      <div className="py-2">
-        <div className="mb-3">{switcher}</div>
-        <TradeBoard />
-      </div>
-    );
-  }
 
   const data = standings;
   const categories = data?.categories || [];
@@ -164,7 +148,6 @@ const League = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
   return (
     <div className="py-2">
       <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-2">
-        {switcher}
         <Segmented options={[['per_game', 'Per game'], ['week', 'This week']]} value={view.view} onChange={(v) => setViewState({ view: v })} />
         <select value={view.statType} onChange={(e) => setViewState({ statType: e.target.value })} className={`${selectClass} max-w-[12rem]`}>
           {statOptions(config).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -261,4 +244,4 @@ const League = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
   );
 };
 
-export default League;
+export default Standings;

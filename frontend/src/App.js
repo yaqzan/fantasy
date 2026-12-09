@@ -2,9 +2,9 @@ import React, { useState, useEffect } from 'react';
 import Players from './components/Players';
 import Header from './components/Header';
 import LineupOptimizer from './components/LineupOptimizer';
-import DailyLeaders from './components/DailyLeaders';
 import Tonight from './components/Tonight';
-import League from './components/League';
+import Standings from './components/Standings';
+import Trades from './components/Trades';
 import LeagueSettings from './components/LeagueSettings';
 import DraftDay from './components/DraftDay';
 import { BottomNav, TopNav, BOTTOM_NAV_HEIGHT } from './components/AppNav';
@@ -15,14 +15,15 @@ import {
 
 // Five tabs on every screen (owner, 2026-12-08): [key, label, mode]. mode 'season' = hidden in draft mode, 'draft' =
 // only in draft mode (and only with a draft plan). Each tab keeps its own view state per league (useLeagueViewState)
-// and follows the league's capabilities, never its platform or id. Merged pages: Start lives in Tonight, Projections
-// in Players, Team Standings + Teams + Trade Finder in League (Weekly Pickups went into Matchup, 2026-12-08).
+// and follows the league's capabilities, never its platform or id. Merged pages: Start and Live (Daily Leaders) live in
+// Tonight (2026-12-09), Projections in Players, Team Standings + Teams in Standings, Weekly Pickups in Matchup. Trades is
+// a tab in every league, built out only where the league has Trade Finder (owner, 2026-12-09).
 const ALL_TABS = [
-  ['draft', 'Draft', 'draft'], ['tonight', 'Tonight', 'season'], ['daily', 'Live', 'season'], ['lineup', 'Matchup', 'season'],
-  ['players', 'Players'], ['league', 'League'],
+  ['draft', 'Draft', 'draft'], ['tonight', 'Tonight', 'season'], ['lineup', 'Matchup', 'season'],
+  ['players', 'Players'], ['standings', 'Standings'], ['trades', 'Trades'],
 ];
-// Keys of the tabs that were merged away, for links and bookmarks that still name them.
-const MERGED = { start: 'tonight', projections: 'players', standings: 'league', teams: 'league', trades: 'league', pickups: 'lineup' };
+// Keys of the tabs that were merged away, for links, bookmarks and the server default that still name them.
+const MERGED = { start: 'tonight', daily: 'tonight', projections: 'players', league: 'standings', teams: 'standings', pickups: 'lineup' };
 
 // Start (start_day.py): a day with more healthy players than active slots puts "who to start" at the top of Tonight
 // and lights its tab. Re-asked every 5 minutes: tip-off or an injury can end the conflict.
@@ -48,7 +49,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [config, setConfig] = useState({});
   // /draft opens the Draft Day tab directly (Flask serves index.html for every non-API path).
-  // Otherwise the server picks (null until it answers): Daily Leaders from the first tip-off until
+  // Otherwise the server picks (null until it answers): Tonight from the first tip-off until
   // 8 am Eastern the next morning, Player Rankings the rest of the time. A click always wins.
   const [activeTab, setActiveTabState] = useState(
     window.location.pathname.replace(/\/+$/, '') === '/draft' ? 'draft' : null);
@@ -303,7 +304,6 @@ function App() {
         } />
 
         {activeTab === 'tonight' && <Tonight players={players} config={config} startStatus={startToday ? startStatus : null} />}
-        {activeTab === 'daily' && <DailyLeaders config={config} />}
         {activeTab === 'lineup' && <LineupOptimizer config={config} onEditLeague={() => setLeagueModal('edit')} />}
         {activeTab === 'players' && (
           <Players
@@ -316,7 +316,8 @@ function App() {
             onUndraftPlayer={refreshAfter(undraftPlayer)}
           />
         )}
-        {activeTab === 'league' && <League config={config} teams={fantasyTeams} onTeamUpdate={refreshData} refreshTrigger={players.length} />}
+        {activeTab === 'standings' && <Standings config={config} teams={fantasyTeams} onTeamUpdate={refreshData} refreshTrigger={players.length} />}
+        {activeTab === 'trades' && <Trades config={config} />}
         {activeTab === 'draft' && TABS.some(([key]) => key === 'draft') && <DraftDay />}
       </main>
       <BottomNav tabs={TABS} active={activeTab} onSelect={setActiveTab} dot={dots} />

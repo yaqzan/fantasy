@@ -482,7 +482,7 @@ WSOP's as the fallback: `header`, `spots` (phase pick ranges), `unpriced` (amber
 board's legend), `tier_series`, `stars_note`, optional `bench_gain` and a `guillotine` section.
 
 **Draft mode** (header toggle, per league in localStorage): off unless switched on (owner's call,
-2026-10-09; it used to switch itself on until 6 h past `draft.date`). It hides the in-season tabs (daily leaders, lineups, pickups, standings),
+2026-10-09; it used to switch itself on until 6 h past `draft.date`). It hides the in-season tabs (Tonight with its live board and pickups, Matchup),
 the trend and fantasy-points columns, the games-this-week line under each name, and the position filter when the league has no position
 minimums. Player Rankings renders `frontend/src/components/DraftBoard.js` instead of `PlayerTable.js` (rank,
 score and $ come from the shared `usePlayerValues.js`): 40px rows that fit a 1650px pane without

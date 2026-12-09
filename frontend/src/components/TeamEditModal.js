@@ -5,7 +5,7 @@ import {
 
 const inputClass = 'w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-nba-orange';
 
-// Add or edit a fantasy team (League tab). team = null adds one. Teams normally come from the platform syncs; this is
+// Add or edit a fantasy team (Standings tab). team = null adds one. Teams normally come from the platform syncs; this is
 // for renames, a team the sync can't see, deletes, and guillotine eliminations (Eliminate / Undo).
 const TeamEditModal = ({ team, playerCount = 0, guillotine, onClose, onSaved }) => {
   const [name, setName] = useState(team?.name || '');
