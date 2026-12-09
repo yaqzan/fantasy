@@ -18,12 +18,12 @@ matchups are skipped). Streamers (and their waiver clearing dates, the market ru
   version accepted a trade when the partner's LINEUP FPTS rose; FPTS is linear and the lineup has empty slots, so it offered Rank 2 for
   Rank 103 + a mid player. In season `market_values` = max(0, FPG - 18), FPG = what the league SEES (owner 2026-12-08:
   league mates use the Yahoo app, its season numbers and the game logs, never our projections): `league_view_fpg` = mean of season
-  FPG and last-10 FPG. **Fitted** (2026-12-08, after Sehaj insta-rejected Castle+Young+Bailey -> Doncic+Black that the old curve
-  called +16% for him): the 8 arm's-length Courtside trades (7 from 2025-26, 2026-27's Nov 5; each player's view 2 days before the
+  FPG and last-10 FPG. **Fitted** (2026-12-08, after a manager insta-rejected an offer that the old curve
+  called +16% for them): the 8 arm's-length Courtside trades (7 from 2025-26, 2026-27's Nov 5; each player's view 2 days before the
   trade, no games yet = 0; 2026-27's earlier three came in the first two weeks, preseason-rank trades; 2025-26 teams 1+2 swapped
   the same players ~20 times, out). Agreed trades balance to 13% mean |log ratio| on FPG surplus over 18 (k 1.0; 1.25 is a coin
   flip, leave-one-out 0.18); the old 100 x exp(-(rank-1)/35) on a rank view: 0.86; power in rank: 0.36+. The rejected offer was
-  about even for SSST (+4%): an even deal is refused, so the board requires a 10% win for the partner (judgement; agreed trades
+  about even for them (+4%): an even deal is refused, so the board requires a 10% win for the partner (judgement; agreed trades
   miss balance by +-13%, so it sits inside the noise). Script and data:
   `.horizon/courtside-standings-2026-12-08/trade_value_fit.py` (2025-26 game log `gamelog_2025-26.csv`, trades
   `league_trades_raw.json`; old seasons' Yahoo data needs the in-app browser, `pull_yahoo`'s Firefox reader fails on a UTF-16
