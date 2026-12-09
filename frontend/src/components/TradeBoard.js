@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { getTradeBoard, refreshTradeBoard, setTradeOfferStatus, errorMessage } from '../services/api';
+import { getTradeBoard, refreshTradeBoard, searchTradeBoard, setTradeOfferStatus, errorMessage } from '../services/api';
 import { PlayerName } from './PlayerCard';
 
 // Trades (trade_board.py via /api/trade-board): best x-for-(x-1) offers with no scrub, by my title odds. Offered hides
@@ -11,10 +11,11 @@ const btn = 'px-1.5 py-0.5 rounded border text-xs';
 const pts = (x) => `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}`;
 const tone = (x) => (x > 0.001 ? 'text-green-300' : x < -0.001 ? 'text-red-300' : 'text-gray-400');
 
-const OfferRow = ({ t, status, onStatus, tied, base }) => {
+const OfferRow = ({ t, status, onStatus, tied, base, owner }) => {
   const o = t.odds;
   const offered = status === 'offered', declined = status === 'declined', accepted = status === 'accepted';
   const feeds = o && o.partner_title_after - o.partner_title_before;
+  const sees = t.market && t.market.get > 0 ? t.market.they / t.market.get : null;   // their gain in the room's (Yahoo FPG) view
   return (
     <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded px-2 py-1.5 text-sm min-w-0
       ${accepted ? 'bg-green-900/40' : offered ? 'bg-gray-800/70 ring-1 ring-nba-orange' : 'bg-gray-800/70'} ${declined || tied ? 'opacity-40' : ''}`}>
@@ -28,7 +29,7 @@ const OfferRow = ({ t, status, onStatus, tied, base }) => {
             className={`${btn} ${declined ? 'border-red-400 text-red-300' : 'border-gray-600 text-gray-500'}`}>✕</button>
         </>
       )}
-      <span className="font-semibold text-nba-orange" title={t.partner_name}>{t.partner}</span>
+      <span className="font-semibold text-nba-orange" title={t.partner_name}>{owner || t.partner}</span>
       <span className="min-w-0 text-gray-300">
         {t.give.map((p, i) => <span key={p}>{i > 0 && ', '}<PlayerName name={p} /></span>)}
         <span className="text-gray-500"> → </span>
@@ -36,10 +37,11 @@ const OfferRow = ({ t, status, onStatus, tied, base }) => {
         {t.cut?.length > 0 && <span className="text-xs text-gray-500"> (cuts {t.cut.join(', ')})</span>}
       </span>
       <span className="ml-auto flex items-baseline gap-2 tabular-nums text-xs">
+        {sees != null && <span className="text-gray-500" title={`Their view (Yahoo FPG): get ${t.market.give.toFixed(0)}, give ${t.market.get.toFixed(0)}, cut ${(t.market.give - t.market.get - t.market.they).toFixed(0)}`}>they see <span className={sees >= 0.1 ? 'text-gray-200' : 'text-red-300'}>{pts(sees)}%</span></span>}
         {o && base ? (
           <>
             <span className="text-gray-500" title={`Your title odds after: ${pct(o.title)}`}>you <b className={`text-sm ${tone(o.title - base.title)}`}>{pts(o.title - base.title)}</b></span>
-            <span className="text-gray-500" title={`${t.partner} title odds ${pct(o.partner_title_before)} → ${pct(o.partner_title_after)}`}>them <span className={feeds > 0.001 ? 'text-red-300' : 'text-gray-400'}>{pts(feeds)}</span></span>
+            <span className="text-gray-500" title={`${owner || t.partner} title odds ${pct(o.partner_title_before)} → ${pct(o.partner_title_after)}`}>them <span className={feeds > 0.001 ? 'text-red-300' : 'text-gray-400'}>{pts(feeds)}</span></span>
           </>
         ) : t.me && <span className="text-gray-400" title="FPTS/wk">{t.me.week > 0 ? '+' : ''}{t.me.week.toFixed(0)}/wk</span>}
       </span>
@@ -50,22 +52,23 @@ const OfferRow = ({ t, status, onStatus, tied, base }) => {
 const TradeBoard = () => {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [player, setPlayer] = useState('');
+  const [query, setQuery] = useState('');
   const [showDeclined, setShowDeclined] = useState(false);
   const [showTied, setShowTied] = useState(false);
 
   const load = useCallback(() => getTradeBoard().then(setData).catch(e => setError(errorMessage(e))), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {   // a build is running: look again every 20 s until it lands
-    if (!data?.running) return undefined;
-    const id = setInterval(load, 20000);
+    if (!data?.running && !data?.search_running) return undefined;
+    const id = setInterval(load, data?.search_running ? 5000 : 20000);
     return () => clearInterval(id);
-  }, [data?.running, load]);
+  }, [data?.running, data?.search_running, load]);
 
   const onStatus = (t, status) => {
     setData(d => ({ ...d, statuses: { ...d.statuses, [t.key]: status } }));
     setTradeOfferStatus(t, status).catch(e => { setError(errorMessage(e)); load(); });
   };
+  const search = (p) => searchTradeBoard(p).then(() => setData(d => ({ ...d, search_running: true }))).catch(e => setError(errorMessage(e)));
   const refresh = () => refreshTradeBoard().then(() => setData(d => ({ ...d, running: true }))).catch(e => setError(errorMessage(e)));
 
   if (data && data.supported === false) return <div className="text-sm text-gray-400">{data.reason}</div>;
@@ -78,20 +81,29 @@ const TradeBoard = () => {
   const tiedPartners = new Set(all.filter(t => st(t) === 'offered').map(t => t.partner));
   const tied = (t) => st(t) === 'open' && (t.give.some(p => tiedPlayers.has(p)) || tiedPartners.has(t.partner));
   const rank = { accepted: 0, offered: 1, open: 2, declined: 3 };
-  const rows = [...all].sort((x, y) => rank[st(x)] - rank[st(y)])
-    .filter(t => !player || t.give.includes(player) || t.get.includes(player))
+  const q = query.trim().toLowerCase();
+  const hit = (t) => !q || [...t.give, ...t.get].some(p => p.toLowerCase().includes(q));
+  const rows = [...all].sort((x, y) => rank[st(x)] - rank[st(y)]).filter(hit)
     .filter(t => (showDeclined || st(t) !== 'declined') && (showTied || !tied(t)));
   const nDeclined = all.filter(t => st(t) === 'declined').length;
   const nTied = all.filter(tied).length;
-  const players = [...new Set(all.flatMap(t => t.give))].sort();
+  const targets = data?.targets || [];
+  const players = [...new Set([...all.flatMap(t => [...t.give, ...t.get]), ...targets])].sort();
+  const target = targets.find(p => p.toLowerCase() === q);   // an exact pick of another team's player: a full search for him
+  const found = data?.search && target && data.search.want === target ? data.search : null;
+  const owner = (abv) => data?.owners?.[abv];
   return (
     <div className="min-w-0 max-w-4xl">
       <div className="flex flex-wrap items-center gap-2 text-xs text-gray-400">
         {b?.base && <span className="text-sm text-gray-100">Title now {pct(b.base.title)} <span className="text-gray-400">· playoffs {pct(b.base.playoff)}</span></span>}
-        <select value={player} onChange={e => setPlayer(e.target.value)} className="rounded bg-gray-800 border border-gray-600 px-1 py-0.5 text-xs text-gray-200">
-          <option value="">All players</option>
-          {players.map(p => <option key={p} value={p}>{p}</option>)}
-        </select>
+        <input list="trade-players" value={query} onChange={e => setQuery(e.target.value)} placeholder="Player"
+          className="w-40 rounded bg-gray-800 border border-gray-600 px-1.5 py-0.5 text-xs text-gray-200" />
+        <datalist id="trade-players">{players.map(p => <option key={p} value={p} />)}</datalist>
+        {target && (!found || data?.search_stale) && (
+          <button onClick={() => search(target)} disabled={data?.search_running} className={`${btn} border-gray-600 disabled:opacity-50`}>
+            {data?.search_running ? 'Searching…' : `All offers for ${target}`}
+          </button>
+        )}
         {nTied > 0 && (
           <span className="inline-flex" title="Sendable: no player or team from a pending offer">
             {[[false, 'Sendable'], [true, `All (+${nTied})`]].map(([v, label]) => (
@@ -109,8 +121,14 @@ const TradeBoard = () => {
       {b && <div className="mt-1 text-[11px] text-gray-500">Scrubs (&lt;{b.scrub_line}): {b.scrubs.join(', ') || 'none'}{data.stale ? ' · rosters changed' : ''}{b.note ? ` · ${b.note}` : ''}</div>}
       {error && <div className="mt-2 text-xs text-red-300">{error}</div>}
       {!b && !error && <div className="mt-2 text-xs text-gray-400">{data?.running ? 'Building…' : 'Loading…'}</div>}
+      {found && (
+        <div className="mt-2 space-y-1">
+          <div className="text-xs text-gray-400">Every offer for {found.want}{found.trades.length ? '' : ': none the room accepts'}</div>
+          {found.trades.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={found.base} owner={owner(t.partner)} />)}
+        </div>
+      )}
       <div className="mt-2 space-y-1">
-        {rows.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={b?.base} />)}
+        {rows.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={b?.base} owner={owner(t.partner)} />)}
       </div>
     </div>
   );

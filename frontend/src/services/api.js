@@ -213,6 +213,7 @@ export const getPlan = async (weekStart = null, timeframe = 'projected', afterPr
 // Trades (trade_board.py): the saved best offers, their statuses; refresh rebuilds (~5 min).
 export const getTradeBoard = async () => (await api.get('/trade-board')).data;
 export const refreshTradeBoard = async () => (await api.post('/trade-board/refresh')).data;
+export const searchTradeBoard = async (player) => (await api.post('/trade-board/search', { player })).data;
 export const setTradeOfferStatus = async (t, status) =>
   (await api.post('/trade-board/status', { key: t.key, status, partner: t.partner, give: t.give, get: t.get })).data;
 

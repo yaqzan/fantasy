@@ -267,11 +267,12 @@ def _proxy(ctx):
     return out
 
 
-def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARKET_TAU, top=15, timeframe=None):
+def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARKET_TAU, top=15, timeframe=None, want=None):
     """The trades worth offering. give: my players that must be in the offer; keep: my players that stay. x: players I send
     out (I get x-1 back). A partner takes a trade only if the ROOM's value (`market_values`) of what they get, less the
     player they cut, beats what they give by the share `min_market` of it (0.10 = a 10% win in their eyes) AND their lineup
-    (no claims) gains `min_lineup` FPTS a week: a trade must make them better, not only look it. What it does if they stream is shown. Returns the payload dict of /api/trades."""
+    (no claims) gains `min_lineup` FPTS a week: a trade must make them better, not only look it. `want`: only trades that
+    bring me that player (the offer board's player search). What it does if they stream is shown. Returns the payload dict of /api/trades."""
     from player_stats import default_stat_type
     import lineup_optimizer as lo
     t0 = time.time()
@@ -289,7 +290,7 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
     first = ctx.insts[0]
     roster = [{'player': p, 'fpg': round(first.players[p].fpts, 1), 'games': sum(first.players[p].game)}
               for p in mine if p in first.players]
-    if not give:   # the page's first call: only who can be offered
+    if not give and not want:   # the page's first call: only who can be offered
         return {'supported': True, 'roster': roster, 'trades': [], 'give': [], 'x': x}
     x = max(x, len(give), 2)
     claims = lg.claims_per_week or 5
@@ -306,16 +307,20 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
     cands = []
     # --- stage A: additive proxy over every combination
     for abv, tm in ctx.rosters.items():
-        if abv == lg.my_team:
+        if abv == lg.my_team or (want and want not in tm['active']):
             continue
         their = tm['active']
         targets = [p for p in their if ctx.player(p) and ctx.player(p).has_stats and not ctx.player(p).out]
+        if want:   # every get combination holds him
+            if want not in targets:
+                continue
+            targets = [p for p in targets if p != want]
         # k in, k-1 out: one player over the size if they are full; they cut the one the room values least
         cut = min((mv.get(p, 0.0) for p in their if ctx.droppable(p)), default=0.0) if len(their) + 1 > ctx.N else 0.0
         for fill in itertools.combinations(fillers_pool, x - len(give)):
             out = list(give) + list(fill)
             out_p, out_m = sum(proxy.get(p, 0.0) for p in out), sum(mv.get(p, 0.0) for p in out)
-            for get in itertools.combinations(targets, x - 1):
+            for get in (((want,) + c for c in itertools.combinations(targets, x - 2)) if want else itertools.combinations(targets, x - 1)):
                 get_m = sum(mv.get(p, 0.0) for p in get)
                 if out_m - get_m - cut < min_market * get_m - 1.0:   # the room says they don't win enough
                     continue

@@ -783,6 +783,20 @@ def trade_board_refresh():
     return jsonify({'started': trade_board.start(league.id), 'running': True})
 
 
+@fantasy_api.route('/trade-board/search', methods=['POST'])
+def trade_board_search():
+    """{player}: every offer that brings me that player (another team's), rated like the board, in the background (~1 min;
+    `search_running`, result in /trade-board `search`)."""
+    import trade_board
+    league = current_league()
+    if not league.capabilities()['trade_finder']:
+        return jsonify({'error': 'The offer board is for Yahoo daily-lineup points leagues.'}), 400
+    player = str((request.get_json(silent=True) or {}).get('player', ''))
+    if player not in trade_board.search_targets(league):
+        return jsonify({'error': 'not an active, healthy player on another roster in this league'}), 400
+    return jsonify({'started': trade_board.start(league.id, want=player), 'running': True})
+
+
 @fantasy_api.route('/trade-board/status', methods=['POST'])
 def trade_board_status():
     """{key, status: open|offered|declined|accepted, partner, give, get}: the owner marks an offer sent, declined or back open."""

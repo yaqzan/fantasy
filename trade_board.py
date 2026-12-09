@@ -31,6 +31,7 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.abspath(__file__))
 MIN_MARKET = 0.10        # the partner must gain this share of what he gives, in the room's value (an even deal was rejected)
 FINDER_TOP = 12          # rows per anchor search
+SEARCH_RATE = 12         # a player search rates its best this many (by FPTS/wk) with season odds; the rest show FPTS/wk
 AUTO_EVERY = 6 * 3600    # the page refreshes a stale board by itself at most this often
 STALE_LOCK = 20 * 60     # a run that left its lock this long ago is dead
 # share of the plan's streaming gain that lands, in real counted FPTS: Courtside 2026-27 through Dec 7, 140 claims league-wide,
@@ -77,7 +78,9 @@ def scrubs(ctx, lg):
     return rule['line'] or 0.0, best, best_fpg, [p for p in mine if p not in rule['keep']], mine
 
 
-def build(league_id, log=print):
+def build(league_id, log=print, want=None):
+    """The nightly board, or with `want` a player search: every offer that brings me that player, rated the same way, written
+    to the search file (the page's player search)."""
     import lineup_optimizer as lo
     import trade_finder as tf
     from leagues import get_league
@@ -95,19 +98,22 @@ def build(league_id, log=print):
     log(f'scrub line {line:.1f} ({best} {best_fpg:.1f}); scrubs {scrub}; anchors {anchors}')
     found = {}
     for x in (2, 3):
-        for p in anchors:
-            r = tf.find_trades(lg, [p], keep=scrub, x=x, min_market=MIN_MARKET, top=FINDER_TOP)
+        for p in ([None] if want else anchors):   # a player search: one pass over my whole roster per size
+            r = tf.find_trades(lg, [p] if p else [], keep=scrub, x=x, min_market=MIN_MARKET,
+                               top=FINDER_TOP * 3 if want else FINDER_TOP, want=want)
             for t in r.get('trades', []):
                 found[offer_key(t['partner'], t['give'], t['get'])] = t
             log(f'  {x} for {x - 1}, {p}: {len(r.get("trades", []))}')
     from fantasy_database import TradeOffer   # pending offers are always rated, found by the search or not
-    for o in TradeOffer.select().where((TradeOffer.league == lg.id) & (TradeOffer.status == 'offered')):
+    for o in ([] if want else TradeOffer.select().where((TradeOffer.league == lg.id) & (TradeOffer.status == 'offered'))):
         if o.key not in found:
             t = tf.evaluate_trade(lg, o.partner, json.loads(o.give_names or '[]'), json.loads(o.get_names or '[]'))
             if t:
                 found[o.key] = t
                 log(f'  pending {o.partner} {t["give"]} -> {t["get"]}: {t["me"]["week"]:+.0f}/wk')
     rows = sorted(found.values(), key=lambda t: -t['me']['week'])
+    if want:
+        rows = rows[:SEARCH_RATE] + [dict(t, unrated=True) for t in rows[SEARCH_RATE:]]
     odds, base, note = None, None, None
     try:
         odds = SeasonOdds(lg, log=log)
@@ -125,7 +131,7 @@ def build(league_id, log=print):
                'give': t['give'], 'get': t['get'], 'cut': t['cut'], 'me': t['me'], 'market': t['market'],
                'partner_week': t['partner_week'], 'partner_stream': t.get('partner_stream'), 'partner_adds': t.get('partner_adds'),
                'odds': None}
-        if odds is not None and t['partner'] in odds.ix:
+        if odds is not None and t['partner'] in odds.ix and not t.get('unrated'):
             d1 = odds.trade_deltas(lg.my_team, t['partner'], t['give'], t['get'], t['cut'],
                                    spot_value=t['me']['slot'] * STREAM_CAPTURE / odds.ratio[odds.ix[lg.my_team]])
             r = odds.run(d1)
@@ -142,12 +148,13 @@ def build(league_id, log=print):
                'fingerprint': fingerprint, 'scrub_line': round(line, 1), 'scrub_margin': keepers_x(),
                'best_free_agent': best, 'best_free_agent_fpg': round(best_fpg, 1), 'scrubs': scrub, 'anchors': anchors,
                'min_market': MIN_MARKET, 'base': base, 'note': note, 'trades': out,
-               'my_fpg': {p: round(inst.players[p].fpts, 1) for p in mine}}
-    os.makedirs(os.path.dirname(cache_path(lg.id)), exist_ok=True)
-    tmp = cache_path(lg.id) + '.tmp'
+               'my_fpg': {p: round(inst.players[p].fpts, 1) for p in mine}, 'want': want}
+    path = cache_path(lg.id, 'search.json' if want else 'json')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(payload, f, indent=1)
-    os.replace(tmp, cache_path(lg.id))
+    os.replace(tmp, path)
     log(f'done: {len(out)} trades, {payload["seconds"]} s')
     return payload
 
@@ -157,26 +164,42 @@ def build(league_id, log=print):
 _procs = {}
 
 
-def running(league_id):
-    proc = _procs.get(league_id)
+def running(league_id, search=False):
+    proc = _procs.get((league_id, search))
     if proc is not None and proc.poll() is None:
         return True
-    lock = cache_path(league_id, 'lock')   # a run started by an earlier server process
+    lock = cache_path(league_id, 'search.lock' if search else 'lock')   # a run started by an earlier server process
     return os.path.exists(lock) and time.time() - os.path.getmtime(lock) < STALE_LOCK
 
 
-def start(league_id):
-    """Start a build in its own process (season_odds changes a module constant; the API keeps its own). False = one runs."""
-    if running(league_id):
+def start(league_id, want=None):
+    """Start a build (or with `want`, a player search) in its own process (season_odds changes a module constant; the API
+    keeps its own). False = one of that kind runs."""
+    search = bool(want)
+    if running(league_id, search):
         return False
     os.makedirs(os.path.join(ROOT, '.cache'), exist_ok=True)
-    log = open(cache_path(league_id, 'log'), 'w', encoding='utf-8')
+    log = open(cache_path(league_id, 'search.log' if search else 'log'), 'w', encoding='utf-8')
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
-    _procs[league_id] = subprocess.Popen([sys.executable, os.path.join(ROOT, 'trade_board.py'), league_id], cwd=ROOT,
+    _procs[(league_id, search)] = subprocess.Popen([sys.executable, os.path.join(ROOT, 'trade_board.py'), league_id] + ([want] if want else []), cwd=ROOT,
                                          stdout=log, stderr=subprocess.STDOUT, env=env,
                                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     log.close()
     return True
+
+
+def search_targets(lg):
+    """Other teams' players a search can price: active (not in an IL slot), not Out, with a game this season. trade_finder
+    can't price an IL'd, Out or statless player, so offering him would wait a minute for a false "none"."""
+    from fantasy_database import FantasyTeam, FantasyTeamPlayer, GameLine, Player
+    from projections import season_label
+    teams = [t.id for t in FantasyTeam.select(FantasyTeam.id).where((FantasyTeam.league == lg.id) & (FantasyTeam.abv != lg.my_team))]
+    rows = list(FantasyTeamPlayer.select(FantasyTeamPlayer.player_id, FantasyTeamPlayer.player_name).where(   # raw ids, not objects
+        FantasyTeamPlayer.fantasy_team_id.in_(teams or [0]) & (FantasyTeamPlayer.il == False)).tuples())  # noqa: E712
+    ids = [pid for pid, _ in rows] or [0]
+    out_ids = {p.id for p in Player.select(Player.id).where(Player.id.in_(ids) & (Player.injury_status == 'O'))}
+    played = {g.player_id for g in GameLine.select(GameLine.player_id).where(GameLine.player_id.in_(ids) & (GameLine.season == season_label())).distinct()}
+    return sorted(name for pid, name in rows if name and pid in played and pid not in out_ids)
 
 
 def _offers(league_id):
@@ -218,11 +241,16 @@ def board(lg, autostart=True):
         started = start(lg.id)
     offers = _offers(lg.id)
     statuses = {o.key: o.status for o in offers}
+    search = None
+    if os.path.exists(cache_path(lg.id, 'search.json')):
+        with open(cache_path(lg.id, 'search.json'), encoding='utf-8') as f:
+            search = json.load(f)
     if payload:
         listed = {t['key'] for t in payload['trades']}
+        searched = {t['key']: t for t in (search or {}).get('trades', [])}
         for o in offers:
-            if o.status in ('offered', 'accepted') and o.key not in listed:
-                payload['trades'].append({'key': o.key, 'partner': o.partner, 'partner_name': '', 'gone': True,
+            if o.status in ('offered', 'accepted') and o.key not in listed:   # an offer sent from a search keeps its numbers
+                payload['trades'].append(searched.get(o.key) or {'key': o.key, 'partner': o.partner, 'partner_name': '', 'gone': True,
                                           'give': json.loads(o.give_names or '[]'), 'get': json.loads(o.get_names or '[]')})
         me = FantasyTeam.get_or_none((FantasyTeam.league == lg.id) & (FantasyTeam.abv == lg.my_team))
         mine = set(_roster(me)) if me else set()
@@ -230,8 +258,13 @@ def board(lg, autostart=True):
             if statuses.get(t['key']) == 'offered' and set(t['get']) <= mine and not (set(t['give']) & mine):
                 set_status(lg, t['key'], 'accepted', t['partner'], t['give'], t['get'])
                 statuses[t['key']] = 'accepted'
+    teams = list(FantasyTeam.select().where(FantasyTeam.league == lg.id))
     return {'board': payload, 'statuses': statuses, 'stale': stale, 'running': running(lg.id) or started,
-            'age_seconds': round(age) if age is not None else None}
+            'age_seconds': round(age) if age is not None else None,
+            'owners': {t.abv: t.owner_name or t.name for t in teams},   # the page shows managers, not abbreviations
+            'targets': search_targets(lg),   # the player search's list
+            'search': search, 'search_running': running(lg.id, True),
+            'search_stale': bool(search) and search.get('fingerprint') != roster_fingerprint(lg)}
 
 
 def nightly():
@@ -246,13 +279,13 @@ def nightly():
         print(f'trade board nightly: {e}')
 
 
-def main(league_id):
-    lock = cache_path(league_id, 'lock')
+def main(league_id, want=None):
+    lock = cache_path(league_id, 'search.lock' if want else 'lock')
     os.makedirs(os.path.dirname(lock), exist_ok=True)
     with open(lock, 'w') as f:
         f.write(str(os.getpid()))
     try:
-        build(league_id, log=lambda s: print(s, flush=True))
+        build(league_id, log=lambda s: print(s, flush=True), want=want)
     finally:
         try:
             os.remove(lock)
@@ -261,6 +294,6 @@ def main(league_id):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
-        raise SystemExit('python trade_board.py <league id>')
-    main(sys.argv[1])
+    if len(sys.argv) not in (2, 3):
+        raise SystemExit('python trade_board.py <league id> [player to search offers for]')
+    main(*sys.argv[1:])
