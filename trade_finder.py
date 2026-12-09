@@ -26,7 +26,13 @@ from datetime import date
 
 import numpy as np
 
-MARKET_TAU = 35.0         # how steeply managers price rank: value = 100 x exp(-(rank - 1) / tau); smaller = more star-hungry
+MARKET_TAU = 35.0         # preseason only: value = 100 x exp(-(draft rank - 1) / tau)
+# In season the room prices FPTS per game as Yahoo shows it (season and last-10 averaged) above a replacement line:
+# value = max(0, FPG - VIEW_LINE) ** VIEW_K. Fitted 2026-12-08 on the 8 arm's-length Courtside trades with every player's
+# view at the trade: agreed trades balance to 13% on average (exp-in-rank at tau 35: 86%). k 1.0 vs 1.25 is a coin flip
+# (leave-one-out picks each about half the time); 1.0 fits all 8 best. The rejected Castle+Young+Bailey -> Doncic+Black was
+# about even for the rejecter (+4%; the rank curve said +16%): an even deal is refused, hence the board's MIN_MARKET margin.
+VIEW_LINE, VIEW_K = 18.0, 1.0
 SAMPLE_WEEKS = 3          # normal 7-day weeks after the current one that the value is averaged over
 STAGE_A_KEEP = (1200, 6000)   # combinations (2 for 1, 3 for 2) that get the exact no-claims lineup value
 STAGE_C = (36, 90)        # combinations (2 for 1, 3 for 2) that get the ILP: 3 for 2 has more near-ties
@@ -210,42 +216,29 @@ def context(lg, suffix, n=SAMPLE_WEEKS):
 
 # ---------------------------------------------------------------- what the room thinks a player is worth
 
-def league_view_ranks(lg):
-    """{player: rank} as the other managers see him in the Yahoo app (owner 2026-12-08: they don't have our projections; they
-    look at Yahoo's Rank and the game logs, so recency matters). The geometric mean of
-    - the season Rank: total FPTS (Yahoo's own order; ours matched it exactly over its top 200, Spearman 1.0), so missed games
-      count against a player, and
-    - FPTS per game over his last 10 games played (the game log),
-    so a player strong in one view keeps real value (a star back from injury), and a long absence or a slump still costs.
-    {} preseason (July to opening night the stats are last season's): the caller falls back to the draft ranks."""
+def league_view_fpg(lg):
+    """{player: FPTS per game as the other managers see him in the Yahoo app} (owner 2026-12-08: they don't have our
+    projections; they see Yahoo's season numbers and the game log, so recency matters): the mean of his season FPG and his
+    last-10 FPG. {} preseason (July to opening night the stats are last season's): the caller falls back to the draft ranks."""
     from player_stats import is_preseason, league_player_stats
     if is_preseason():
         return {}
     ps = league_player_stats(lg)
-    played = [p for p, s in ps.items() if (s.get('GP') or 0) > 0]
-    if not played:
-        return {}
-    total = sorted(played, key=lambda p: -(ps[p].get('FPTS') or 0) * ps[p]['GP'])
-    recent = sorted(played, key=lambda p: -(ps[p].get('FPTS_10') or 0))
-    r_total = {p: i + 1 for i, p in enumerate(total)}
-    r_recent = {p: i + 1 for i, p in enumerate(recent)}
-    return {p: float(np.sqrt(r_total[p] * r_recent[p])) for p in played}
+    return {p: ((s.get('FPTS') or 0.0) + (s.get('FPTS_10') or 0.0)) / 2 for p, s in ps.items() if (s.get('GP') or 0) > 0}
 
 
 def market_values(ctx, tau=MARKET_TAU):
-    """{player: 0-100 trade value}: 100 x exp(-(rank - 1) / tau). Rank = what the league sees: in season, `league_view_ranks`
-    (season FPTS total and recent FPTS per game; a player who hasn't played counts as last). Preseason: the mean of
-    Yahoo's pre-draft rank (`.cache/yahoo_adp_<league>.json`, `pull_yahoo.py adp`) and today's rank by projected FPTS per game
-    among everyone rostered plus the pool; either alone when the other is missing. A judgement, not a fit: nobody traded a star
-    for two role players, so the curve must be steeper than the FPTS lineup math (rank 2 = 98, a rank-100 player = 6 at tau 35)."""
+    """{player: trade value as the room sees it}. In season: max(0, league_view_fpg - VIEW_LINE) ** VIEW_K (a player who
+    hasn't played is 0). Preseason: 100 x exp(-(rank - 1) / tau) on the mean of Yahoo's pre-draft rank (`.cache/yahoo_adp_<league>.json`, `pull_yahoo.py adp`) and today's rank by projected FPTS per game
+    among everyone rostered plus the pool; either alone when the other is missing
+    (a judgement, not a fit: no trades preseason)."""
     import json
     import os
     from projections import norm_name
     inst = ctx.insts[0]
-    view = league_view_ranks(ctx.lg)
+    view = league_view_fpg(ctx.lg)
     if view:
-        past = max(view.values()) + 1
-        return {p: 100.0 * float(np.exp(-(view.get(p, past) - 1.0) / tau)) for p in inst.players}
+        return {p: max(0.0, view.get(p, 0.0) - VIEW_LINE) ** VIEW_K for p in inst.players}
     ranked = sorted(inst.players, key=lambda p: -inst.players[p].fpts)
     now = {p: i + 1 for i, p in enumerate(ranked)}
     adp = {}
@@ -276,8 +269,8 @@ def _proxy(ctx):
 
 def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARKET_TAU, top=15, timeframe=None):
     """The trades worth offering. give: my players that must be in the offer; keep: my players that stay. x: players I send
-    out (I get x-1 back). A partner takes a trade only if the ROOM's value (`market_values`, steep in rank) of what they get,
-    less the player they cut, beats what they give by `min_market` (0-100 points; a rank-100 player is ~6) AND their lineup
+    out (I get x-1 back). A partner takes a trade only if the ROOM's value (`market_values`) of what they get, less the
+    player they cut, beats what they give by the share `min_market` of it (0.10 = a 10% win in their eyes) AND their lineup
     (no claims) gains `min_lineup` FPTS a week: a trade must make them better, not only look it. What it does if they stream is shown. Returns the payload dict of /api/trades."""
     from player_stats import default_stat_type
     import lineup_optimizer as lo
@@ -323,7 +316,8 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
             out = list(give) + list(fill)
             out_p, out_m = sum(proxy.get(p, 0.0) for p in out), sum(mv.get(p, 0.0) for p in out)
             for get in itertools.combinations(targets, x - 1):
-                if out_m - sum(mv.get(p, 0.0) for p in get) - cut < min_market - 1.0:   # the room says they lose
+                get_m = sum(mv.get(p, 0.0) for p in get)
+                if out_m - get_m - cut < min_market * get_m - 1.0:   # the room says they don't win enough
                     continue
                 get_p = sum(proxy.get(p, 0.0) for p in get)
                 cands.append((None, get_p - out_p, abv, out, list(get)))   # (-, my swap proxy, ...)
@@ -342,7 +336,7 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
         v_them, cut = ctx.with_forced_drop(after_them, len(ctx.rosters[abv]['il']))
         gain_them = v_them - base_theirs[abv]
         market = sum(mv.get(p, 0.0) for p in out) - sum(mv.get(p, 0.0) for p in get) - sum(mv.get(p, 0.0) for p in cut)
-        if market < min_market or gain_them < min_lineup:
+        if market < min_market * sum(mv.get(p, 0.0) for p in get) or gain_them < min_lineup:
             continue
         after_me = [p for p in mine if p not in out] + list(get)
         swap = ctx.lineup_avg(after_me) - base_lineup

@@ -89,11 +89,15 @@ class SeasonOdds:
         # the app's model for every week left, playoffs included
         self.wk = {}
         today = date.today()
+        import availability   # each player's own games-played rate and back-to-back rest, not the flat 0.86 (owner 2026-12-08)
+        avail = availability.rates(today, lo.AVAILABILITY, lg)
+        b2b = availability.second_nights(availability.team_days(date.fromisoformat(self.weeks[min(self.weeks)]['start'])))
         for w in self.future + self.po_weeks:
             info = self.weeks[w]
             week = lo.Week(lg, date.fromisoformat(info['start']), date.fromisoformat(info['end']))
             if date.fromisoformat(info['start']) > today:
                 week.doubtful = {}   # a day-to-day tag says nothing about a later week
+            week.avail, week.b2b = avail, b2b
             self.wk[w] = week
             log(f'  model week {w}')
         self.rosters = {t.abv: lo._roster(t) for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)}

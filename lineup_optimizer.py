@@ -21,6 +21,7 @@ from player_stats import (league_player_stats, week_schedule, player_week_games,
 from week_actuals import week_actuals, lineup_of
 import canon as canon_mod
 import daily_leaders
+import availability
 import nba_rotation
 from fantasy_team_helper import (get_all_my_team_players, my_il_players, claims_left, get_available_players, get_waiver_dates, get_current_fantasy_week_dates,
                                  get_undroppable_players, get_injured_players, get_day_to_day_players, get_team_by_abv)
@@ -102,6 +103,9 @@ class Week:
         self.week_start, self.week_end = week_start, week_end
         self.stats = league_player_stats(league)
         self.schedule = week_schedule(week_start, week_end)
+        # the season view (season_odds) sets these: {player: (chance he plays a game, back-to-back second-night factor)}
+        # and {(NBA team, day)} second nights (availability.py); None = the flat AVAILABILITY of the weekly model
+        self.avail, self.b2b = None, set()
         self.injured = set(get_injured_players())
         self.doubtful = get_day_to_day_players()   # {name: chance he plays his next game}
         self.doubtful = nba_rotation.tonight_doubtful(self.doubtful, daily_leaders.nba_today())   # a Confirmed starter is not doubtful
@@ -212,7 +216,9 @@ class Week:
                                                   availability=AVAILABILITY, variance=True, day_weights=self.day_weights,
                                                   tipped=self.actual.tipped if self.actual else (), locked=locked, taken=taken,
                                                   windows=windows, doubtful=self.doubtful, minutes_factor=mf, effective=eff, sit=sit,
-                                                  play_chance=self.returning)
+                                                  play_chance=self.returning,
+                                                  avail_scale=availability.day_scale(players, lambda p: self.stats[p]['TEAM'], self.remaining,
+                                                                                     self.avail, self.b2b, AVAILABILITY) if self.avail else None)
         totals = team_week_totals(players, self.stats, eff if mf else games, wins, league.categories, suffix, game_var, carried,
                                   games_played=games if mf else None)
         # what Yahoo's "games played x/y" total counts: every scheduled game that fits the slots, no availability or injury discount

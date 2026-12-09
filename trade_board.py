@@ -10,7 +10,7 @@ when the page finds it stale (at most every AUTO_EVERY), or on Rebuild; the page
    AND recent form, not new to his team). A partner can pick that up for free, so scrubs are never in an offer; the board
    shows the line.
 2. Candidates: trade_finder.find_trades with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs kept, the room's value
-   of the deal at least MIN_MARKET for the partner.
+   of the deal a MIN_MARKET share win for the partner (trade_finder.market_values: FPG above a line, fitted on league trades).
 3. Ranking: season_odds on every candidate (a pending offer ties up the best ones; the rest must be rated too): my title and playoff chances with the freed spot
    streamed at STREAM_CAPTURE of the finder's value (measured: what claims really added vs their projection), and the
    partner's title chance before and after (a trade that feeds a contender shows). Pending offers the search no longer
@@ -29,7 +29,7 @@ import time
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-MIN_MARKET = 3.0         # room value the partner must gain (trade_finder market, 0-100)
+MIN_MARKET = 0.10        # the partner must gain this share of what he gives, in the room's value (an even deal was rejected)
 FINDER_TOP = 12          # rows per anchor search
 AUTO_EVERY = 6 * 3600    # the page refreshes a stale board by itself at most this often
 STALE_LOCK = 20 * 60     # a run that left its lock this long ago is dead

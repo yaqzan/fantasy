@@ -463,7 +463,8 @@ def _lineup_chance(rank, slots, availability):
 
 def player_week_games(roster, player_stats, schedule, league, last_n_games='', unavailable=(),
                       availability=1.0, variance=False, day_weights=None, tipped=(), locked=(), taken=None,
-                      windows=None, doubtful=None, minutes_factor=None, effective=None, sit=(), play_chance=None):
+                      windows=None, doubtful=None, minutes_factor=None, effective=None, sit=(), play_chance=None,
+                      avail_scale=None):
     """Games and expected wins each rostered player contributes over the week.
 
     Daily lineups: each day only the players whose team plays and who make that day's lineup count
@@ -502,10 +503,14 @@ def player_week_games(roster, player_stats, schedule, league, last_n_games='', u
     `play_chance` {player: {day: chance he plays}}: an Out player coming back (Week.returning, ESPN return dates); daily
     lineups only (weekly leagues start healthy players). A listed player plays only the days listed with a chance above 0, each scaled by it, like a doubtful game; an
     unlisted day is 0. A game under way (locked) is a fact and is not scaled.
+
+    `avail_scale` {player: {day: factor}}: his own chance of playing that game / `availability` (availability.day_scale;
+    the season view only). Absent = 1.0.
     """
     doubtful = doubtful or {}
     pc = play_chance or {}
-    chance_of = lambda p, day: pc[p].get(day, 0.0) if p in pc else 1.0  # noqa: E731
+    av = avail_scale or {}
+    chance_of = lambda p, day: (pc[p].get(day, 0.0) if p in pc else 1.0) * av.get(p, {}).get(day, 1.0)  # noqa: E731
     weight = (lambda team, day: day_weights.get((team, day), 1.0)) if day_weights else (lambda team, day: 1.0)
     mf = minutes_factor or {}
     fac = (lambda p, day: mf.get(p, {}).get(day, 1.0)) if mf else (lambda p, day: 1.0)
@@ -522,9 +527,10 @@ def player_week_games(roster, player_stats, schedule, league, last_n_games='', u
             team = player_stats[p]['TEAM']
             first, last = windows.get(p, (None, None)) if windows else (None, None)
             days = {d: v for d, v in schedule.get(team, {}).items() if not ((first and d < first) or (last and d > last))}
-            share = sum(weight(team, d) for d in days)
-            games[p], wins[p] = share * availability, sum(v * weight(team, d) for d, v in days.items()) * availability
-            eff[p] = sum(weight(team, d) * fac(p, d) for d in days) * availability
+            sc = av.get(p, {})
+            share = sum(weight(team, d) * sc.get(d, 1.0) for d in days)
+            games[p], wins[p] = share * availability, sum(v * weight(team, d) * sc.get(d, 1.0) for d, v in days.items()) * availability
+            eff[p] = sum(weight(team, d) * fac(p, d) * sc.get(d, 1.0) for d in days) * availability
             if p in doubtful and days:
                 nxt = min(days)
                 games[p] -= (1 - doubtful[p]) * availability * weight(team, nxt)
