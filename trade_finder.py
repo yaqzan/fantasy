@@ -400,6 +400,35 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
     }
 
 
+def evaluate_trade(lg, partner, give, get, tau=MARKET_TAU, timeframe=None):
+    """One named trade scored like find_trades' rows (stage B + C, no acceptance filters): the offer board rates pending
+    offers the search no longer turns up. None when a player has left either roster or the league isn't supported."""
+    from player_stats import default_stat_type
+    import lineup_optimizer as lo
+    if lg.platform != 'yahoo' or not lg.daily_lineups or not lg.is_points:
+        return None
+    ctx = context(lg, lo.timeframe_suffix(timeframe or default_stat_type(lg)))
+    me, tm = (ctx.rosters.get(lg.my_team), ctx.rosters.get(partner)) if ctx else (None, None)
+    if not me or not tm or not set(give) <= set(me['active']) or not set(get) <= set(tm['active']):
+        return None
+    mine, my_il, claims, W = me['active'], me['il'], lg.claims_per_week or 5, len(ctx.weeks)
+    mv = market_values(ctx, tau)
+    after_them = [p for p in tm['active'] if p not in get] + list(give)
+    v_them, cut = ctx.with_forced_drop(after_them, len(tm['il']))
+    after_me = [p for p in mine if p not in give] + list(get)
+    swap = ctx.lineup_avg(after_me) - ctx.lineup_avg(mine)
+    base = [ctx.plan(w, mine, my_il, claims).model_fpts for w in range(W)]
+    stream = [ctx.plan(w, after_me, my_il, claims).model_fpts for w in range(W)]
+    d_me = sum(stream) / W - sum(base) / W
+    market = sum(mv.get(p, 0.0) for p in give) - sum(mv.get(p, 0.0) for p in get) - sum(mv.get(p, 0.0) for p in cut)
+    return {'partner': partner, 'partner_name': tm['name'], 'give': list(give), 'get': list(get), 'cut': cut,
+            'me': {'week': round(d_me, 1), 'swap': round(swap, 1), 'slot': round(d_me - swap, 1),
+                   'by_week': [round(a - b, 1) for a, b in zip(stream, base)]},
+            'partner_week': round(v_them - ctx.lineup_avg(tm['active']), 1),
+            'market': {'they': round(market, 1), 'give': round(sum(mv.get(p, 0.0) for p in give), 1),
+                       'get': round(sum(mv.get(p, 0.0) for p in get), 1)}}
+
+
 def main(league=None, *give):
     from leagues import get_league
     lg = get_league(league)

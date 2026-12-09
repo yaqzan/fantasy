@@ -8,7 +8,10 @@ const pct = (x) => `${(x * 100).toFixed(1)}%`;
 const ago = (s) => (s == null ? '' : s < 3600 ? `${Math.max(1, Math.round(s / 60))}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`);
 const btn = 'px-1.5 py-0.5 rounded border text-xs';
 
-const OfferRow = ({ t, status, onStatus, tied }) => {
+const pts = (x) => `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}`;
+const tone = (x) => (x > 0.001 ? 'text-green-300' : x < -0.001 ? 'text-red-300' : 'text-gray-400');
+
+const OfferRow = ({ t, status, onStatus, tied, base }) => {
   const o = t.odds;
   const offered = status === 'offered', declined = status === 'declined', accepted = status === 'accepted';
   const feeds = o && o.partner_title_after - o.partner_title_before;
@@ -32,10 +35,13 @@ const OfferRow = ({ t, status, onStatus, tied }) => {
         {t.get.map((p, i) => <span key={p} className="font-semibold text-gray-100">{i > 0 && ', '}<PlayerName name={p} /></span>)}
         {t.cut?.length > 0 && <span className="text-xs text-gray-500"> (cuts {t.cut.join(', ')})</span>}
       </span>
-      <span className="ml-auto flex items-baseline gap-2 tabular-nums">
-        {feeds > 0.01 && <span className="text-xs text-red-300" title="Their title odds">{t.partner} +{(feeds * 100).toFixed(1)}</span>}
-        {o ? <span className="font-bold text-gray-100" title="Title odds (freed spot at half value)">{pct(o.title)} <span className="text-xs font-normal text-gray-400">{pct(o.title_half)}</span></span>
-          : t.me && <span className="text-gray-400" title="FPTS/wk">{t.me.week > 0 ? '+' : ''}{t.me.week.toFixed(0)}/wk</span>}
+      <span className="ml-auto flex items-baseline gap-2 tabular-nums text-xs">
+        {o && base ? (
+          <>
+            <span className="text-gray-500" title={`Your title odds after: ${pct(o.title)}`}>you <b className={`text-sm ${tone(o.title - base.title)}`}>{pts(o.title - base.title)}</b></span>
+            <span className="text-gray-500" title={`${t.partner} title odds ${pct(o.partner_title_before)} → ${pct(o.partner_title_after)}`}>them <span className={feeds > 0.001 ? 'text-red-300' : 'text-gray-400'}>{pts(feeds)}</span></span>
+          </>
+        ) : t.me && <span className="text-gray-400" title="FPTS/wk">{t.me.week > 0 ? '+' : ''}{t.me.week.toFixed(0)}/wk</span>}
       </span>
     </div>
   );
@@ -65,8 +71,9 @@ const TradeBoard = () => {
   if (data && data.supported === false) return <div className="text-sm text-gray-400">{data.reason}</div>;
   const b = data?.board;
   const statuses = data?.statuses || {};
-  const all = b?.trades || [];
   const st = (t) => statuses[t.key] || 'open';
+  // only offers that raise my title odds (pending and accepted ones always show)
+  const all = (b?.trades || []).filter(t => !t.odds || !b.base || t.odds.title > b.base.title || ['offered', 'accepted'].includes(st(t)));
   const tiedPlayers = new Set(all.filter(t => ['offered', 'accepted'].includes(st(t))).flatMap(t => t.give));
   const tiedPartners = new Set(all.filter(t => st(t) === 'offered').map(t => t.partner));
   const tied = (t) => st(t) === 'open' && (t.give.some(p => tiedPlayers.has(p)) || tiedPartners.has(t.partner));
@@ -80,12 +87,19 @@ const TradeBoard = () => {
   return (
     <div className="min-w-0 max-w-4xl">
       <div className="flex flex-wrap items-center gap-2 text-xs text-gray-400">
-        {b?.base && <span className="text-sm text-gray-100">Title {pct(b.base.title)} <span className="text-gray-400">· playoffs {pct(b.base.playoff)}</span></span>}
+        {b?.base && <span className="text-sm text-gray-100">Title now {pct(b.base.title)} <span className="text-gray-400">· playoffs {pct(b.base.playoff)}</span></span>}
         <select value={player} onChange={e => setPlayer(e.target.value)} className="rounded bg-gray-800 border border-gray-600 px-1 py-0.5 text-xs text-gray-200">
           <option value="">All players</option>
           {players.map(p => <option key={p} value={p}>{p}</option>)}
         </select>
-        {nTied > 0 && <button onClick={() => setShowTied(s => !s)} className={`${btn} ${showTied ? 'border-gray-400 text-gray-200' : 'border-gray-600'}`}>Tied {nTied}</button>}
+        {nTied > 0 && (
+          <span className="inline-flex" title="Sendable: no player or team from a pending offer">
+            {[[false, 'Sendable'], [true, `All (+${nTied})`]].map(([v, label]) => (
+              <button key={label} onClick={() => setShowTied(v)}
+                className={`px-1.5 py-0.5 border text-xs first:rounded-l last:rounded-r ${showTied === v ? 'bg-gray-600 border-gray-400 text-gray-100' : 'border-gray-600'}`}>{label}</button>
+            ))}
+          </span>
+        )}
         {nDeclined > 0 && <button onClick={() => setShowDeclined(s => !s)} className={`${btn} ${showDeclined ? 'border-gray-400 text-gray-200' : 'border-gray-600'}`}>Declined {nDeclined}</button>}
         <button onClick={refresh} disabled={data?.running} className={`ml-auto ${btn} border-gray-600 disabled:opacity-50`}
           title={b ? `Built ${ago(data.age_seconds)} ago` : undefined}>
@@ -96,7 +110,7 @@ const TradeBoard = () => {
       {error && <div className="mt-2 text-xs text-red-300">{error}</div>}
       {!b && !error && <div className="mt-2 text-xs text-gray-400">{data?.running ? 'Building…' : 'Loading…'}</div>}
       <div className="mt-2 space-y-1">
-        {rows.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} />)}
+        {rows.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={b?.base} />)}
       </div>
     </div>
   );

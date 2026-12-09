@@ -11,9 +11,10 @@ when the page finds it stale (at most every AUTO_EVERY), or on Rebuild; the page
    shows the line.
 2. Candidates: trade_finder.find_trades with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs kept, the room's value
    of the deal at least MIN_MARKET for the partner.
-3. Ranking: season_odds on the best EVAL_TOP (plus the best per partner): my title and playoff chances with the freed spot
-   streamed at the finder's value, and at half of it (the spot's worth is the plan's assumption), and the partner's title
-   chance before and after (a trade that feeds a contender shows).
+3. Ranking: season_odds on every candidate (a pending offer ties up the best ones; the rest must be rated too): my title and playoff chances with the freed spot
+   streamed at STREAM_CAPTURE of the finder's value (measured: what claims really added vs their projection), and the
+   partner's title chance before and after (a trade that feeds a contender shows). Pending offers the search no longer
+   finds are scored by trade_finder.evaluate_trade, so they keep their numbers.
 Result: .cache/trade_board_<league>.json. Statuses (STATUSES) live in the trade_offers table (set_status). While an offer is
 `offered`, the page hides every other offer that shares one of my players or its partner, so what is left can be sent at once.
 """
@@ -30,9 +31,13 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.abspath(__file__))
 MIN_MARKET = 3.0         # room value the partner must gain (trade_finder market, 0-100)
 FINDER_TOP = 12          # rows per anchor search
-EVAL_TOP = 24            # candidates through the season odds (plus the best per partner)
 AUTO_EVERY = 6 * 3600    # the page refreshes a stale board by itself at most this often
 STALE_LOCK = 20 * 60     # a run that left its lock this long ago is dead
+# share of the plan's streaming gain that lands, in real counted FPTS: Courtside 2026-27 through Dec 7, 140 claims league-wide,
+# real net FPTS while he is rostered vs last-10 FPG x those games (both net of the drop) = 0.74 (90% 0.58-0.89); NSY 0.73 on 17.
+# It is already real points, so it is divided by my real/model ratio (season_odds multiplies the model by it).
+# .horizon/courtside-standings-2026-12-08/streaming_capture.py re-measures it.
+STREAM_CAPTURE = 0.74
 # open; offered (sent, waiting: its players and partner are off the table for other offers, the page hides those);
 # declined (ticked by the owner: its players are free again); accepted (seen on the rosters, or set by hand)
 STATUSES = ('open', 'offered', 'declined', 'accepted')
@@ -95,12 +100,14 @@ def build(league_id, log=print):
             for t in r.get('trades', []):
                 found[offer_key(t['partner'], t['give'], t['get'])] = t
             log(f'  {x} for {x - 1}, {p}: {len(r.get("trades", []))}')
+    from fantasy_database import TradeOffer   # pending offers are always rated, found by the search or not
+    for o in TradeOffer.select().where((TradeOffer.league == lg.id) & (TradeOffer.status == 'offered')):
+        if o.key not in found:
+            t = tf.evaluate_trade(lg, o.partner, json.loads(o.give_names or '[]'), json.loads(o.get_names or '[]'))
+            if t:
+                found[o.key] = t
+                log(f'  pending {o.partner} {t["give"]} -> {t["get"]}: {t["me"]["week"]:+.0f}/wk')
     rows = sorted(found.values(), key=lambda t: -t['me']['week'])
-    pick = rows[:EVAL_TOP]
-    for partner in {t['partner'] for t in rows}:
-        best_row = next(t for t in rows if t['partner'] == partner)
-        if best_row not in pick:
-            pick.append(best_row)
     odds, base, note = None, None, None
     try:
         odds = SeasonOdds(lg, log=log)
@@ -118,21 +125,17 @@ def build(league_id, log=print):
                'give': t['give'], 'get': t['get'], 'cut': t['cut'], 'me': t['me'], 'market': t['market'],
                'partner_week': t['partner_week'], 'partner_stream': t.get('partner_stream'), 'partner_adds': t.get('partner_adds'),
                'odds': None}
-        if odds is not None and t in pick and t['partner'] in odds.ix:
-            res = {}
-            for share in (1.0, 0.5):
-                d = odds.trade_deltas(lg.my_team, t['partner'], t['give'], t['get'], t['cut'], spot_value=t['me']['slot'] * share)
-                r = odds.run(d)
-                res[share] = (r, d)
-            (full, d1), (half, _) = res[1.0], res[0.5]
+        if odds is not None and t['partner'] in odds.ix:
+            d1 = odds.trade_deltas(lg.my_team, t['partner'], t['give'], t['get'], t['cut'],
+                                   spot_value=t['me']['slot'] * STREAM_CAPTURE / odds.ratio[odds.ix[lg.my_team]])
+            r = odds.run(d1)
             me, them = odds.ix[lg.my_team], odds.ix[t['partner']]
             po = [w for w in odds.po_weeks if w in d1]
-            row['odds'] = {'title': float(full['title'][me]), 'playoff': float(full['playoff'][me]),
-                           'title_half': float(half['title'][me]), 'playoff_half': float(half['playoff'][me]),
+            row['odds'] = {'title': float(r['title'][me]), 'playoff': float(r['playoff'][me]),
                            'partner_title_before': base['teams'][t['partner']]['title'],
-                           'partner_title_after': float(full['title'][them]),
+                           'partner_title_after': float(r['title'][them]),
                            'playoff_fpts': round(sum(d1[w][lg.my_team] for w in po) / max(len(po), 1), 1)}
-            log(f"  odds {t['partner']} {t['give']} -> {t['get']}: {row['odds']['title']:.1%} ({row['odds']['title_half']:.1%})")
+            log(f"  odds {t['partner']} {t['give']} -> {t['get']}: {row['odds']['title']:.1%}")
         out.append(row)
     out.sort(key=lambda r: (r['odds'] is None, -(r['odds']['title'] if r['odds'] else r['me']['week'])))
     payload = {'league': lg.id, 'built': datetime.now().isoformat(timespec='seconds'), 'seconds': round(time.time() - t0),

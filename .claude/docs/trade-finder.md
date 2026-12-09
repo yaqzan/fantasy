@@ -74,7 +74,11 @@ risk; the exhaustive run was not repeated with it. x=3 (stage A keeps 6000 of ~4
 Owner 2026-12-08: the best trades that gain me a roster spot without offering a scrub, kept as a list to work through. It
 replaced the player-hunt Trade Finder page (`/api/trades`, removed: "I don't want to hunt for specific players I want to hunt
 for the best"); the board's player filter covers the rare lookup. One line per offer: Offer, ✕ (declined), partner, give → get,
-title odds (half-spot value muted), red "+x" when it feeds the partner's title odds.
+then title-odds CHANGES in points vs now: `you` (green/red, spot at measured capture), `them` (red when it feeds the
+partner); absolutes in the tooltips (owner read 11.1% as a gain when it was down from 14.0). Offers that don't raise my title odds
+(spot at measured capture) are hidden, pending/accepted ones excepted (owner: "why are we presenting trades that make me worse?"). Sendable | All switch: Sendable
+hides open offers sharing a player or the team with a pending one. Every candidate gets season odds (a pending offer ties up
+the best ones, so the rest must be rated; build ~5 min).
 - **Scrub** = my player `keepers.keep_rule` does not keep (see lineup-optimizer.md "Do not drop": no flag, keep value under 1.25
   x the best free agent off waivers by projection and last-10 form, not new to his team): a partner gets that for free. Never
   offered; the page shows the line. Kept = offerable (owner 2026-12-08: "if I'm hesitant to drop it means it's worth something
@@ -82,8 +86,15 @@ title odds (half-spot value muted), red "+x" when it feeds the partner's title o
 - **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 3.
 - **Ranking**: `season_odds.SeasonOdds` (Yahoo points leagues): 40k seasons from Yahoo's scoreboards (record, points for,
   schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded
-  one round per playoff week. Per trade: both rosters re-projected every week left, my freed spot at the finder's `slot`, and
-  again at half (the page's bracket number); the partner's title chance before/after flags a trade that feeds a contender.
+  one round per playoff week. Per trade: both rosters re-projected every week left, my freed spot at `STREAM_CAPTURE` (0.74) x
+  the finder's `slot` / my real-model ratio (season_odds multiplies the model by it; capture is already real points). Measured,
+  not assumed (owner asked whether "half" was justified; it was a guess): Courtside through Dec 7, every claim off the wire (a
+  player on nobody's roster the day before) from Yahoo's daily rosters, real counted FPTS while he stays rostered minus the
+  dropped player's real games x his active share, vs the same from last-10 FPG = 0.74 (90% 0.58-0.89, 140 claims); NSY 0.73 on
+  17. Losses: streamers benched (~13%), dropped players beating their last-10 (~11%). Traps that bit: counting the added
+  player's games after he is dropped again (0.56, wrong), pairing adds with drops in set order (seed-dependent). Re-measure: `.horizon/courtside-standings-2026-12-08/streaming_capture.py`.
+  Pending (`offered`) offers the search no longer finds (the room re-priced a player) are scored by
+  `trade_finder.evaluate_trade` so they keep their numbers. The partner's title chance before/after flags a trade that feeds a contender.
   It lowers `lineup_optimizer.RETURN_MIN_CHANCE` to 0 (a season view must count March returners), so it only runs in its own
   process: the API starts `python trade_board.py <league>` hidden (~5 min), writes `.cache/trade_board_<league>.json`.
 - **Statuses** (`trade_offers` table): open, offered (sent: the page hides every open offer sharing one of my players or the
