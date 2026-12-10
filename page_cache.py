@@ -1,5 +1,6 @@
 """Lineup Optimizer page cache (owner 2026-12-08: "cache it on nightly and use it until the games start that night, then it's
-calculated real time"). /api/analyze (the matchup and the what-if previews) and /api/pickups serve a stored response when:
+calculated real time"). /api/analyze (the matchup and the what-if previews), /api/pickups and /api/plan (the week plan and
+next-week cards, owner 2026-12-10) serve a stored response when:
 
 - no NBA night is live: live = from a day's first tip-off until that night's season-stats refresh is done (nightly_stats),
   for yesterday and today; then every request computes as before. Nothing computed while live is stored.
@@ -9,7 +10,8 @@ calculated real time"). /api/analyze (the matchup and the what-if previews) and 
   A change costs one live computation (~2-5 s), which is stored again.
 
 `maybe_warm()` runs on every poller pass and warms once per NBA date as soon as no night is live (after the nightly refresh,
-again after midnight, after a restart): the current week's matchup, pickups and the two previews the page asks first, for
+again after midnight, after a restart): the current week's matchup, pickups, the two previews the page asks first and both
+plan cards, for
 every league with a team set as mine, through the API itself (same code path). A body built while a platform was backed off
 (canon: played part and claims guessed) is not stored.
 """
@@ -55,7 +57,7 @@ def live():
 
 
 def fingerprint(league):
-    """Everything outside the request that the matchup and pickups read, hashed (see the module note)."""
+    """Everything outside the request that the matchup, pickups and week plan read, hashed (see the module note)."""
     import daily_leaders
     import live_roster
     import role_minutes
@@ -70,9 +72,9 @@ def fingerprint(league):
     return hashlib.sha1(json.dumps(parts, default=str).encode('utf-8')).hexdigest()
 
 
-def serve(league, key, build):
+def serve(league, key, build, cacheable=None):
     """build() -> (jsonable body, HTTP status). A stored answer when it still holds, else build() (stored unless live,
-    an error, or the inputs changed while it ran)."""
+    an error, the inputs changed while it ran, or cacheable(body) is False: a degraded body lives only until the next call)."""
     if live():
         return build()
     fp = fingerprint(league)
@@ -84,7 +86,7 @@ def serve(league, key, build):
     body, status = build()
     import canon
     degraded = canon.backed_off(league.platform, league.settings.get('platform_league_id'))   # played part / claims guessed
-    if status == 200 and not degraded and fingerprint(league) == fp and not live():
+    if status == 200 and not degraded and (cacheable is None or cacheable(body)) and fingerprint(league) == fp and not live():
         with _lock:
             _store[full] = (fp, time.time(), (body, status))
             if len(_store) > MAX_ENTRIES:
@@ -142,6 +144,13 @@ def warm():
                     params = [('add', c['name'])] + ([('drop', c['drop'])] if c.get('drop') else []) + \
                              ([('day', c['day'])] if c.get('day') else [])
                     _get('/analyze', lg.id, params)
+                plan = _get('/plan', lg.id)   # the week plan card, then the next-week card that continues from it
+                if plan.get('supported'):
+                    from fantasy_team_helper import get_next_week_dates
+                    from datetime import date
+                    nxt, _ = get_next_week_dates(lg, date.fromisoformat(plan['week_start']))
+                    if nxt:
+                        _get('/plan', lg.id, [('week_start', nxt.isoformat()), ('after', 'previous')])
                 print(f'page cache: warmed {lg.id} in {time.time() - t0:.0f} s')
             except Exception as e:   # one league failing must not stop the rest
                 print(f'page cache: warm {lg.id}: {e}')

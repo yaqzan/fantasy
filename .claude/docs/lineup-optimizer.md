@@ -43,8 +43,8 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 
 ## Page cache (`page_cache.py`, owner 2026-12-08)
 
-`/api/analyze` (matchup + what-if previews) and `/api/pickups` serve a stored response between the nightly stats refresh and
-the first tip-off ("cache it on nightly and use it until the games start that night, then it's calculated real time").
+`/api/analyze` (matchup + what-if previews), `/api/pickups` and `/api/plan` (both plan cards, owner 2026-12-10: the stakes
+pass doubled the plan's time) serve a stored response between the nightly stats refresh and the first tip-off ("cache it on nightly and use it until the games start that night, then it's calculated real time").
 - **Live** = from yesterday's or today's first tip-off until that night's `nightly_stats` refresh is done (an ESPN error counts
   as live). Live requests compute as before and are never stored.
 - **Valid** only while `fingerprint` matches: the NBA date, every MySQL table's `UPDATE_TIME` bar `SKIP_TABLES`, my
@@ -54,11 +54,14 @@ the first tip-off ("cache it on nightly and use it until the games start that ni
   rotation poller and read by neither page (tonight reaches the model through the sheet); without them the cache lived ~10 min.
   A new input outside MySQL must join the fingerprint. A body built while `canon.backed_off` (platform down: played part and
   claims guessed) is not stored. Not covered: a platform's own stat corrections to canon lines, an opponent's claim until the
-  hourly roster task writes it.
-- **Key** = resolved week, opponent, timeframe and the what-if args, so the page's and the warm-up's calls share entries.
+  hourly roster task writes it; for the plan, Yahoo's stored lineups (frozen days only) edited on Yahoo until something else
+  changes.
+- **Key** = resolved week, opponent, timeframe and the what-if args (the plan: `after`'s week), so the page's and the warm-up's
+  calls share entries. A plan built on copied lineups (a Yahoo read failed) or cut by its solve budget is not stored.
 - **Warm**: `daily_leaders.poll_once` -> `page_cache.maybe_warm()` once per NBA date when not live (after the nightly refresh,
   again after midnight since the date is in the fingerprint, after a restart), a thread GETting the current week's matchup,
-  pickups and the best two previews for every league with `my_team`, through the API. Measured: matchup 10.3 s cold -> 0.0 s
+  pickups, the best two previews and both plan cards (`/plan`, then next week's `after=previous`) for every league with
+  `my_team`, through the API. Measured: matchup 10.3 s cold -> 0.0 s
   cached; 3 leagues warm in ~30 s.
 
 ## Week plan (claim_planner.py)

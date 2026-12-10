@@ -746,7 +746,9 @@ def analyze():
 @fantasy_api.route('/plan')
 def week_plan():
     """Pickup Desk week plan (claim_planner.py): every add, drop and IL move for the rest of the week, today's moves,
-    win chance now vs with the plan. Yahoo daily points leagues; elsewhere {supported: false, reason}. Cached 60 s."""
+    win chance now vs with the plan. Yahoo daily points leagues; elsewhere {supported: false, reason}. Cached 60 s, and
+    served from page_cache between the nightly stats refresh and tip-off (both plan cards are warmed)."""
+    import page_cache
     from claim_planner import cached_week_plan
     league = current_league()
     week_start, week_end, opponent = _requested_week(league, request.args.get('week_start'))
@@ -755,12 +757,19 @@ def week_plan():
         sched = sorted(s for s, _ in league.schedule)
         if week_start.isoformat() in sched and sched.index(week_start.isoformat()) > 0:
             after = get_week_info_from_schedule(league, sched[sched.index(week_start.isoformat()) - 1])
-    try:
-        result = cached_week_plan(league, request.args.get('timeframe') or default_stat_type(league),
-                                  week_start, week_end, opponent, after)
-    except RuntimeError as e:   # no feasible plan: a data gap, not a rule conflict
-        return jsonify({'error': str(e)}), 422
-    return jsonify(result)
+    timeframe = request.args.get('timeframe') or default_stat_type(league)
+
+    def build():
+        try:
+            return cached_week_plan(league, timeframe, week_start, week_end, opponent, after), 200
+        except RuntimeError as e:   # no feasible plan: a data gap, not a rule conflict
+            return {'error': str(e)}, 422
+    def cacheable(body):   # a plan built on copied lineups (a Yahoo read failed) or cut by the solve budget is not kept
+        return not (body.get('solver') or {}).get('budget_hit') and \
+            not any("stored lineups could not be read" in w for w in body.get('warnings') or [])
+    body, status = page_cache.serve(league, ('plan', str(week_start), str(opponent), timeframe,
+                                             str(after[0]) if after else None), build, cacheable)
+    return jsonify(body), status
 
 
 @fantasy_api.route('/trade-board')
