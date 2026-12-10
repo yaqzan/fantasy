@@ -224,23 +224,33 @@ def keep_of(fpg, plays, repl):
     return max(fpg - repl, 0.0) * sum(plays)
 
 
-def keep_values(lg, week, suffix, names, notes):
+def keep_weeks(lg, week_start):
+    """[(start, end)] of the fantasy weeks the keep value looks at (one per KEEP_WEEK_WEIGHTS entry, fewer at the season's
+    end); a 2-week matchup counts its first seven days only."""
+    from fantasy_team_helper import get_next_week_dates
+    weeks, ws = [], week_start
+    for _ in KEEP_WEEK_WEIGHTS:
+        ws, we = get_next_week_dates(lg, ws)
+        if ws is None:
+            break
+        weeks.append((ws, min(we, ws + timedelta(days=6))))
+    return weeks
+
+
+def keep_values(lg, week, suffix, names, notes, weights=None):
     """{name: keep}: what holding each of `names` past this week is worth, in the plan's units (FPTS): keep_of over
     his team's games in the next two fantasy weeks (weighted KEEP_WEEK_WEIGHTS) (league schedule). The chance he plays a game is
     role_minutes Season.p_out's (ESPN return dates, Yahoo's status, his absence streak; k = team games from today).
     Replacement = the claims_per_week-th best healthy free agent's FPTS per game (the worst of one week's claims), among
     the free agents who fill one of his slots when the league has positional slots.
-    No next week in the schedule (the season's last week) = {}: pure streaming."""
+    No next week in the schedule (the season's last week) = {}: pure streaming. `weights`: one per keep week (default
+    KEEP_WEEK_WEIGHTS; week_plan passes them scaled by each week's stakes, `stake_ratios`)."""
     import role_minutes
     import daily_leaders
-    from fantasy_team_helper import get_next_week_dates, get_available_players
+    from fantasy_team_helper import get_available_players
     from leagues import slot_reach
-    weeks, ws = [], week.week_start
-    for _ in KEEP_WEEK_WEIGHTS:
-        ws, we = get_next_week_dates(lg, ws)
-        if ws is None:
-            break
-        weeks.append((ws, min(we, ws + timedelta(days=6))))   # a 2-week matchup counts its first week only
+    weights = tuple(weights) if weights else KEEP_WEEK_WEIGHTS
+    weeks = keep_weeks(lg, week.week_start)
     if not weeks:
         notes.append('keep values off: no next fantasy week in the league schedule (the last week of the season, or this week is not in it)')
     today = daily_leaders.nba_today()
@@ -261,13 +271,13 @@ def keep_values(lg, week, suffix, names, notes):
     def plays(p):
         st = stats[p]
         team = s.abv_of_full.get(st.get('TEAM'))
-        out = [KEEP_WEEK_WEIGHTS[i] * AVG_WEEK_GAMES * (st.get('ROS_SHARE') or 0.0) for i in missing]
+        out = [weights[i] * AVG_WEEK_GAMES * (st.get('ROS_SHARE') or 0.0) for i in missing]
         for k, d in enumerate(s.schedule(team), 1):
             if d > weeks[-1][1]:
                 break
             for i, (a, b) in enumerate(weeks):
                 if a <= d <= b:
-                    out.append(KEEP_WEEK_WEIGHTS[i] * (1.0 - s.p_out(st.get('NBA_ID'), team, d, k, ctx)))
+                    out.append(weights[i] * (1.0 - s.p_out(st.get('NBA_ID'), team, d, k, ctx)))
         return out
 
     C = lg.claims_per_week or 5
@@ -292,9 +302,11 @@ def keep_values(lg, week, suffix, names, notes):
     return {p: keep_of(fpg(p), plays(p), repl_for(p)) for p in names if p in stats}
 
 
-def build_instance(lg, week, suffix, opp, roster_il=None):
+def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, clear_returned=False):
     """The live Instance for my team's week, through the repo's own Week (`week`, already loaded). `roster_il`: (active, IL)
-    to start from instead of today's (next week's plan continues from this week's end state)."""
+    to start from instead of today's (next week's plan continues from this week's end state). `keep_weights`: keep_values'
+    per-week weights (week_plan's stakes); None = KEEP_WEEK_WEIGHTS. clear_returned: the week plan's rule for a week
+    that starts after today (below); off for the trade finder."""
     import lineup_optimizer as lo
     from fantasy_team_helper import claims_left
     from leagues import slot_reach
@@ -317,6 +329,14 @@ def build_instance(lg, week, suffix, opp, roster_il=None):
     tipped = week.actual.tipped if week.actual else set()
     weights = week.day_weights or {}
     tagged = lo._injury_statuses(owned_all)   # Yahoo's tag per player: any of O/INJ/Q/D/P keeps him IL-legal
+    # A week that starts after today (a continued plan): a player ESPN expects back before its first day will have lost
+    # Yahoo's tag by then, so he can't be parked in IL on today's tag (2026-12-10: Paul Reed, back Dec 13, sat in IL for
+    # free through the next two weeks' plans). He keeps his per-game return chance (Week.returning).
+    import daily_leaders
+    cleared = set()
+    today = daily_leaders.nba_today()
+    if clear_returned and start > today:   # a date already passed with him still Out is stale: keep his tag
+        cleared = {p for p, d in (getattr(week, 'return_dates', None) or {}).items() if today <= d <= start}
     mfac = week.minutes_factor(suffix)   # role_minutes: each day's minutes factor, so v[t] (and the judge) see it
 
     # today's canon: who already played / is playing in a counted slot (Week.team's locked / taken)
@@ -429,7 +449,8 @@ def build_instance(lg, week, suffix, opp, roster_il=None):
         live_share = weights.get((team, days[0]), 1.0) if lk else 0.0
         locked_start = lk and p in counted_today
         return PlayerData(team=team, fpts=fpts, zscore=float(s.get(f'Z-SCORE{suffix}', 0) or 0), elig=sorted(elig),
-                          owned=owned, il=p in il, undroppable=owned and p in undroppable, out=out, il_ok=out or p in tagged, game=game, v=v,
+                          owned=owned, il=p in il, undroppable=owned and p in undroppable, out=out,
+                          il_ok=(out or p in tagged) and p not in cleared, game=game, v=v,
                           doubt=doubt, lk=lk, live_share=live_share, locked_start=locked_start, first_add=first_add, mf=mf,
                           back=back)
 
@@ -461,7 +482,7 @@ def build_instance(lg, week, suffix, opp, roster_il=None):
     for p, d in players.items():   # everyone else's (the trade finder plans every roster; my pickups in a continued plan): the market rule
         if d.owned and p not in mine_db and market > 0 and fpg_of(p) > market + band:
             d.undroppable = True
-    for p, k in keep_values(lg, week, suffix, list(players), notes).items():
+    for p, k in keep_values(lg, week, suffix, list(players), notes, keep_weights).items():
         players[p].keep = k
     live_const = sum(d.fpts * d.live_share for d in players.values() if d.locked_start)
     inst = Instance(league=lg.id, week_start=week.week_start.isoformat(), week_end=week.week_end.isoformat(),
@@ -892,7 +913,8 @@ def score_judge(inst: Instance, plan: Plan, week, rules=True):
 ASSUMPTIONS = [
     'Adds use the week\'s claims; drops and IL moves are free.',
     'A player is worth his next two weeks too (keep: his FPTS per game above a free agent you could claim '
-    'instead who fills one of his positions, x the games he should play): a drop gives it up, an add gains it.',
+    'instead who fills one of his positions, x the games he should play): a drop gives it up, an add gains it. '
+    'A week whose matchup is closer than this one counts more (up to 4x), a decided one less.',
     'A dropped player cannot be added by anyone for 3 days.',
     'IL takes only OUT players. A healthy player left in IL freezes the lineup and blocks adds until he is activated, '
     'and activating him needs an open active spot.',
@@ -900,6 +922,71 @@ ASSUMPTIONS = [
     'OUT means out all week unless ESPN gives a return date (then he plays from it, at its odds, and stays OUT for IL rules); positions are ignored, as in the rest of the Pickup Desk.',
     'Claims land at once and the opponent makes no moves.',
 ]
+
+
+# ---------------------------------------------------------------- stakes: how much a point matters in each week
+
+STAKE_BOUNDS = (0.25, 4.0)     # r_k clipped here: a decided week hands its claims on, but never sells the season for one week
+STREAM_GAIN_PER_CLAIM = 16.0   # FPTS a claim adds to a week's projection (the plans' own gain, ~80 for 5 claims, 2026-12-10)
+
+
+def win_slope(lead, var):
+    """dP(win)/dFPTS for a week projected `lead` FPTS ahead with variance `var` of the difference: the normal density at
+    the margin, in the same units as player_stats.category_margins (SD_SCALE). Near 0 for a decided week."""
+    from player_stats import SD_SCALE
+    sd = SD_SCALE * max(var, 1e-9) ** 0.5
+    z = lead / sd
+    return float(np.exp(-0.5 * z * z) / (np.sqrt(2 * np.pi) * sd))
+
+
+def stake_ratios(m0, ms, bounds=STAKE_BOUNDS, m_coin=None):
+    """[r_k]: how much a point in keep week k counts against one this week, m_k / m0 clipped to `bounds`. m_coin: this
+    week's slope if it were a coin flip (win_slope(0, var)); m0 is floored at m_coin / the top bound, so a decided week
+    still ranks the weeks after it instead of capping them all. var is the REMAINING days' variance, so the floor rises as
+    the week runs out: on its first day a coin-flip next week gets the top bound (4), on its last about 1.5 (the backtest
+    ran exactly this, .horizon/opp-aware)."""
+    lo, hi = bounds
+    if m_coin:
+        m0 = max(m0, m_coin / hi)
+    return [hi if m0 <= 0 else float(min(max(m / m0, lo), hi)) for m in ms]
+
+
+def week_stakes(lg, suffix, this_lead, this_var, roster, il, start):
+    """The stakes of this week and the keep weeks. this_lead / this_var: the judged plan's margin over the opponent.
+    Each keep week: my roster's no-claims projection (Week.team) + STREAM_GAIN_PER_CLAIM x its claims, against its
+    scheduled opponent (Week.opponent), over the whole matchup (a 2-week matchup's margin is two weeks'). A week with
+    no opponent (Courtside's playoff weeks have none in the schedule) keeps ratio 1: the default weights. `start`: this week's first day. Returns {'m0', 'weeks', 'ratios'}."""
+    import lineup_optimizer as lo
+    from fantasy_team_helper import get_current_fantasy_week_dates
+    from player_stats import category_win_chances
+    m0 = win_slope(this_lead, this_var)
+    m_coin = win_slope(0.0, this_var)
+    out, ms = [], []
+    for ws, _ in keep_weeks(lg, start):
+        ws_, we, opp = get_current_fantasy_week_dates(lg, ws.isoformat())
+        if not opp or ws_ != ws:
+            out.append({'week_start': ws.isoformat(), 'opponent': None})
+            ms.append(None)
+            continue
+        wk = lo.Week(lg, ws, we)
+        mine = wk.team(roster, suffix, roster + il).totals['FPTS']
+        label, theirs = wk.opponent(opp, suffix)
+        if theirs is None:
+            out.append({'week_start': ws.isoformat(), 'opponent': opp})
+            ms.append(None)
+            continue
+        weeks_long = ((we - ws).days + 1) / 7
+        gain = STREAM_GAIN_PER_CLAIM * (lg.claims_per_week or 5) * round(weeks_long)
+        lead, var = mine[0] + gain - theirs['FPTS'][0], mine[1] + theirs['FPTS'][1]
+        m = win_slope(lead, var)
+        ms.append(m)
+        p = category_win_chances({'FPTS': (mine[0] + gain, mine[1])}, {'FPTS': theirs['FPTS']}, lg)['FPTS']
+        out.append({'week_start': ws.isoformat(), 'week_end': we.isoformat(), 'opponent': label, 'abv': opp,
+                    'points': round(mine[0] + gain, 1), 'opponent_points': round(theirs['FPTS'][0], 1), 'win_chance': round(p, 4)})
+    ratios = [1.0 if m is None else r for m, r in zip(ms, stake_ratios(m0, [m or 0.0 for m in ms], m_coin=m_coin))]
+    for w, r in zip(out, ratios):
+        w['ratio'] = round(r, 2)
+    return {'m0': m0, 'weeks': out, 'ratios': ratios}
 
 
 def unsupported_reason(lg, week_start, week_end):
@@ -948,8 +1035,11 @@ def end_state(roster, il, moves):
     return roster, il
 
 
-def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, roster_il=None):
-    """The /api/plan payload: the plan's moves per day, today's moves, win chance and points now vs with the plan."""
+def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, roster_il=None, banned=None, stakes=True):
+    """The /api/plan payload: the plan's moves per day, today's moves, win chance and points now vs with the plan.
+    banned: {player: first day a claim on him can land} on top of Yahoo's waivers (a continued plan: the week before's
+    late drops). stakes: weight the keep weeks by how much a point still matters in each matchup (week_stakes): the plan
+    is solved with the default weights, the stakes are read off that plan, then it is solved again with them."""
     reason = unsupported_reason(lg, week_start, week_end)
     if reason:
         return {'supported': False, 'reason': reason}
@@ -958,11 +1048,25 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
     week, suffix = load_week(lg, week_start, week_end, timeframe)
     if not any(p in week.stats for p in lo._active_roster(lg)[0]):
         return {'supported': False, 'reason': 'No players on your team in this league yet.'}
-    inst, label = build_instance(lg, week, suffix, opponent, roster_il)
+    for p, d in (banned or {}).items():
+        week.waivers[p] = max(week.waivers.get(p) or d, d)
+    inst, label = build_instance(lg, week, suffix, opponent, roster_il, clear_returned=True)
     if not inst.days:
         return {'supported': False, 'reason': 'No days left in this week.'}
     plan = solve(inst)
     judged = score_judge(inst, plan, week)
+    stake = None
+    if stakes:
+        try:
+            stake = week_stakes(lg, suffix, judged['fpts'] - inst.opp_mean, judged['var'] + inst.opp_var,
+                                *end_state(*(roster_il or lo._active_roster(lg)), plan.moves), week.week_start)
+        except Exception as e:   # never block the plan on it: the default weights stand
+            inst.notes.append(f'stakes failed ({e}): default keep weights')
+        if stake and any(abs(r - 1) > 0.05 for r in stake['ratios']):
+            weights = tuple(w * r for w, r in zip(KEEP_WEEK_WEIGHTS, stake['ratios']))
+            inst, label = build_instance(lg, week, suffix, opponent, roster_il, keep_weights=weights, clear_returned=True)
+            plan = solve(inst)
+            judged = score_judge(inst, plan, week)
     none = score_judge(inst, Plan(), week)
     import daily_leaders
     today_iso = daily_leaders.nba_today().isoformat()   # a week not started yet has no "today": its first day is just a day
@@ -986,7 +1090,7 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
     if plan.meta.get('budget_hit'):
         warnings.append(f'Activation-day search stopped at its {SOLVE_BUDGET:.0f} s budget: the best plan found so far, '
                         'maybe not the best.')
-    warnings += [n[0].upper() + n[1:] + '.' for n in inst.notes if 'stale sync' in n or 'IL differs' in n]
+    warnings += [n[0].upper() + n[1:] + '.' for n in inst.notes if 'stale sync' in n or 'IL differs' in n or n.startswith('stakes failed')]
     end_active, end_il = end_state(*(roster_il or lo._active_roster(lg)), plan.moves)
     return {
         'end_roster': {'roster': end_active, 'il': end_il},
@@ -999,6 +1103,8 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
                  # next-2-weeks value of the week-end roster minus today's (keep_values; negative = the plan sells future value)
                  'keep_total': round(plan.meta['keep_end'] - sum(d.keep for d in inst.players.values() if d.owned), 1)},
         'opponent_points': round(inst.opp_mean, 1),
+        # the keep weeks' matchups and how much a point there counted against one this week (ratio; 1 = the default)
+        'stakes': {'win_chance': round(judged['p_win'], 4), 'weeks': stake['weeks']} if stake else None,
         'days': days, 'do_today': days[0]['transactions'],
         'warnings': warnings, 'assumptions': ASSUMPTIONS,
         'solver': {'solves': plan.meta['solves'], 'solve_s': plan.meta['total_s'], 'dstar': plan.meta['dstar'],
@@ -1010,6 +1116,20 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
 _plans = {}                 # (league, week_start, timeframe) -> (made at, payload)
 _plans_lock = threading.Lock()
 _key_locks = {}
+
+
+DROP_WAIVER_DAYS = 3   # a dropped player is unaddable this many days (Yahoo waivers)
+
+
+def carried_bans(payload):
+    """{player: first day he can be claimed again} for the drops a plan payload makes: a continued plan (next week) must
+    not re-add the week before's late drops (2026-12-10: the chain re-added Grimes the day after dropping him)."""
+    out = {}
+    for d in payload.get('days') or []:
+        for x in d['transactions']:
+            if x['type'] == 'drop':
+                out[x['player']] = date.fromisoformat(d['date']) + timedelta(days=DROP_WAIVER_DAYS)
+    return out
 
 
 def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, after=None):
@@ -1025,12 +1145,13 @@ def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponen
         hit = _plans.get(key)
         if hit and time.time() - hit[0] < PLAN_TTL:
             return hit[1]
-        roster_il = None
+        roster_il, banned = None, None
         if after:
             before = cached_week_plan(lg, timeframe, *after)
             if before.get('supported'):
                 roster_il = (before['end_roster']['roster'], before['end_roster']['il'])
-        result = week_plan(lg, timeframe, week_start, week_end, opponent, roster_il)
+                banned = carried_bans(before)
+        result = week_plan(lg, timeframe, week_start, week_end, opponent, roster_il, banned)
         if roster_il:
             result['continues_from'] = after[0].isoformat() if hasattr(after[0], 'isoformat') else str(after[0])
         _plans[key] = (time.time(), result)

@@ -61,12 +61,13 @@ def _injury_statuses(names):
 RETURN_MIN_CHANCE = 0.5   # a returning player's game counts (at its chance) only from here up: below it he is out that day
 
 
-def returning_players(stats, injured, schedule, today):
+def returning_players(stats, injured, schedule, today, dates=None):
     """{name: {day: chance he plays}} for the Out players (Yahoo O/INJ) ESPN gives a return date: each of his team's
     games from today, 1 - role_minutes Season.p_out (ESPN's date with the SLIP spread, tonight's NBA sheet; after a short
     date the absence-streak table for his first game on/after it, then `back()`, ~.75 to play for rotation players). A game under RETURN_MIN_CHANCE is left out (0): a long shot still
     ranks at his full score in a daily lineup and would push a healthy bench player out of the layers. An Out
-    player with no ESPN date is not here: out all week, as before. {} when the model can't be built."""
+    player with no ESPN date is not here: out all week, as before. {} when the model can't be built.
+    `dates`: a dict filled with {name: ESPN return date} for every Out player who has one (the week plan's IL rule)."""
     import role_minutes
     s = role_minutes.season(today)
     if s is None:
@@ -80,6 +81,9 @@ def returning_players(stats, injured, schedule, today):
         team = s.abv_of_full.get(st.get('TEAM')) if st else None
         if not (rep and rep.get('status') == 'Out' and rep.get('return_date') and team):
             continue
+        if dates is not None:
+            rd = rep['return_date']
+            dates[name] = rd if isinstance(rd, date) else date.fromisoformat(str(rd)[:10])
         days = sorted(d for d in schedule.get(st['TEAM'], {}) if d >= today)
         chance = {d: round(1.0 - s.p_out(pid, team, d, k, ctx), 3) for d, k in s.team_days(team, days).items()}
         chance = {d: c if c >= RETURN_MIN_CHANCE else 0.0 for d, c in chance.items()}
@@ -126,8 +130,9 @@ class Week:
         self.my_canon = me.platform_team_id if me else None
         self.waivers = get_waiver_dates(league)   # {free agent: the day he clears waivers}
         # Out players ESPN expects back this week: they play from then on at that chance (still in `injured`: IL rules)
+        self.return_dates = {}   # {Out player: ESPN return date}
         try:
-            self.returning = returning_players(self.stats, self.injured, self.schedule, today)
+            self.returning = returning_players(self.stats, self.injured, self.schedule, today, self.return_dates)
         except Exception as e:   # never block the optimizer on it
             print(f'returning players: {e}')
             self.returning = {}

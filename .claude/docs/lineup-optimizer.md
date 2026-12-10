@@ -82,7 +82,7 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
 - **Keep value (2026-11-04, `keep_values`):** before it, a player with no games left looked worthless, so plans sold
   roster quality for one-game streams (Jalen Green, ROS rank 77, dropped on the week's last day: the old objective
   was an exact tie between dropping him and a streamer). keep = max(his FPTS/g - replacement, 0) x the games he is
-  expected to play in the next 2 fantasy weeks, weighted `KEEP_WEEK_WEIGHTS` 1 / 0.5 (a 2-week matchup counts its first week only; league schedule; chance per game = `role_minutes`
+  expected to play in the next 2 fantasy weeks, weighted `KEEP_WEEK_WEIGHTS` 1 / 0.5 x each week's stakes (below) (a 2-week matchup counts its first week only; league schedule; chance per game = `role_minutes`
   Season.p_out: ESPN return date, Yahoo status, streak; a game he misses costs nothing, he sits in IL). Replacement =
   the `claims_per_week`-th best healthy free agent's FPTS/g; in a league with positional slots only among free agents who
   fill one of his non-UTIL slots (owner 2026-11-22: it dropped Turner, C only, over Green, a wing, while the wire's 5th-best C was 20.5 vs
@@ -108,16 +108,40 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
   stay free agents in the DB until synced) with its own 5 claims. A future week has no "Do today" (`days[].today` only for the
   real today). Tried and removed the same day: a "claims for this week + next" box (`last_days.py`, a greedy search judging each
   claim on both weeks) that duplicated the two plan cards and contradicted the plan.
-- **Claims are use-or-lose (owner 2026-12-10):** never tell the owner to "save" claims for a later matchup. The way to load up
-  for a hard opponent is the previous week's late claims (stash players with a big schedule in his week). The keep value only
-  does this generically (next week x1, opponent-blind); an opponent-specific stash is a manual scenario: weight that week's
-  keep higher in the week before and chain the plans (`.horizon/courtside-standings-2026-12-08/stash_chain.py`).
-- **Each week is judged on its own (owner 2026-11-08):** claims reset every week with no carry-over, so a week's plan is the plain
-  ILP for that week (+ the keep value) and the page shows it with the NEXT week's plan under it (`after=previous`: continues from
-  this week's end state, its own 5 claims). Tried and removed the same day: candidate plans judged on this week + next week's
-  P(win) with next week measured on the end roster and NO next-week moves; it picked Hayes over Wagler on a figure next week's
-  own plan erases on Monday (judged by the continued plan Wagler 1.465 vs Hayes 1.462). Pick another week in the dropdown and the
-  card shows that week + the one after.
+- **Stakes: each later week weighted by its matchup (owner 2026-12-10, "build it":** claims are use-or-lose, so a won or lost
+  week should spend its leftover claims on the next matchup that is still in play; never tell the owner to "save" claims).
+  `week_plan` solves with the default keep weights, reads the stakes off that plan (`week_stakes`), and, when any ratio moves
+  more than 5%, solves again with keep week k weighted `KEEP_WEEK_WEIGHTS[k] x r_k`. m = `win_slope` (normal density at the
+  projected margin / (SD_SCALE x sd), dP(win)/dFPTS); this week's m0 from the judged plan; a keep week's from my plan's end
+  roster (Week.team, no claims) + `STREAM_GAIN_PER_CLAIM` 16 x its claims (the plans' own ~80 for 5) against its scheduled
+  opponent (a 2-week matchup's margin is both weeks). A week with no opponent in the schedule (Courtside's playoff weeks
+  19-21) keeps ratio 1: how to weight playoff weeks is the owner's call, not made. r_k = m_k / max(m0, m_coin / 4), clipped
+  `STAKE_BOUNDS` (0.25, 4); m_coin = this week's slope at a coin flip over its REMAINING days, so in a decided week the boost
+  tapers as the week runs out (a coin-flip next week: x4 on day 1, ~x1.5 on the last day; the backtest ran exactly this).
+  The floor matters: without it a decided week capped every later week at 4 (Courtside Dec 10: next week 93% and the week after 66% both
+  x4; with it x0.89 and x2.36). Payload `stakes.weeks` (ratio, win chance; no UI). Latency: about 2x (two Week builds +
+  a second solve). Each week is still its own plan (claims reset, the next-week card
+  continues from the end roster); the Nov 8 attempt that judged candidates on next week's P(win) (removed: it picked Hayes
+  over Wagler on a figure next week's own plan erased) differs: this only reweights the keep value inside one ILP.
+  **Backtest** (`.horizon/opp-aware/driver/sim.py`, real 2023-26 game logs, 14 snake-drafted teams, round robin, opponents
+  x1.15 so the baseline wins 59%, re-planned every morning, 588 paired 6-week trials): +1.22 wins per 100 weeks (CI
+  +0.57..+1.90), FPTS +0.5; opponents spread x lognormal(0, 0.15) (inactive / strong managers, Courtside-like): +1.45 (CI
+  +0.74..+2.16), FPTS -8 (n.s.). Alternatives (even): bounds (0.5, 2) +0.71; (0.25, 8) +1.16, -10 FPTS; no m_coin floor
+  +1.05, -17 FPTS; floor 0 +1.16; stream gain 0 +1.02, 30 +0.74. Spread favours bolder bounds (x8 +1.70, no floor +1.87)
+  at -31..-36 FPTS; kept (0.25, 4) as the best on both. Read it as an upper-ish estimate, about +0.2 wins a season: the CIs
+  treat overlapping trial windows as independent and n4 was picked from 8 variants; the sim has no positions, no
+  opponent streaming, no 2-week matchups or playoffs, and knows each opponent's strength exactly. The Courtside week it
+  was built for (wk9, a coin-flip opponent) did not move (63.6% either way): with 2-3 droppable spots the week's own 5 claims already fill
+  them; spots, not claims, bind.
+- **Continued plans (2026-12-10):** the next-week card and chains carry the week before's drops as bans (`carried_bans`: a
+  drop is unaddable `DROP_WAIVER_DAYS` 3 days; the chain re-added Grimes the day after dropping him), and in a week that
+  starts after today a player whose ESPN return date is on or before its first day (and not already past: a passed date
+  with him still Out is stale) is not IL-parkable on today's Yahoo tag (`Week.return_dates`, `build_instance(clear_returned=)`,
+  week plan only: the trade finder keeps the tag; Paul Reed, back Dec 13, sat in IL for free through two weeks of plans).
+  Taken as certain: a date that slips makes the next-week card activate or drop him.
+- **Each week is judged on its own (owner 2026-11-08):** claims reset every week with no carry-over, so a week's plan is the
+  ILP for that week (+ the stakes-weighted keep value) and the page shows it with the NEXT week's plan under it
+  (`after=previous`). Pick another week in the dropdown and the card shows that week + the one after.
 - **Market rule (owner 2026-11-08):** market = the best free agent NOT on waivers by FPTS/g (Wagler 26.3, 2026-11-08), band = market
   minus the `claims_per_week`-th best (2.4-3.0), cutoff = market + band. (1) A player on waivers above the cutoff (PJ Washington 33.5)
   is wanted by other teams: the plan still adds him (from his clearing date) but the transaction carries `bid: true` and the card shows
