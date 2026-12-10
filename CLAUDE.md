@@ -45,6 +45,9 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - **Terse UI, expert user** (owner 2026-12-08, after stripping over-explaining out of every feature): a page shows actions and
   the numbers that decide them. No intro paragraphs, no footnotes on the method, no sentence restating what a control does,
   tooltips a few words. Method and caveats go in `.claude/docs`, never on the page.
+- **Claims are use-or-lose per matchup week** (Courtside 5, no carry-over; owner 2026-12-10). Never advise "saving"
+  claims for a later week. To prepare for a tough opponent, spend the week BEFORE's late claims on players for his week:
+  they start it on the roster and that week's own 5 claims stream on top.
 - **Multi-league.** Rules, teams, rosters, undroppable flags and schedules belong to a league;
   every league-scoped query filters by it. Requests pick it with the `X-League` header. Never
   reintroduce league constants in `fantasy_config.py` (it holds NBA-wide settings only).

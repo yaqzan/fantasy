@@ -108,6 +108,10 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
   stay free agents in the DB until synced) with its own 5 claims. A future week has no "Do today" (`days[].today` only for the
   real today). Tried and removed the same day: a "claims for this week + next" box (`last_days.py`, a greedy search judging each
   claim on both weeks) that duplicated the two plan cards and contradicted the plan.
+- **Claims are use-or-lose (owner 2026-12-10):** never tell the owner to "save" claims for a later matchup. The way to load up
+  for a hard opponent is the previous week's late claims (stash players with a big schedule in his week). The keep value only
+  does this generically (next week x1, opponent-blind); an opponent-specific stash is a manual scenario: weight that week's
+  keep higher in the week before and chain the plans (`.horizon/courtside-standings-2026-12-08/stash_chain.py`).
 - **Each week is judged on its own (owner 2026-11-08):** claims reset every week with no carry-over, so a week's plan is the plain
   ILP for that week (+ the keep value) and the page shows it with the NEXT week's plan under it (`after=previous`: continues from
   this week's end state, its own 5 claims). Tried and removed the same day: candidate plans judged on this week + next week's
