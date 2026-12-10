@@ -189,6 +189,9 @@ stats) is shared by all leagues.
   of it among the previous step's top 30, until nothing helps. Exhaustive claim combinations
   (5 of 150) are out of reach. ~0.4 s per league-week. `/api/analyze?add=&drop=` (repeatable) is
   the what-if; `moves=true` adds the best pickups.
+- **Pickups per week are the league's own** (`claims_per_week`: Courtside 5, WSOP 1, Guillotine 1) and use-or-lose: they
+  reset each week, none carry over (owner 2026-12-10). Never advise "saving" one for a later week; to load up for a hard
+  opponent, spend the week before's late pickups on players with a big schedule in his week.
   Yahoo daily points leagues (Courtside) also get a **week plan** from an ILP (`claim_planner.py`, `/api/plan`): IL
   moves, the freeze and waiver locks included; `best_moves` stays for the CLI and other leagues. lineup-optimizer.md "Week plan".
 - **Stage plan** (`plan_stage`, `/api/stage-plan`, `python lineup_optimizer.py <league> proj false true`): guillotine
