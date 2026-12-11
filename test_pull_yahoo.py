@@ -4,7 +4,9 @@
 """
 import xml.etree.ElementTree as ET
 
-from pull_yahoo import parse_rosters, parse_slots
+from datetime import date
+
+from pull_yahoo import parse_bids, parse_rosters, parse_slots, parse_waiver_rules
 
 NS = 'xmlns="http://fantasysports.yahooapis.com/fantasy/v2/base.rng"'
 
@@ -56,3 +58,31 @@ def test_injured_list_slot_and_weekly_adds():
     [team] = parse_rosters(ET.fromstring(xml.encode()))
     assert (team['adds_used'], team['adds_week']) == (4, 1)
     assert [p['il'] for p in team['players']] == [False, True]
+
+
+def test_faab_balance_priority_and_waiver_rules():
+    xml = f"""<fantasy_content {NS}><league><teams><team><team_id>1</team_id><name>T</name>
+      <waiver_priority>6</waiver_priority><faab_balance>68</faab_balance><roster><players/></roster></team></teams>
+      <settings><waiver_type>FR</waiver_type><uses_faab>1</uses_faab><waiver_time>2</waiver_time>
+      <max_weekly_adds>5</max_weekly_adds></settings></league></fantasy_content>"""
+    root = ET.fromstring(xml.encode())
+    [team] = parse_rosters(root)
+    assert (team['faab_balance'], team['waiver_priority']) == (68, 6)
+    assert parse_waiver_rules(root) == {'tiebreak': 'priority', 'min_bid': 0, 'claims_per_week': 5, 'period_days': 2,
+                                        'uses_faab': True}
+
+
+def test_winning_bids_only_waiver_adds_on_the_eastern_date():
+    # 1796871600 = 2026-12-10 03:00 UTC = Dec 9 22:00 Eastern: the claim's day is Dec 9
+    def tx(status, bid, ts, players):
+        return (f"<transaction><type>add/drop</type><status>{status}</status><timestamp>{ts}</timestamp>"
+                + (f"<faab_bid>{bid}</faab_bid>" if bid is not None else '') + f"<players>{players}</players></transaction>")
+    add = ("<player><name><full>Christian Braun</full></name><transaction_data><type>add</type>"
+           "<source_type>waivers</source_type><destination_team_key>478.l.1.t.11</destination_team_key></transaction_data></player>")
+    drop = ("<player><name><full>Jordan Poole</full></name><transaction_data><type>drop</type>"
+            "<source_type>team</source_type></transaction_data></player>")
+    fa_add = add.replace('waivers', 'freeagents')
+    xml = (f"<fantasy_content {NS}><league><transactions>" + tx('successful', 26, 1796871600, add + drop)
+           + tx('successful', 0, 1796871600, fa_add) + tx('failed', 30, 1796871600, add) + tx('successful', None, 1796871600, add)
+           + "</transactions></league></fantasy_content>")
+    assert parse_bids(ET.fromstring(xml.encode())) == [{'player': 'Christian Braun', 'bid': 26, 'day': date(2026, 12, 9), 'team_id': '11'}]

@@ -110,9 +110,15 @@ DEFAULT_SETTINGS = {
                                           # fit to the league's past drafts (1 = linear)
               'order': []},               # snake: team abbreviations in round-1 order (even rounds reverse);
                                           # pull_yahoo.py draft fills it once the platform sets it
+    # Pickup rules, synced from the platform (pull_yahoo.py sync, pull_fantrax.py rosters). Pickups (free agents and
+    # waiver claims alike, on both platforms) count against `claims_per_week`, use-or-lose: none carry over.
     'waivers': {'claims_per_week': 1,
                 'faab_budget': 0,             # free agent auction budget for the season (0 = no FAAB)
-                'faab_per_stage': 0},         # FAAB wins allowed per elimination stage (0 = no limit)
+                'faab_per_stage': 0,          # FAAB wins allowed per elimination stage (0 = no limit; a league rule)
+                'period_days': 2,             # days a dropped player sits on waivers (Yahoo waiver_time; he clears the day after)
+                'tiebreak': 'priority',       # equal bids: 'priority' = the better waiver priority wins (Yahoo's rolling
+                                              # list), 'standings' = the lower-ranked team (Fantrax)
+                'min_bid': 0},                # smallest bid the platform takes ($)
     # Guillotine: the season is split into stages of consecutive matchup weeks; after each stage
     # but the last, the `per_stage` teams with the worst record over it are eliminated and their
     # players become free agents. Empty `stage_weeks` = an ordinary league.
@@ -197,6 +203,8 @@ def validate_settings(settings):
         s['waivers']['claims_per_week'] = int(s['waivers']['claims_per_week'] or 0)
         s['waivers']['faab_budget'] = int(s['waivers']['faab_budget'] or 0)
         s['waivers']['faab_per_stage'] = int(s['waivers']['faab_per_stage'] or 0)
+        s['waivers']['period_days'] = int(s['waivers']['period_days'] or 0)
+        s['waivers']['min_bid'] = int(s['waivers']['min_bid'] or 0)
         s['elimination']['per_stage'] = int(s['elimination']['per_stage'] or 0)
         stage_weeks = s['elimination']['stage_weeks'] or []
         if isinstance(stage_weeks, str):  # "3,3,3,2" from a text field
@@ -244,6 +252,8 @@ def validate_settings(settings):
         raise ValueError(f'the elimination stages cover {sum(stage_weeks)} weeks but the schedule has {len(schedule)}')
     if stage_weeks and s['num_teams'] - s['elimination']['per_stage'] * (len(stage_weeks) - 1) < 1:
         raise ValueError('eliminations run out of teams before the last stage')
+    if s['waivers']['tiebreak'] not in ('priority', 'standings'):
+        raise ValueError("waiver tiebreak must be 'priority' or 'standings'")
     s['my_team'] = (s['my_team'] or '').strip()
     return s
 
@@ -271,6 +281,7 @@ class LeagueConfig:
     budget = property(lambda self: self.settings['draft']['budget'] or 200)
     price_exponent = property(lambda self: self.settings['draft']['price_exponent'])
     claims_per_week = property(lambda self: max(self.settings['waivers']['claims_per_week'], 1))
+    waivers = property(lambda self: dict(self.settings['waivers']))
     stage_weeks = property(lambda self: list(self.settings['elimination']['stage_weeks']))
     is_guillotine = property(lambda self: bool(self.settings['elimination']['stage_weeks']))
 

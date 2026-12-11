@@ -17,6 +17,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - `python pull_api_data.py [--season 2025-26 --force]` - schedule, standings, rosters, stats, techs (in season it runs itself after each night; ESPN folds each final game in first: ops.md)
 - `python pull_technical_fouls.py` - play-by-play tech scan alone (~3s per new game)
 - `python pull_api_data.py --rosters --season 2026-27` - teams from next season's rosters, stats untouched
+- `python pull_api_data.py --trade "<player>" "<NBA team>"` - a reported trade before NBA's rosters show it (kept until they do)
 - `python pull_history.py` then `python pull_projections.py` - history, then our model + ESPN projections
 - `python import_projections.py players|teams <csv> [--source X]` - load another projection source
 - `python pull_fantrax.py projections|techs --league <fantrax id>` - Fantrax projections / past techs (saved login)
@@ -45,6 +46,9 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - **Terse UI, expert user** (owner 2026-12-08, after stripping over-explaining out of every feature): a page shows actions and
   the numbers that decide them. No intro paragraphs, no footnotes on the method, no sentence restating what a control does,
   tooltips a few words. Method and caveats go in `.claude/docs`, never on the page.
+- **Pickup advice comes from the model** (owner 2026-12-11): an add, drop or FAAB bid I recommend is the planner's
+  (`/api/plan`, `claim_planner.py`, `/api/pickups`) with its price (`waiver_bids.py`), not a hand ranking. Context (role,
+  injury, a trade) goes into the data the model reads (`--trade`, statuses), then re-run it.
 - **Multi-league.** Rules, teams, rosters, undroppable flags and schedules belong to a league;
   every league-scoped query filters by it. Requests pick it with the `X-League` header. Never
   reintroduce league constants in `fantasy_config.py` (it holds NBA-wide settings only).

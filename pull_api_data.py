@@ -164,8 +164,30 @@ def update_team_rosters(season=SEASON):
 
     if rostered_ids:
         Player.update(team=None).where(Player.id.not_in(list(rostered_ids))).execute()
+    for player in Player.select().where(Player.team_pending.is_null(False)):   # reported trades NBA hasn't processed
+        if player.team == player.team_pending:
+            print(f'{player.name}: NBA now lists the trade to {player.team_pending}')
+            player.team_pending = None
+        else:
+            print(f'{player.name}: kept on {player.team_pending} (pending trade; NBA still has {player.team})')
+            player.team = player.team_pending
+            rostered_players.add(player.name)
+        player.save()
 
     return rostered_players
+
+
+def record_trade(name, team):
+    """A reported trade, before NBA's rosters show it: the player's team now, kept through roster pulls until NBA agrees."""
+    teams_full = {t['full_name'] for t in teams.get_teams()}
+    if team not in teams_full:
+        raise SystemExit(f'{team!r} is not an NBA team name ({", ".join(sorted(teams_full))})')
+    player = Player.get_or_none(Player.name == name)
+    if player is None:
+        raise SystemExit(f'no player named {name!r}')
+    print(f'{player.name}: {player.team} -> {team} (pending until NBA lists it)')
+    player.team = player.team_pending = team
+    player.save()
 
 def pull_times_blocked(season=SEASON):
     """{player id: (season, last 3, last 5, last 10) times blocked}. The game logs have no BLKA column;
@@ -346,8 +368,13 @@ if __name__ == '__main__':
     parser.add_argument('--games', type=int, default=1, help='games expected on --after-games')
     parser.add_argument('--scores', nargs='*', metavar='HIGH-LOW',
                         help="ESPN's final score of each game on --after-games: the log must add up to them before it is trusted")
+    parser.add_argument('--trade', nargs=2, metavar=('PLAYER', 'TEAM'), action='append',
+                        help='a reported trade NBA has not processed: "Jordan Poole" "Brooklyn Nets" (repeatable)')
     args = parser.parse_args()
-    if args.after_games:
+    if args.trade:
+        for name, team in args.trade:
+            record_trade(name, team)
+    elif args.after_games:
         import sys
         if not night_is_in(datetime.strptime(args.after_games, '%Y-%m-%d').date(), args.games, args.season, args.scores):
             sys.exit(NOT_YET)

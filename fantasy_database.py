@@ -26,6 +26,9 @@ class Player(BaseModel):
     id = IntegerField(primary_key=True)
     name = CharField()
     team = CharField(null=True)
+    # A reported trade NBA's rosters don't show yet (`pull_api_data.py --trade`): the roster pull keeps `team` on it until
+    # NBA agrees, then clears it.
+    team_pending = CharField(null=True)
     fga = IntegerField(null=True)
     fgm = IntegerField(null=True)
     fta = IntegerField(null=True)
@@ -161,6 +164,9 @@ class FantasyTeam(BaseModel):
     # Pickups the platform counts this team has made in its week `adds_week` (the league's week number), pull_yahoo.py sync.
     adds_used = IntegerField(null=True)
     adds_week = IntegerField(null=True)
+    # FAAB left and waiver priority (1 = first), from the platform's hourly sync; None = not synced / not shown.
+    faab_balance = IntegerField(null=True)
+    waiver_priority = IntegerField(null=True)
 
     class Meta:
         table_name = 'fantasy_teams'
@@ -486,6 +492,22 @@ class TradeOffer(BaseModel):
         primary_key = CompositeKey('league', 'key')
 
 
+class WaiverBid(BaseModel):
+    """A winning waiver bid this season (the platforms show no losing bids): who paid what for whom, and when.
+    waiver_bids.py prices a bid from them."""
+    league = CharField(max_length=64, column_name='league_id')
+    team = ForeignKeyField(FantasyTeam, column_name='fantasy_team_id', object_id_name='team_id', null=True, on_delete='SET NULL')
+    team_name = CharField()
+    player = ForeignKeyField(Player, column_name='player_id', null=True)
+    player_name = CharField()
+    bid = IntegerField()
+    day = DateField()
+
+    class Meta:
+        table_name = 'waiver_bids'
+        indexes = ((('league', 'player_name', 'day'), True),)
+
+
 ALL_MODELS = [Team, Player, Game, League, FantasyTeam, FantasyTeamPlayer, LeaguePlayerFlag, TechnicalFoul,
               ScannedGame, DailyPlayerStats, PlayerSeason, PlayerProjection, ProjectionAdjustment, TeamProjection,
-              GameLine, PreseasonLine, NbaLineup, RotationPick, InjuryReport, DepthChart, TradeOffer]
+              GameLine, PreseasonLine, NbaLineup, RotationPick, InjuryReport, DepthChart, TradeOffer, WaiverBid]

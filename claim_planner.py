@@ -915,7 +915,7 @@ ASSUMPTIONS = [
     'A player is worth his next two weeks too (keep: his FPTS per game above a free agent you could claim '
     'instead who fills one of his positions, x the games he should play): a drop gives it up, an add gains it. '
     'A week whose matchup is closer than this one counts more (up to 4x), a decided one less.',
-    'A dropped player cannot be added by anyone for 3 days.',
+    'A dropped player cannot be added by anyone for {drop_days} days.',
     'IL takes only OUT players. A healthy player left in IL freezes the lineup and blocks adds until he is activated, '
     'and activating him needs an open active spot.',
     'Only starters score; the bench covers absent starters (each player plays 86% of his games).',
@@ -1070,6 +1070,8 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
     none = score_judge(inst, Plan(), week)
     import daily_leaders
     today_iso = daily_leaders.nba_today().isoformat()   # a week not started yet has no "today": its first day is just a day
+    import waiver_bids
+    bids = waiver_bids.prices(lg, [m['player'] for m in plan.moves if m['type'] == 'add' and m['player'] in inst.contested])
     days, n_add = [], 0
     for t, day in enumerate(inst.days):
         tx = []
@@ -1079,7 +1081,8 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
             n_add += m['type'] == 'add'
             d = inst.players.get(m['player'])
             tx.append({'type': m['type'], 'player': m['player'], 'note': _note(inst, m, n_add),
-                       'bid': m['type'] == 'add' and m['player'] in inst.contested,
+                       # a contested add is a FAAB bid: {bid, tops, by, left} (waiver_bids.prices); True = no FAAB to price
+                       'bid': (bids.get(m['player']) or True) if m['type'] == 'add' and m['player'] in inst.contested else False,
                        'keep': round(d.keep, 1) if d and m['type'] in ('add', 'drop') else None})
         days.append({'date': day, 'frozen': bool(plan.frozen[t]), 'today': t == 0 and day == today_iso, 'transactions': tx})
     warnings = []
@@ -1106,7 +1109,7 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
         # the keep weeks' matchups and how much a point there counted against one this week (ratio; 1 = the default)
         'stakes': {'win_chance': round(judged['p_win'], 4), 'weeks': stake['weeks']} if stake else None,
         'days': days, 'do_today': days[0]['transactions'],
-        'warnings': warnings, 'assumptions': ASSUMPTIONS,
+        'warnings': warnings, 'assumptions': [a.format(drop_days=lg.waivers['period_days'] + 1) for a in ASSUMPTIONS],
         'solver': {'solves': plan.meta['solves'], 'solve_s': plan.meta['total_s'], 'dstar': plan.meta['dstar'],
                    'search': plan.meta['search'], 'budget_hit': plan.meta['budget_hit'],
                    'pool': len(inst.free_agents()), 'seconds': round(time.time() - started, 2)},
@@ -1118,17 +1121,15 @@ _plans_lock = threading.Lock()
 _key_locks = {}
 
 
-DROP_WAIVER_DAYS = 3   # a dropped player is unaddable this many days (Yahoo waivers)
-
-
-def carried_bans(payload):
+def carried_bans(payload, lg):
     """{player: first day he can be claimed again} for the drops a plan payload makes: a continued plan (next week) must
-    not re-add the week before's late drops (2026-12-10: the chain re-added Grimes the day after dropping him)."""
+    not re-add the week before's late drops (2026-12-10: the chain re-added Grimes the day after dropping him). A drop
+    sits on waivers `period_days` and clears the day after (Yahoo 2: dropped Dec 10, claimable Dec 13)."""
     out = {}
     for d in payload.get('days') or []:
         for x in d['transactions']:
             if x['type'] == 'drop':
-                out[x['player']] = date.fromisoformat(d['date']) + timedelta(days=DROP_WAIVER_DAYS)
+                out[x['player']] = date.fromisoformat(d['date']) + timedelta(days=lg.waivers['period_days'] + 1)
     return out
 
 
@@ -1150,7 +1151,7 @@ def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponen
             before = cached_week_plan(lg, timeframe, *after)
             if before.get('supported'):
                 roster_il = (before['end_roster']['roster'], before['end_roster']['il'])
-                banned = carried_bans(before)
+                banned = carried_bans(before, lg)
         result = week_plan(lg, timeframe, week_start, week_end, opponent, roster_il, banned)
         if roster_il:
             result['continues_from'] = after[0].isoformat() if hasattr(after[0], 'isoformat') else str(after[0])

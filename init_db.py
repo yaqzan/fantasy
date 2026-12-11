@@ -62,6 +62,11 @@ def upgrade_schema(DB):
             ops.append(migrator.add_column('rotation_picks', col, FloatField(null=True)))
     if 'il' not in {c.name for c in DB.get_columns('fantasy_team_players')}:
         ops.append(migrator.add_column('fantasy_team_players', 'il', BooleanField(default=False)))
+    for col in ('faab_balance', 'waiver_priority'):
+        if col not in team_cols:
+            ops.append(migrator.add_column('fantasy_teams', col, IntegerField(null=True)))
+    if 'team_pending' not in player_cols:
+        ops.append(migrator.add_column('players', 'team_pending', CharField(max_length=255, null=True)))
     if 'released_roster' not in team_cols:
         ops.append(migrator.add_column('fantasy_teams', 'released_roster', TextField(null=True)))
     if 'fantrax_team_id' in team_cols and 'platform_team_id' not in team_cols:  # named for Fantrax until Yahoo

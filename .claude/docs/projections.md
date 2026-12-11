@@ -206,6 +206,11 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   **Traded mid-season** (2026-12-08): games for a team other than his latest game's weigh x0.25 on the minutes clock and x0.5
   on the rates clock (`inseason.OLD_TEAM_MIN/RATE`; `game_lines.team` per game). Traded players' error .254 -> .230 [-.041,-.012],
   FPTS MAE 4.65 -> 4.50 [-.38,+.05] (n=148, 2023-25); refits before each test season picked .1-.25 / .5. Nobody else moves.
+  **A reported trade NBA hasn't processed** (2026-12-11): `pull_api_data.py --trade "<player>" "<team>"` sets `players.team`
+  and `team_pending`; every roster pull keeps him there until NBA's roster agrees, then clears it. The role-minutes model and
+  the planner read `players.team`, so his games and teammates are the new team's at once (Murphy/Poole to BKN: 34.2 / 23.9 min
+  vs H 33.5 / 22.4). Gap: the old team's teammates don't inherit his minutes and the new team's aren't squeezed (the role
+  model has no trade channel; MPJ/Mann's BKN minutes simply leave); the minutes/rates clocks reweight only once he plays.
   The old form (per stat `(K x prior + games + R x last 10) / (K + n + R x n10)`, 2026-10-24) is the "live" column above; before it,
   a "Recent form" default (half season, half last 10, no prior) was 25-59% worse than either.
 - **Running projection v2 (2026-12-08; research `.horizon/running-projection-v2/`: NOTES.md has the table, out/f*.md the runs).**

@@ -16,6 +16,15 @@ const TX = {
 // The week plan (claim_planner.py via /api/plan): every add, drop and IL move left this week. Rolling: only today's
 // moves are firm, the rest is re-made each morning. Loads on its own after the page (`ready`), so it never delays
 // it, and hides itself where the planner does not apply (supported: false).
+// A contested add is a FAAB bid: what the room pays for his level, and what beats every rival's top bid so far
+// (waiver_bids.py). bid === true: nothing to price from (no FAAB synced).
+const BidChip = ({ bid }) => {
+  const priced = typeof bid === 'object';
+  const label = !priced ? 'bid' : bid.bid != null ? `bid $${bid.bid}` : `bid ≤$${bid.tops}`;
+  const title = priced ? `Beats every top so far: $${bid.tops} (${bid.by})${bid.left != null ? `, you have $${bid.left}` : ''}` : 'FAAB bid';
+  return <span className="ml-1 rounded px-1 border border-yellow-500/60 bg-yellow-500/15 text-yellow-300" title={title}>{label}</span>;
+};
+
 const WeekPlan = ({ week, statType, ready, title = 'Week plan', afterPrevious = false }) => {
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState(null);
@@ -69,7 +78,7 @@ const WeekPlan = ({ week, statType, ready, title = 'Week plan', afterPrevious = 
                   {day.transactions.map((tx, i) => (
                     <span key={i} className={`rounded px-1.5 py-0.5 break-words min-w-0 ${TX[tx.type].cls}`} title={tx.note}>
                       {TX[tx.type].label} <PlayerName name={tx.player} />
-                      {tx.bid && <span className="ml-1 rounded px-1 border border-yellow-500/60 bg-yellow-500/15 text-yellow-300" title="On waivers and wanted by other teams: this is a FAAB bid. If you lose it the plan is re-made.">bid</span>}
+                      {tx.bid && <BidChip bid={tx.bid} />}
                     </span>
                   ))}
                   {!day.transactions.length && !day.frozen && !day.today && <span className="text-gray-500 py-0.5">-</span>}

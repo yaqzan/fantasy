@@ -29,8 +29,10 @@ Dry run unless --apply. What --apply writes, all scoped to that league:
   which the lineup slots use instead of NBA's G/F/C.
 - can't cut: Yahoo's undroppable players are flagged undroppable. A flag set here by hand is never
   cleared (reported as a conflict instead).
+- waivers: the league's `waivers` rules (weekly adds, waiver days), each team's FAAB balance and waiver
+  priority, and every winning bid (`waiver_bids`); leagues.md "Waivers and FAAB".
 The league's starting slots are compared with Yahoo's roster positions and only reported: the
-league settings are the owner's.
+league settings are the owner's (bar the waiver rules above, which are Yahoo's).
 `draft` stores the round-1 order (Yahoo `draft_position`, once set) in settings draft.order and puts
 each drafted player on his team (Yahoo wins for a drafted player; an undrafted hand entry stays).
 Read-only on Yahoo's side.
@@ -194,14 +196,55 @@ def _owner(team):
     return '' if nick.startswith('--') else nick
 
 
+def _int(node, path):
+    text = _text(node, path)
+    return int(text) if text.lstrip('-').isdigit() else None
+
+
 def parse_rosters(root):
-    """[{team_id, name, players: [parse_player], adds_used, adds_week}] from /league/<key>/teams/roster; adds are the
-    pickups Yahoo counts for the team in that week number (its weekly limit is a league setting)."""
+    """[{team_id, name, players: [parse_player], adds_used, adds_week, faab_balance, waiver_priority}] from
+    /league/<key>/teams/roster; adds are the pickups Yahoo counts for the team in that week number (its weekly limit is a
+    league setting)."""
     return [{'team_id': _text(team, 'y:team_id'), 'name': _text(team, 'y:name'), 'owner': _owner(team),
-             'adds_used': int(_text(team, 'y:roster_adds/y:value') or 0) if _text(team, 'y:roster_adds/y:value') else None,
-             'adds_week': int(_text(team, 'y:roster_adds/y:coverage_value') or 0) or None,
+             'adds_used': _int(team, 'y:roster_adds/y:value'),
+             'adds_week': _int(team, 'y:roster_adds/y:coverage_value') or None,
+             'faab_balance': _int(team, 'y:faab_balance'), 'waiver_priority': _int(team, 'y:waiver_priority'),
              'players': [parse_player(p) for p in team.findall('y:roster/y:players/y:player', NS)]}
             for team in root.iter(f"{{{NS['y']}}}team")]
+
+
+def parse_waiver_rules(root):
+    """Our `waivers` settings from /league/<key>/settings: weekly pickups (max_weekly_adds; FA and waiver adds share it),
+    days on waivers, FAAB on/off. Yahoo's FAAB ties go to the rolling waiver priority. Keys Yahoo leaves out are left out."""
+    st = root.find('.//y:settings', NS)
+    if st is None:
+        return {}
+    out = {'tiebreak': 'priority', 'min_bid': 0}
+    if _int(st, 'y:max_weekly_adds') is not None:
+        out['claims_per_week'] = _int(st, 'y:max_weekly_adds')
+    if _int(st, 'y:waiver_time') is not None:
+        out['period_days'] = _int(st, 'y:waiver_time')
+    if _text(st, 'y:uses_faab'):
+        out['uses_faab'] = _text(st, 'y:uses_faab') == '1'
+    return out
+
+
+def parse_bids(root):
+    """Winning waiver bids [{player, team_id, bid, day}] from /league/<key>/transactions;type=add (adds from waivers that
+    carry a faab_bid; Yahoo lists no losing bids). day = the ET date the claim processed."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    out = []
+    for tx in root.iter(f"{{{NS['y']}}}transaction"):
+        bid = _int(tx, 'y:faab_bid')
+        if bid is None or _text(tx, 'y:status') != 'successful':
+            continue
+        day = datetime.fromtimestamp(int(_text(tx, 'y:timestamp')), ZoneInfo('America/New_York')).date()
+        for p in tx.findall('y:players/y:player', NS):
+            if (_text(p, 'y:transaction_data/y:type'), _text(p, 'y:transaction_data/y:source_type')) == ('add', 'waivers'):
+                out.append({'player': _text(p, 'y:name/y:full'), 'bid': bid, 'day': day,
+                            'team_id': _text(p, 'y:transaction_data/y:destination_team_key').rsplit('.t.', 1)[-1]})
+    return out
 
 
 def parse_players(root):
@@ -345,6 +388,7 @@ def sync_my_team(league, ttl=60):
 
 
 def sync(yahoo_league, apply):
+    import waiver_bids
     from fantasy_database import DB, FantasyTeam, FantasyTeamPlayer, LeaguePlayerFlag, Player
     from fantasy_team_helper import set_league_flags, league_team_ids
     from leagues import list_leagues
@@ -356,7 +400,9 @@ def sync(yahoo_league, apply):
     key = f'nba.l.{yahoo_league}'
     rosters = parse_rosters(fetch(f'league/{key}/teams/roster'))
     free = available_players(key)
-    yahoo_slots = parse_slots(fetch(f'league/{key}/settings'))
+    settings_root = fetch(f'league/{key}/settings')
+    yahoo_slots = parse_slots(settings_root)
+    waiver_bids.sync_rules(league, parse_waiver_rules(settings_root), apply)
     ids = name_index()
     players_by_id = {p.id: p for p in Player.select(Player.id, Player.name)}
     stored_status = {p.id: p.injury_status for p in Player.select(Player.id, Player.injury_status)}
@@ -385,8 +431,9 @@ def sync(yahoo_league, apply):
             if apply and yt.get('owner') and team.owner_name != yt['owner']:
                 team.owner_name = yt['owner']
                 team.save()
-            if apply and (team.adds_used, team.adds_week) != (yt['adds_used'], yt['adds_week']):
-                team.adds_used, team.adds_week = yt['adds_used'], yt['adds_week']
+            now = (yt['adds_used'], yt['adds_week'], yt['faab_balance'], yt['waiver_priority'])
+            if apply and (team.adds_used, team.adds_week, team.faab_balance, team.waiver_priority) != now:
+                team.adds_used, team.adds_week, team.faab_balance, team.waiver_priority = now
                 team.save()
             if team.platform_team_id != yt['team_id'] or team.name != yt['name']:
                 changes += 1
@@ -466,6 +513,9 @@ def sync(yahoo_league, apply):
         if kept:
             print(f'  flagged undroppable here but not on Yahoo (kept, yours): {", ".join(sorted(kept)[:10])}')
         changes += position_changes + undroppable_adds
+    teams_by_yahoo = {t.platform_team_id: t for t in FantasyTeam.select().where(FantasyTeam.league == league.id)}
+    waiver_bids.store(league, [dict(b, team=teams_by_yahoo.get(b['team_id'])) for b in parse_bids(fetch(f'league/{key}/transactions;type=add'))],
+               ours, apply)
     if unmatched:
         print(f'  {len(unmatched)} Yahoo names with no NBA player here: {", ".join(sorted(unmatched)[:12])}'
               + ('' if len(unmatched) <= 12 else ' ...'))

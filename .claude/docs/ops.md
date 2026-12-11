@@ -16,7 +16,7 @@
   `ops/windows/logs/fantrax.log`. Needs Firefox logged in to fantrax.com (the login is re-read from it).
 - **Yahoo rosters task** "Fantasy Yahoo Rosters", hourly, current user (`ops/windows/install-yahoo-task.ps1 -League <n>`):
   `pull_yahoo.py sync --league <n> --apply`, log `ops/windows/logs/yahoo.log`. Yahoo has no transaction feed here, so each run
-  makes rosters, positions, can't-cut flags, injured-list slots (`fantasy_team_players.il`) and the weekly pickups used (`fantasy_teams.adds_used` / `adds_week`, Yahoo's `roster_adds`) Yahoo's. Needs the Yahoo app keys or Firefox signed in to Yahoo.
+  makes rosters, positions, can't-cut flags, injured-list slots (`fantasy_team_players.il`), the weekly pickups used (`fantasy_teams.adds_used` / `adds_week`, Yahoo's `roster_adds`), the waiver rules, FAAB balances, waiver priority and winning bids Yahoo's (the Fantrax task does the same for its waiver data). Needs the Yahoo app keys or Firefox signed in to Yahoo.
 - **Lineup alert task** "Fantasy Lineup Alert", every 15 min, current user (`ops/windows/install-lineup-alert-task.ps1`):
   `lineup_alert.py --apply --log ops/windows/logs/lineup_alert.log` for every Yahoo daily-lineup league. Pharos push (source
   fantasy, channel digest) when a player whose game tips within 90 min sits on the bench while a max matching on Yahoo's

@@ -137,7 +137,7 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
   was built for (wk9, a coin-flip opponent) did not move (63.6% either way): with 2-3 droppable spots the week's own 5 claims already fill
   them; spots, not claims, bind.
 - **Continued plans (2026-12-10):** the next-week card and chains carry the week before's drops as bans (`carried_bans`: a
-  drop is unaddable `DROP_WAIVER_DAYS` 3 days; the chain re-added Grimes the day after dropping him), and in a week that
+  drop is unaddable `waivers.period_days` + 1 days (Yahoo 2 -> 3); the chain re-added Grimes the day after dropping him), and in a week that
   starts after today a player whose ESPN return date is on or before its first day (and not already past: a passed date
   with him still Out is stale) is not IL-parkable on today's Yahoo tag (`Week.return_dates`, `build_instance(clear_returned=)`,
   week plan only: the trade finder keeps the tag; Paul Reed, back Dec 13, sat in IL for free through two weeks of plans).
@@ -149,7 +149,7 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
   minus the `claims_per_week`-th best (2.4-3.0), cutoff = market + band. (1) A player on waivers above the cutoff (PJ Washington 33.5)
   is wanted by other teams: the plan still adds him (from his clearing date) but the transaction carries `bid: true` and the card shows
   a yellow "bid" chip: in a FAAB league (Courtside, budget 100) the owner claims him with a bid, and a lost bid just means the next
-  re-plan. The app does NOT track the FAAB balance or other teams' bids, so it suggests no amount (open). An earlier version excluded such
+  re-plan. Since 2026-12-11 the chip carries a price (`bid $X`, tooltip the $ that beats every rival's top bid so far and whose: leagues.md "Waivers and FAAB"); `bid` stays True where nothing is synced to price from. An earlier version excluded such
   players from the plan ("someone scoops him") and then listed them in a "waiver watch" box; the owner pointed out a bid can win, so
   both were removed. (2) Owned players above the cutoff are undroppable in the plan (Paul Reed 30.5 was being dropped). Since 2026-12-08 my own DB
   roster uses `keepers.keep_rule` instead (the cutoff, ~30, protected streamers like Green); everyone else keeps the cutoff: the

@@ -14,7 +14,8 @@
 
     python pull_fantrax.py teams --league <fantrax league id> [--apply]
 - rosters: print Fantrax transactions not seen before, then make each team's roster exactly
-  Fantrax's (teams by Fantrax team id; a kept or traded player keeps his draft price). No --league
+  Fantrax's (teams by Fantrax team id; a kept or traded player keeps his draft price), and sync the
+  waiver rules, each team's claim budget left and every winning bid (leagues.md "Waivers and FAAB"). No --league
   = every Fantrax league with a platform_league_id. The "Fantasy Fantrax Rosters" task runs it
   hourly with --apply (ops/windows/install-fantrax-task.ps1).
 
@@ -24,6 +25,7 @@ Read-only on Fantrax. If Fantrax rejects the saved login, it is re-read from Fir
 """
 import threading
 import argparse
+import re
 import json
 import os
 import pickle
@@ -311,7 +313,7 @@ TX_SEEN = os.path.join(ROOT, '.cache', 'fantrax_transactions_seen.json')
 
 
 def transactions(s, fantrax_league_id):
-    """Fantrax's transaction log, oldest first: [{id, date, text}]. Claims/drops and trades are
+    """Fantrax's transaction log, oldest first: [{id, date, day, team, team_id, text, bids: [(player, $)]}]. Claims/drops and trades are
     separate views. A set's first row carries the date (and a claim's team); its other rows only
     their player. Trade rows each name the player's from and to team."""
     from datetime import datetime
@@ -323,16 +325,59 @@ def transactions(s, fantrax_league_id):
             if row.get('executed') is False or row.get('deleted'):
                 continue
             cells = {c.get('key'): c.get('content') for c in row.get('cells', [])}
-            tx = sets.setdefault(row['txSetId'], {'id': row['txSetId'], 'date': None, 'team': None, 'moves': []})
+            team_id = next((c.get('teamId') for c in row.get('cells', []) if c.get('key') == 'team'), None)
+            tx = sets.setdefault(row['txSetId'], {'id': row['txSetId'], 'date': None, 'team': None, 'team_id': None,
+                                                  'moves': [], 'bids': []})
             tx['date'] = tx['date'] or cells.get('date')
             tx['team'] = tx['team'] or cells.get('team')
+            tx['team_id'] = tx['team_id'] or team_id   # the permanent id: the name is the team's name back then
             name = row['scorer']['name']
+            if row.get('claimType') == 'WW' and row.get('transactionCode') == 'CLAIM' and _num(cells.get('bid') or '') is not None:
+                tx['bids'].append((name, int(_num(cells['bid']))))   # a won waiver bid
             tx['moves'].append(f"{name} {cells['from']} -> {cells['to']}" if view
                                else {'CLAIM': '+', 'DROP': '-'}.get(row.get('transactionCode'), f"{row.get('transactionCode')} ") + name)
     for tx in sets.values():
         tx['text'] = (f"{tx['team']}: " if tx['team'] else 'trade: ') + ', '.join(tx['moves'])
     when = lambda tx: datetime.strptime(tx['date'], '%a %b %d, %Y, %I:%M%p') if tx['date'] else datetime.min
+    for tx in sets.values():
+        tx['day'] = when(tx).date() if tx['date'] else None
     return sorted(sets.values(), key=when)
+
+
+def parse_rules(data):
+    """Our `waivers` settings from getLeagueRules: weekly claims (FA and waiver claims share the count), the bid
+    tiebreak, minimum bid, claim budget. Fantrax processes waivers on set days: no per-player waiver period."""
+    items = {}
+    def walk(node):
+        if isinstance(node, dict):
+            if 'label' in node and 'value' in node:
+                items.setdefault(node['label'], str(node['value']))
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(data)
+    dollars = lambda label: _num(items.get(label, '').replace('$', ''))   # noqa: E731
+    out = {}
+    m = re.match(r'\s*(\d+)', items.get('Max # of claims per week', ''))
+    if m:
+        out['claims_per_week'] = int(m.group(1))
+    if 'Bid tie-breaker' in items:
+        out['tiebreak'] = 'standings' if 'lowest ranked' in items['Bid tie-breaker'].lower() else 'priority'
+    if dollars('Minimum bid') is not None:
+        out['min_bid'] = int(dollars('Minimum bid'))
+    if dollars('Player claim budget') is not None:
+        out['faab_budget'] = int(dollars('Player claim budget'))
+    return out
+
+
+def claim_budget(roster_data):
+    """A team's claim budget left ($) from its getTeamRosterInfo answer, None when Fantrax shows none."""
+    for item in ((roster_data.get('miscData') or {}).get('salaryInfo') or {}).get('info') or []:
+        if item.get('key') == 'claimBudget':
+            return int(float(item.get('value') or 0))
+    return None
 
 
 _my_team_synced = {}   # league id -> time of the last one-team refresh
@@ -406,6 +451,8 @@ def sync_rosters(fantrax_league_id, apply):
     for tx in new:
         print(f"  {tx['date']}  {tx['text']}")
 
+    import waiver_bids
+    waiver_bids.sync_rules(league, parse_rules(call(s, fantrax_league_id, 'getLeagueRules')), apply)
     teams = list(FantasyTeam.select().where(FantasyTeam.league == league.id))
     team_ids = [t.id for t in teams]
     index = name_index()
@@ -419,6 +466,9 @@ def sync_rosters(fantrax_league_id, apply):
         if team.eliminated_stage:   # guillotine: Fantrax still lists cut teams (and lets them bid); they hold nobody here
             continue
         data = call(s, fantrax_league_id, 'getTeamRosterInfo', teamId=team.platform_team_id)
+        if apply and claim_budget(data) != team.faab_balance:
+            team.faab_balance = claim_budget(data)
+            team.save()
         want = {}
         for table in data['tables']:
             for row in table['rows']:
@@ -452,6 +502,10 @@ def sync_rosters(fantrax_league_id, apply):
                                              fantasy_team_name=team.name, price=price)
     if unmatched:
         print(f"  no NBA player here for: {', '.join(sorted(unmatched))}")
+    by_id = {t.platform_team_id: t for t in teams if t.platform_team_id}
+    waiver_bids.store(league, [{'player': name, 'bid': bid, 'day': tx['day'], 'team': by_id.get(tx['team_id']),
+                                'team_name': tx['team'] or ''} for tx in log if tx['day'] for name, bid in tx['bids']],
+                      lambda n: players.get(index.get(norm_name(n))), apply)
     if apply:
         seen[fantrax_league_id] = [tx['id'] for tx in log]
         os.makedirs(os.path.dirname(TX_SEEN), exist_ok=True)

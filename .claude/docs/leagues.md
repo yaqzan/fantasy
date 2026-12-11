@@ -191,7 +191,8 @@ stats) is shared by all leagues.
   the what-if; `moves=true` adds the best pickups.
 - **Pickups per week are the league's own** (`claims_per_week`: Courtside 5, WSOP 1, Guillotine 1) and use-or-lose: they
   reset each week, none carry over (owner 2026-12-10). Never advise "saving" one for a later week; to load up for a hard
-  opponent, spend the week before's late pickups on players with a big schedule in his week.
+  opponent, spend the week before's late pickups on players with a big schedule in his week. A free claim slot is not a free claim: off waivers
+  in a FAAB league it costs its bid too ("Waivers and FAAB").
   Yahoo daily points leagues (Courtside) also get a **week plan** from an ILP (`claim_planner.py`, `/api/plan`): IL
   moves, the freeze and waiver locks included; `best_moves` stays for the CLI and other leagues. lineup-optimizer.md "Week plan".
 - **Stage plan** (`plan_stage`, `/api/stage-plan`, `python lineup_optimizer.py <league> proj false true`): guillotine
@@ -264,8 +265,25 @@ stats) is shared by all leagues.
   teams alive** (`LeagueConfig.teams_alive` = `num_teams` less eliminated teams; ordinary leagues: `num_teams`): z-score
   pool, OVR, rest-of-season replacement, auction $ and Daily Leaders' scale (Daily Leaders and the player card share a 1-hour stats cache keyed on settings, so both lag an eliminate by up to an hour). Fewer
   teams = a shallower pool, so replacement rises and free agents' value / $ / ROS fall (2026-12-08, 10 of 14 alive: pool
-  252 -> 180, the top free agents' Z-VALUE about 1.1 lower; ranks barely move). Pickup gains (expected categories won) don't use the team count. `waivers.faab_budget` /
-  `faab_per_stage` are settings only: not shown, not enforced, spending isn't tracked.
+  252 -> 180, the top free agents' Z-VALUE about 1.1 lower; ranks barely move). Pickup gains (expected categories won) don't use the team count. `faab_per_stage` is a
+  settings-only league rule (not enforced).
+- **Waivers and FAAB (owner 2026-12-11: "a truly organized league setting and a competent model", after a FAAB re-claim
+  of a player we were told to drop).** `waivers` = `claims_per_week`, `faab_budget`, `period_days`, `tiebreak`
+  (`priority` | `standings`), `min_bid`, synced from the platform (`waiver_bids.sync_rules`): Yahoo `league/<key>/settings`
+  (max_weekly_adds, waiver_time; FAAB ties go to the rolling priority) in `pull_yahoo.py sync`; Fantrax `getLeagueRules`
+  (claims a week, bid tie-breaker, claim budget, minimum bid; waivers process on set days, so no period) in
+  `pull_fantrax.py rosters`. On both platforms free-agent adds and waiver claims share the weekly count. Per team:
+  `fantasy_teams.faab_balance` / `waiver_priority` (Yahoo team fields; Fantrax `claimBudget` in getTeamRosterInfo, no
+  priority). Winning bids (`waiver_bids` table; neither platform shows losing ones) from Yahoo `transactions;type=add`
+  (`faab_bid` on adds from waivers, Eastern date) and Fantrax's executed WW claims. Both syncs are hourly.
+  **Bid price** (`waiver_bids.prices`): a rival's ceiling = min(balance, his top winning bid this season); `tops` beats
+  every ceiling ($1 more, or equal when our priority wins the tie; not a guarantee: a rival with money can go past his
+  top); `bid` = the same over only what each rival paid for
+  players no better than this one (last-10 FP/g at the claim <= his now + 1, 5+ games; points leagues, else None).
+  Courtside 2026-27: 33-37 FP/g claims went for $26-55, 22-30 mostly $2-12, so price follows level (one free-spending rival
+  short on money can set most mid-level bids; player-level numbers stay in gitignored `.horizon/`). Shown on the week plan's bid chip. **Not
+  modelled:** the bid's cost in the plan's objective (no FPTS-per-$ rate to defend), losing bids, a rival with money who
+  has never bid (ceiling 0).
 - **Schedule.** `[[week start, opponent abbreviation], ...]`; a week ends the day before the next
   starts (last week: 7 days). `LeagueConfig.weeks()` (in `to_dict()`) gives each week's start,
   end, `days` (Courtside weeks 7 and 17 are 14) and `playoffs` (from `playoffs.first_week`); every
