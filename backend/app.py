@@ -2,6 +2,8 @@ from flask import Flask, Blueprint, g, jsonify, request, send_from_directory
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 import sys
+import gzip
+import hashlib
 import os
 import traceback
 import json
@@ -230,8 +232,32 @@ def _fpts_range(league):
 
 @fantasy_api.route('/fantasy', methods=['GET'])
 def get_fantasy_players():
-    """Get all players with fantasy stats, scored for the current league"""
+    """Get all players with fantasy stats, scored for the current league. The app waits for this to open, so the list comes
+    from page_cache.players, gzipped here (1.7 MB raw up the tunnel otherwise), and an unchanged answer is a 304."""
+    import page_cache
     league = current_league()
+    players, total, digest = page_cache.players(league, lambda: _players_json(league))
+    rot, rot_players = rotation.get_state(), rotation.current(datetime.now(NBA_TZ).date())
+    config = app.json.dumps({**league_config(league), 'rotation_as_of': rot['as_of'] if rot_players else None, 'rotation_day': rot['day'] if rot_players else None,
+                             'draft_window': draft_window(), 'lines_today': lines_today()}).encode('utf-8')
+    response = app.response_class(mimetype='application/json')
+    response.headers['Cache-Control'] = 'private, no-cache'   # kept by the browser, checked every time
+    response.vary.update(['X-League', 'Accept-Encoding'])
+    response.set_etag(hashlib.sha1(f'{league.id} {digest} {g.get("roster_version")} '.encode() + config).hexdigest(), weak=True)
+    if request.if_none_match.contains_weak(response.get_etag()[0]):
+        response.status_code = 304
+        return response
+    body = b'{"players":' + players + b',"total":' + str(total).encode() + b',"config":' + config + b'}'
+    if request.accept_encodings['gzip']:   # its q value: 0 = refused
+        body = gzip.compress(body, 6)
+        response.headers['Content-Encoding'] = 'gzip'
+    response.set_data(body)
+    return response
+
+
+def _players_json(league):
+    """(every player with his stats, scored for `league`, as a JSON list in bytes; how many). Reads only what
+    page_cache.players_key covers: a new input goes into that key."""
     player_stats = league_player_stats(league)
     # A $ value per timeframe, so the price always matches the rank it is shown next to.
     for suffix in STAT_SUFFIXES.values():
@@ -268,8 +294,7 @@ def get_fantasy_players():
     players_data = []
     stats_all = player_stats
     fpts_range = _fpts_range(league)
-    rot = rotation.get_state()   # built by a background thread, never here
-    rot_players = rotation.current(today)
+    rot_players = rotation.current(today)   # built by a background thread, never here
     points_league = league.categories == ['FPTS']
     try:   # recent minutes jumps with their cause (display only; role_minutes.surges, rotation.md "Minutes surge")
         surge = role_minutes.surges(today)
@@ -355,9 +380,7 @@ def get_fantasy_players():
         })
 
     players_data.sort(key=lambda x: x['overall_rank'] if x['overall_rank'] else 999)
-    return jsonify({'players': players_data, 'total': len(players_data),
-                    'config': {**league_config(league), 'rotation_as_of': rot['as_of'] if rot_players else None, 'rotation_day': rot['day'] if rot_players else None,
-                               'draft_window': draft_window(), 'lines_today': lines_today()}})
+    return app.json.dumps(players_data).encode('utf-8'), len(players_data)
 
 
 def _rotation_json(r, stats, points):
@@ -836,7 +859,7 @@ def stage_plan():
 @fantasy_api.route('/start-day/status')
 def start_day_status():
     """The Start tab's badge: does the league have a crowded day (more healthy players with a game than active
-    slots), and which days of this week (start_day.status). Cached 60 s."""
+    slots), and which days of this week (start_day.status). Cached 60 s, between games by page_cache."""
     import start_day
     return jsonify(start_day.status(current_league()))
 
@@ -1075,6 +1098,8 @@ if 'pytest' not in sys.modules:
     from daily_leaders import start_poller
     start_poller()
     rotation.start_poller()
+    import page_cache
+    page_cache.keep_players_warm(_players_json)
 
 # Serve the built React app (npm --prefix frontend run build). Unknown paths get index.html.
 FRONTEND_BUILD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'frontend', 'build')
@@ -1084,7 +1109,10 @@ FRONTEND_BUILD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__
 @app.route('/<path:path>')
 def serve_frontend(path):
     if path and os.path.isfile(os.path.join(FRONTEND_BUILD, path)):
-        return send_from_directory(FRONTEND_BUILD, path)
+        response = send_from_directory(FRONTEND_BUILD, path)
+        if path.startswith('static/'):   # the build puts a content hash in these names: never ask again
+            response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        return response
     if not os.path.isfile(os.path.join(FRONTEND_BUILD, 'index.html')):
         return jsonify({'error': 'frontend not built: run npm --prefix frontend run build'}), 404
     return send_from_directory(FRONTEND_BUILD, 'index.html')

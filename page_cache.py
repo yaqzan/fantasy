@@ -5,8 +5,8 @@ next-week cards, owner 2026-12-10) serve a stored response when:
 - no NBA night is live: live = from a day's first tip-off until that night's season-stats refresh is done (nightly_stats),
   for yesterday and today; then every request computes as before. Nothing computed while live is stored.
 - nothing the answer depends on changed since it was computed (`fingerprint`): the NBA date, every table's last write in
-  MySQL (rosters, IL, flags, waivers, injuries, Yahoo statuses, lines, depth charts, stats, projections, league rules) bar
-  the offer board's own table, my roster version (live_roster) and tonight's NBA lineup sheet (in memory, role_minutes).
+  MySQL (rosters, IL, flags, waivers, injuries, Yahoo statuses, lines, depth charts, stats, projections) bar
+  the offer board's own table, this league's rules, my roster version (live_roster) and tonight's NBA lineup sheet (in memory, role_minutes).
   A change costs one live computation (~2-5 s), which is stored again.
 
 `maybe_warm()` runs on every poller pass and warms once per NBA date as soon as no night is live (after the nightly refresh,
@@ -14,6 +14,9 @@ again after midnight, after a restart): the current week's matchup, pickups, the
 plan cards, for
 every league with a team set as mine, through the API itself (same code path). A body built while a platform was backed off
 (canon: played part and claims guessed) is not stored.
+
+`players()` is the app's opening request (/api/fantasy's player list, 1-2 s to build), cached at all hours, games on or not: it
+has no live part of its own, so an exact key (`players_key`) is enough. `keep_players_warm()` rebuilds it in the background.
 """
 from __future__ import annotations
 
@@ -27,7 +30,8 @@ from datetime import datetime, timedelta
 MAX_ENTRIES = 300                 # what-if previews pile up; oldest dropped
 # Written all day and read by neither page: the offer board's table; tonight's NBA lineups (every 10 min while a slate is on;
 # the model reads tonight through the in-memory sheet below, past days as history) and the rotation prediction log.
-SKIP_TABLES = ('trade_offers', 'nba_lineups', 'rotation_picks')
+# `leagues`: every league switch writes it (is_active), so the league's own rules go into the key instead of its write time.
+SKIP_TABLES = ('trade_offers', 'nba_lineups', 'rotation_picks', 'leagues')
 _store = {}                       # key -> (fingerprint, epoch, (body, status))
 _lock = threading.Lock()
 _warmed_for = None                # the NBA date the last warm() ran for
@@ -56,16 +60,23 @@ def live():
         return True
 
 
+def _table_times():
+    """({table: last write}, settled) of this database bar SKIP_TABLES. MySQL stamps writes to the second, so a write later in
+    the same second would not show: settled = nothing was written in the last 2 s."""
+    from fantasy_database import DB
+    rows = DB.execute_sql('SELECT TABLE_NAME, UPDATE_TIME, NOW() FROM information_schema.tables WHERE table_schema = DATABASE()').fetchall()
+    times = {t: u for t, u, _ in rows if t not in SKIP_TABLES}
+    return times, all(u is None or (now - u).total_seconds() >= 2 for t, u, now in rows if t in times)
+
+
 def fingerprint(league):
     """Everything outside the request that the matchup, pickups and week plan read, hashed (see the module note)."""
     import daily_leaders
     import live_roster
     import role_minutes
-    from fantasy_database import DB
     today = daily_leaders.nba_today()
-    tables = DB.execute_sql('SELECT TABLE_NAME, UPDATE_TIME FROM information_schema.tables WHERE table_schema = DATABASE()').fetchall()
     parts = {'today': today.isoformat(), 'roster': live_roster.version(league.id),
-             'tables': sorted((t, str(u)) for t, u in tables if t not in SKIP_TABLES),
+             'tables': sorted((t, str(u)) for t, u in _table_times()[0].items()), 'rules': (league.name, league.settings),
              'sheet': sorted((str(k), v) for k, v in role_minutes.tonight_sheet(today).items()),
              # ESPN box-score corrections after a final (+30 min, +3 h, next morning) land in memory, not MySQL
              'rechecks': sorted((d.isoformat(), r.get('done')) for d, r in daily_leaders._rechecks.items())}
@@ -93,6 +104,68 @@ def serve(league, key, build, cacheable=None):
                 for k in sorted(_store, key=lambda k: _store[k][1])[:len(_store) - MAX_ENTRIES]:
                     _store.pop(k, None)
     return body, status
+
+
+PLAYERS_MAX_AGE = 15 * 60          # rebuilt at least this often: bounds what players_key can't see (role_minutes' season walk, the
+                                  # stored schedule: in-process caches that re-read MySQL every 10-15 min)
+WARM_EVERY = 10                   # seconds between the background checks that rebuild it when something changed
+_players = {}                     # league id -> (key, epoch, (list as JSON bytes, number of players, hash of the bytes))
+_players_locks = {}
+
+
+def players_key(league):
+    """(key, settled): everything /api/fantasy's player list is built from: the dates, every table's last write, this league's
+    rules, the rotation poller's state (nba_rotation, in memory) and the minutes surges (recomputed every 5 min)."""
+    import nba_rotation
+    import role_minutes
+    from datetime import date
+    from daily_leaders import nba_today
+    today = nba_today()
+    tables, settled = _table_times()
+    try:
+        surges = role_minutes.surges(today)
+    except Exception:
+        surges = {}
+    parts = {'today': (today.isoformat(), date.today().isoformat()), 'tables': sorted((t, str(u)) for t, u in tables.items()),
+             'rules': league.settings, 'rotation': (nba_rotation.get_state()['as_of'], bool(nba_rotation.current(today))),
+             'surges': sorted((pid, json.dumps(s, sort_keys=True, default=str)) for pid, s in surges.items())}
+    return hashlib.sha1(json.dumps(parts, default=str).encode('utf-8')).hexdigest(), settled
+
+
+def players(league, build):
+    """(player list as JSON bytes, number of players, hash of the bytes): the stored list while its key holds, else build() -> (bytes, n). One
+    build per league at a time: a request that arrives during a background rebuild waits for it."""
+    with _lock:
+        lock = _players_locks.setdefault(league.id, threading.Lock())
+    with lock:
+        key, settled = players_key(league)
+        hit = _players.get(league.id)
+        if hit and hit[0] == key and time.time() - hit[1] < PLAYERS_MAX_AGE:
+            return hit[2]
+        body, n = build()
+        answer = (body, n, hashlib.sha1(body).hexdigest())
+        if settled:
+            _players[league.id] = (key, time.time(), answer)
+        return answer
+
+
+def keep_players_warm(build):
+    """Daemon thread: build(league) for every league whenever its key changed (a roster sync, a final, a new lineup sheet), so
+    opening the app waits for a build (1-3 s) only in the seconds right after a change."""
+    def run():
+        from fantasy_database import DB
+        from leagues import list_leagues
+        while True:
+            try:
+                for lg in list_leagues():
+                    players(lg, lambda: build(lg))
+            except Exception as e:
+                print(f'page cache: players: {e}')
+            finally:
+                if not DB.is_closed():
+                    DB.close()   # reconnects next pass: a MySQL restart must not kill the thread
+            time.sleep(WARM_EVERY)
+    threading.Thread(target=run, name='players-warm', daemon=True).start()
 
 
 def _get(path, league_id, params=()):
@@ -138,6 +211,7 @@ def warm():
                 continue
             t0 = time.time()
             try:
+                _get('/start-day/status', lg.id)   # asked on every open
                 _get('/analyze', lg.id)
                 picks = _get('/pickups', lg.id).get('candidates') or []
                 for c in picks[:2]:   # the page previews the best two first

@@ -114,6 +114,14 @@ order is `orderColumns`. `/api/analyze` returns `opponent_players` and per-playe
 Candidate cards (owner, 2026-10-28): the second line is a fixed-column grid (team/pos, games, notes, day dots) so the day dots sit right-aligned in the same place on every card; notes ("from Wed", GP) sit between games and the dots.
 Scoreboard (owner, 2026-10-27): no date/claims/games footer line (the week dropdown has the dates). Under each side's score: `n/N claims` (`claims_left`, `opponent_claims_left`) and `left/total games` (expected games still to play over played + left; played = `games_played` from week_actuals `carried['GP']`). A footer only shows live games, league-average / no-opponent notes, partial box scores.
 
+## Opening the app
+
+Measured 2026-12-14 (public URL, desktop, warm): data in at 1.66 s before, 0.19 s after. What keeps it there: `/api/fantasy` from
+the server's cache (lineup-optimizer.md "Page cache"), gzipped, a 304 when unchanged; the stored league's data asked for beside
+`/api/leagues`, not after it (`loadLeagues`); `/static/*` cached for good (hashed names); the Inter stylesheet loads without
+blocking the first paint (`media="print"` swap in `index.html`). An open in the seconds right after an input changed still
+waits 1-3 s for the rebuild: the old list is not served meanwhile, so a write always shows in the next response.
+
 ## Deploying a change
 
 `npm --prefix frontend run build` empties `frontend/build` first, so the live site 404s for the whole

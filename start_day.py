@@ -77,12 +77,13 @@ def _candidates(week, roster, day):
 
 
 def status(league, day=None):
-    """`_status` through the 60-s cache: every page load asks for it, the tab's badge reads it."""
+    """`_status` through the 60-s cache and, between games, page_cache: every page load asks for it, the tab's badge reads it."""
+    import page_cache
     key = ('status', league.id, day)
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < CACHE_SECONDS:
         return hit[1]
-    result = _status(league, day)
+    result, _ = page_cache.serve(league, ('start-day', str(day)), lambda: (_status(league, day), 200))
     _cache[key] = (time.time(), result)
     return result
 

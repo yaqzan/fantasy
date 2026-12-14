@@ -112,6 +112,10 @@ function App() {
   // Leagues first: the stored pick if it still exists, else the backend's active league.
   const loadLeagues = async (preferredId = null) => {
     try {
+      // The stored league is nearly always the pick: ask for its data now instead of after the league list.
+      const stored = preferredId ? null : getSelectedLeague();
+      const early = stored ? fetchData() : null;
+      early?.catch(() => {});   // reported by loadData when the pick stands
       const data = await getLeagues();
       setLeaguesData(data);
       const ids = data.leagues.map(l => l.id);
@@ -119,7 +123,7 @@ function App() {
       setSelectedLeague(pick);
       setLeagueId(pick);
       if (pick) {
-        await loadData();
+        await loadData(true, pick === stored ? early : null);
       } else {
         setLoading(false);
       }
@@ -138,11 +142,13 @@ function App() {
     await loadData();
   };
 
-  const loadData = async (showLoading = true) => {
+  const fetchData = () => Promise.all([getPlayers(), getFantasyTeams()]);
+
+  const loadData = async (showLoading = true, started = null) => {
     try {
       if (showLoading) setLoading(true);
       setLoadError(null);
-      const [playersData, teamsData] = await Promise.all([getPlayers(), getFantasyTeams()]);
+      const [playersData, teamsData] = await (started || fetchData());
       setPlayers(playersData.players || []);
       setFantasyTeams(teamsData.teams || []);
       setConfig(playersData.config || {});
