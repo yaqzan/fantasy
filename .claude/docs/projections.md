@@ -241,6 +241,25 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   minutes MAE 4.695 -> 4.598 [-.107,-.088], forecast nights k=2/3/4 -.05/-.04/-.04 (CIs clear). Players back from an absence
   or after a short last game: still better (U over-projects them by 2-4 min). **Not for the season**: the same clock on the
   whole projection costs ROS FPTS MAE +0.16, middle clocks lose on both, so THE projection keeps U's.
+- **Weeks 2-3 after a minutes change (2026-12-15, research only; `f20_weeks23.py` / `out/f20_weeks23.md`).** Owner: "Should we
+  modify our projections if they're late? We want to get ahead of pickups" (the keep value's next two fantasy weeks use U).
+  gap = week-clock FPTS/g - U's (minutes gap x his FPTS/min); target = per-game FPTS over days 8-14 / 15-21 after the
+  checkpoint; w fit 2016-22, scored 2023-25, walk-forward refits, 90% player-season bootstrap. U itself runs +0.4..+0.6 low
+  in those windows for everyone (players who keep playing), so "net" shares below subtract that.
+  - **All players**: slope of (actual - U) on gap .65 [.52,.79] days 8-14, .44 [.28,.59] days 15-21. Blend U + w x gap,
+    w .65 / .45 (walk-forward .65-.70 / .45-.50): FPTS MAE 6.695 -> -0.054 [-.077,-.032], 6.859 -> -0.041 [-.057,-.024].
+    Clear but under 1%. Much of it is the cold side: a minutes drop (gap <= -2) keeps ~.57 net into days 15-21.
+  - **Surges (gap >= +2, ~230 test rows)**: days 8-14 deliver the whole gap (net ~.84), days 15-21 ~nothing (net ~.07, MAE at
+    the fitted w -0.001 [-.17,+.17]). The surge carries one more week, not two.
+  - **By cause** (fill-in = 15+ more minutes of 20+ MPG teammates out over his last 3 games than before, with a new absentee;
+    no absence = no more out than his norm; 26% / 54% of rows). Gap >= +1, days 8-21: no-absence share 1.08 [.70,1.45]
+    (net ~.75), blend w .85 MAE -0.199 [-.307,-.086]; fill-in .53 [.20,.92] (net ~.25), best blend -0.003 [-.13,+.12].
+    Difference +.54 [+.04,+1.01] (gap >= +2: +.34 [-.37,+.95], ~70 / ~90 rows). Role changes stick; fill-ins mostly don't.
+  - **Fill-in whose absentee stays out (hindsight, upper bound)**: absentees out at the checkpoint and through day 21 (46 rows):
+    share 1.29 [.34,2.14], full gap (w 1) MAE -0.498 [-.880,-.085]; absentee back at some point (263): .49, blend +0.02. The
+    fill-in gap lasts exactly as long as the absence: that is the role model's return-date job (rotation.md), not a blend.
+  - Verdict: nothing shipped. Candidate if wanted: keep value's FPTS/g = U + w x gap with w .65 (next week) / .45 (week after),
+    or by cause .85 for no-absence gaps and 0 for fill-ins (none of these windows uses ESPN return dates; past seasons have none).
 - **Quick reads (2026-12-08, `f18_indicators.md`; share of the gap the future delivered, FPTS/g, 2023-25).** Player Rankings
   Δ (points leagues) = running projection - preseason projection: 0.96 delivered over the rest of the season (raw season
   average - preseason, the old Δ: 0.53, and 0.37 at 5 games). Hot / cold badge = `/api/fantasy` `trend` {min, week, proj,
