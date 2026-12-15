@@ -260,6 +260,12 @@ team wins (`team_strength`). NBA-wide, shared by every league.
     fill-in gap lasts exactly as long as the absence: that is the role model's return-date job (rotation.md), not a blend.
   - Verdict: nothing shipped. Candidate if wanted: keep value's FPTS/g = U + w x gap with w .65 (next week) / .45 (week after),
     or by cause .85 for no-absence gaps and 0 for fill-ins (none of these windows uses ESPN return dates; past seasons have none).
+  - **Live case, Bassey (2026-12-15, owner thought the model was low).** Started Nov 18 - Dec 1 (Kerr benched Horford), bench Dec 7,
+    started Dec 10/12 only with Green out, bench Dec 14 (15 min); Kerr Dec 10: "better off the bench". Since Nov 18 (n 11) 28.7 FPTS/g
+    in 21.9 min vs 18.5 / 13.4 before. Model: MIN_projected 17.3, MIN_week 18.2, ~23 FPTS/g: lags the 11-game role by ~4.6 min
+    (~5 FPTS/g) but sits right on the current bench role. Not a bug; it is the documented lag, and his Nov 18 change was a coach's
+    call with no new absence (the case where w .85 helps). Same check, Raynaud: `GP_ros` 24.6 (ROS_SHARE .42) because `_availability`
+    counts team games he sat in the G League before the Dec 1 recall as misses; healthy now, so his keep value is likely low.
 - **Quick reads (2026-12-08, `f18_indicators.md`; share of the gap the future delivered, FPTS/g, 2023-25).** Player Rankings
   Δ (points leagues) = running projection - preseason projection: 0.96 delivered over the rest of the season (raw season
   average - preseason, the old Δ: 0.53, and 0.37 at 5 games). Hot / cold badge = `/api/fantasy` `trend` {min, week, proj,
