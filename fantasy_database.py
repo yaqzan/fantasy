@@ -492,25 +492,6 @@ class TradeOffer(BaseModel):
         primary_key = CompositeKey('league', 'key')
 
 
-class FantraxInjury(BaseModel):
-    """One injured player in one daily snapshot of Fantrax's player table (pull_fantrax.pull_injuries): status and its
-    estimated return date, kept day by day to score against ESPN's (injury_reports) before either drives a model."""
-    snapshot_date = DateField()
-    scorer_id = CharField(max_length=16)
-    player_id = IntegerField(null=True, index=True)
-    name = CharField(max_length=64)
-    team = CharField(max_length=8, null=True)
-    injury_type = CharField(max_length=32, null=True)    # 'Ankle'
-    status = CharField(max_length=32)                    # 'Out Indefinitely' / 'Game-time decision'
-    return_date = DateField(null=True)
-    tooltip = CharField(max_length=120)
-    fetched_at = DateTimeField(default=datetime.now)
-
-    class Meta:
-        table_name = 'fantrax_injuries'
-        primary_key = CompositeKey('snapshot_date', 'scorer_id')
-
-
 class WaiverBid(BaseModel):
     """A winning waiver bid this season (the platforms show no losing bids): who paid what for whom, and when.
     waiver_bids.py prices a bid from them."""
@@ -529,4 +510,4 @@ class WaiverBid(BaseModel):
 
 ALL_MODELS = [Team, Player, Game, League, FantasyTeam, FantasyTeamPlayer, LeaguePlayerFlag, TechnicalFoul,
               ScannedGame, DailyPlayerStats, PlayerSeason, PlayerProjection, ProjectionAdjustment, TeamProjection,
-              GameLine, PreseasonLine, NbaLineup, RotationPick, InjuryReport, FantraxInjury, DepthChart, TradeOffer, WaiverBid]
+              GameLine, PreseasonLine, NbaLineup, RotationPick, InjuryReport, DepthChart, TradeOffer, WaiverBid]

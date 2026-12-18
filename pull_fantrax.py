@@ -13,10 +13,6 @@
   change, ids don't). Teams without an id are linked by their current name. Dry run unless --apply.
 
     python pull_fantrax.py teams --league <fantrax league id> [--apply]
-- injuries: Fantrax's injury list with its estimated return dates, snapshotted into `fantrax_injuries` (one row per
-  injured player per day). The nightly pull runs it (pull_api_data.pull_all_data); dry run unless --apply.
-
-    python pull_fantrax.py injuries [--league <fantrax league id>] [--apply]
 - rosters: print Fantrax transactions not seen before, then make each team's roster exactly
   Fantrax's (teams by Fantrax team id; a kept or traded player keeps his draft price), and sync the
   waiver rules, each team's claim budget left and every winning bid (leagues.md "Waivers and FAAB"). No --league
@@ -96,8 +92,8 @@ def call(s, league_id, method, **data):
     raise SystemExit(f"Fantrax {method}: {response['pageError']} (if it's the login: log in to fantrax.com in Firefox)")
 
 
-def scorer_rows(s, league_id, season_or_projection, group):
-    """Every row of Fantrax's player-stats table, raw: [(columns, row)] (row['scorer'] holds the name and the icons)."""
+def player_table(s, league_id, season_or_projection, group):
+    """Every row of Fantrax's player-stats table: [(name, {column: text})]."""
     rows, page, pages = [], 1, 1
     while page <= pages:
         data = {'leagueId': league_id, 'statusOrTeamFilter': 'ALL', 'pageNumber': str(page),
@@ -110,77 +106,12 @@ def scorer_rows(s, league_id, season_or_projection, group):
             raise SystemExit(f"Fantrax: {response['pageError']} (log in again in the browser and re-save the cookie)")
         table = response['data']
         columns = [c.get('shortName') for c in table['tableHeader']['cells']]
-        rows.extend((columns, r) for r in table['statsTable'])
+        for r in table['statsTable']:
+            rows.append((r['scorer']['name'], dict(zip(columns, [c.get('content') for c in r['cells']]))))
         pages = table['paginatedResultSet']['totalNumPages']
         page += 1
         time.sleep(1)
     return rows
-
-
-def player_table(s, league_id, season_or_projection, group):
-    """Every row of Fantrax's player-stats table: [(name, {column: text})]."""
-    return [(r['scorer']['name'], dict(zip(columns, [c.get('content') for c in r['cells']])))
-            for columns, r in scorer_rows(s, league_id, season_or_projection, group)]
-
-
-# Fantrax's injury icon on a player row (typeId 1 = game-time decision, 30 = out), tooltip
-# "Ankle - Out Indefinitely - Expected return Dec 26" (the return part is missing on some).
-INJURY_ICONS = {'1', '30'}
-_TIP = re.compile(r'^(?P<type>.+?) - (?P<status>.+?)(?: - Expected return (?P<month>[A-Z][a-z]{2}) (?P<day>\d{1,2}))?$')
-
-
-def parse_injury(tooltip, today=None):
-    """(injury type, status, return date or None) from a Fantrax injury tooltip; None if it isn't one. The date has no year:
-    the next occurrence, allowing the estimate to be up to 60 days stale."""
-    from datetime import date, datetime, timedelta
-    today = today or date.today()
-    m = _TIP.match((tooltip or '').strip())
-    if not m:
-        return None
-    back = None
-    if m.group('month'):
-        try:
-            back = datetime.strptime(f"{m.group('month')} {m.group('day')} {today.year}", '%b %d %Y').date()
-        except ValueError:
-            back = None
-        if back and back < today - timedelta(days=60):
-            back = back.replace(year=back.year + 1)
-    return m.group('type'), m.group('status'), back
-
-
-def pull_injuries(league_id=None, season=None, apply=True):
-    """Snapshot today's Fantrax injury list (status + estimated return date) into `fantrax_injuries`, one row per injured
-    player, replacing today's earlier snapshot (a player Fantrax cleared drops out). Any Fantrax league works. Returns rows
-    written. The call is 3 pages of the player table: the nightly pull runs it every night, so no estimate is older than a day."""
-    from datetime import date, datetime
-    from fantasy_database import FantraxInjury
-    league_id = league_id or next((lg.platform_league_id for lg in list_leagues()
-                                   if lg.platform == 'fantrax' and lg.platform_league_id), None)
-    if not league_id:
-        raise SystemExit('no Fantrax league with a platform_league_id')
-    season = season or season_label()
-    index, today, now, rows, unmatched = name_index(), date.today(), datetime.now(), [], []
-    for _, r in scorer_rows(session(), league_id, f'SEASON_{SEASON_CODES[season]}_YEAR_TO_DATE', '1'):
-        sc = r['scorer']
-        for icon in sc.get('icons', []):
-            parsed = icon.get('typeId') in INJURY_ICONS and parse_injury(icon.get('tooltip'), today)
-            if not parsed:
-                continue
-            pid = index.get(norm_name(sc['name']))
-            if pid is None:
-                unmatched.append(sc['name'])
-            rows.append({'snapshot_date': today, 'scorer_id': sc['scorerId'], 'player_id': pid, 'name': sc['name'][:64],
-                         'team': sc.get('teamShortName'), 'injury_type': parsed[0][:32], 'status': parsed[1][:32],
-                         'return_date': parsed[2], 'tooltip': icon['tooltip'][:120], 'fetched_at': now})
-            break
-    print(f'{len(rows)} injured on Fantrax, {sum(1 for r in rows if r["return_date"])} with a return date'
-          + (f'; unmatched: {", ".join(unmatched)}' if unmatched else ''))
-    if apply and rows:     # an empty list is a bad read (it is never empty in season): keep what we have
-        with DB.atomic():
-            FantraxInjury.delete().where(FantraxInjury.snapshot_date == today).execute()
-            for i in range(0, len(rows), 200):
-                FantraxInjury.insert_many(rows[i:i + 200]).execute()
-    return len(rows)
 
 
 def _num(text):
@@ -585,7 +516,7 @@ def sync_rosters(fantrax_league_id, apply):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Fantrax projections and technical-foul history.')
-    parser.add_argument('what', choices=['projections', 'techs', 'teams', 'draft', 'schedule', 'rosters', 'injuries'])
+    parser.add_argument('what', choices=['projections', 'techs', 'teams', 'draft', 'schedule', 'rosters'])
     parser.add_argument('--league', help="a Fantrax NBA league id (projections: this season's; rosters: default all)")
     parser.add_argument('--season', default=season_label())
     parser.add_argument('--apply', action='store_true', help='teams, draft, schedule, rosters: write the changes')
@@ -596,7 +527,7 @@ if __name__ == '__main__':
     if args.log:
         import sys
         sys.stdout = sys.stderr = open(args.log, 'a', encoding='utf-8', buffering=1)
-    if not args.league and args.what not in ('rosters', 'injuries'):
+    if not args.league and args.what != 'rosters':
         parser.error('--league is required')
     if args.what == 'rosters':
         ids = [args.league] if args.league else [lg.platform_league_id for lg in list_leagues()
@@ -623,8 +554,6 @@ if __name__ == '__main__':
             if not args.watch:
                 break
             time.sleep(args.watch)
-    elif args.what == 'injuries':
-        pull_injuries(args.league, args.season, args.apply)
     elif args.what == 'schedule':
         sync_schedule(args.league, args.apply)
     elif args.what == 'teams':
