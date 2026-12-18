@@ -26,3 +26,14 @@ def test_claim_budget_left():
     data = {'miscData': {'salaryInfo': {'info': [{'key': 'claimBudget', 'value': '671.00', 'display': '$671.00'}]}}}
     assert claim_budget(data) == 671
     assert claim_budget({'miscData': {}}) is None
+
+
+def test_injury_tooltip_dates():
+    from datetime import date
+    from pull_fantrax import parse_injury
+    today = date(2026, 12, 18)
+    assert parse_injury('Ankle - Out Indefinitely - Expected return Dec 26', today) == ('Ankle', 'Out Indefinitely', date(2026, 12, 26))
+    assert parse_injury('Knee - Out Indefinitely - Expected return Jan 12', today)[2] == date(2027, 1, 12)   # next year
+    assert parse_injury('Calf - Game-time decision - Expected return Dec 13', today)[2] == date(2026, 12, 13)  # a stale estimate stays in the past
+    assert parse_injury('Foot - Out Indefinitely', today) == ('Foot', 'Out Indefinitely', None)
+    assert parse_injury('Dec 17, 1:14 PM: Irving (knee) has been ruled out for...', today) is None
