@@ -104,9 +104,9 @@ class Player(BaseModel):
     w_5 = IntegerField(null=True)
     w_3 = IntegerField(null=True)
     w_10 = IntegerField(null=True)
-    injured_games_to_miss = IntegerField(null=True)
+    injured_games_to_miss = IntegerField(null=True)  # his team's games before injured_return (same writer)
     injury_status = CharField(max_length=4, null=True)  # Yahoo's status for him ('O', 'INJ', 'DTD'...), refreshed hourly by pull_yahoo sync; null = healthy
-    injured_return = CharField(max_length=16, null=True)  # month he is expected back ('Jan'), 'season', or null = no timetable
+    injured_return = CharField(max_length=16, null=True)  # ESPN's return date, ISO day ('2026-12-26'), copied from injury_reports every snapshot (injury_reports.apply_to_players); null = no date
     undroppable = IntegerField(null=True)  # legacy, pre-leagues; now per league in league_player_flags
     api_updated_at = DateTimeField(null=True)
     stats_season = CharField(max_length=7, null=True)  # season the totals above are from (game_log.py)

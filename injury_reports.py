@@ -12,6 +12,7 @@ round and it fetches at most every SNAPSHOT_EVERY; a 403/429 is a block: no fetc
 """
 import re
 import time
+from peewee import fn
 from datetime import date, datetime, timedelta
 
 import requests
@@ -91,7 +92,29 @@ def store(entries, day=None):
     with DB.atomic():
         for i in range(0, len(rows), 200):
             InjuryReport.replace_many(rows[i:i + 200]).execute()
+    if entries:
+        apply_to_players(rows, day)
     return len(rows)
+
+
+def apply_to_players(rows, day):
+    """Copy the snapshot onto `players` so every reader sees it: `injured_return` = ESPN's return date (ISO day), `injured_games_to_miss`
+    = his team's games from `day` up to (not including) that date. A player ESPN no longer lists (or lists without a date) is cleared.
+    The game log clears it too when he plays (pull_api_data.apply_game_stats). Returns players set."""
+    from fantasy_database import DB, Game, Player
+    dated = {r['player_id']: r['return_date'] for r in rows if r['player_id'] and r['return_date']}
+    games = {}
+    for g in Game.select(Game.team_home, Game.team_away, Game.date).where(Game.date >= day):
+        for t in (g.team_home, g.team_away):
+            games.setdefault(t, []).append(g.date)
+    with DB.atomic():
+        for p in Player.select(Player.id, Player.team, Player.injured_return, Player.injured_games_to_miss).where(
+                Player.id.in_(list(dated)) | Player.injured_return.is_null(False)):
+            back = dated.get(p.id)
+            want = (back.isoformat(), sum(1 for d in games.get(p.team, ()) if d < back)) if back else (None, 0)
+            if (p.injured_return, p.injured_games_to_miss or 0) != want:
+                Player.update(injured_return=want[0], injured_games_to_miss=want[1]).where(Player.id == p.id).execute()
+    return len(dated)
 
 
 def maybe_snapshot(force=False):
