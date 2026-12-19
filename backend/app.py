@@ -39,6 +39,28 @@ CORS(app, resources={
 })
 
 
+PUBLIC_WRITES = {'/api/roster-sync', '/api/calculate-zscores', '/api/calculate-auction-values'}   # no stored change a visitor could abuse
+
+
+@app.before_request
+def _public_site_is_read_only():
+    """The site is public with no login: a write that arrives through the tunnel (Cloudflare stamps every such request
+    with Cf-* headers; X-Forwarded-For too) is refused, except PUBLIC_WRITES. Edits are made on this machine at
+    http://127.0.0.1:5001. Every write is logged with the visitor's IP and body, refused or not."""
+    if request.method in ('GET', 'HEAD', 'OPTIONS'):
+        return None
+    via_tunnel = bool(request.headers.get('Cf-Ray') or request.headers.get('Cf-Connecting-Ip')
+                      or request.headers.get('X-Forwarded-For')) or request.remote_addr not in ('127.0.0.1', '::1')
+    allowed = not via_tunnel or request.path in PUBLIC_WRITES
+    if request.path not in PUBLIC_WRITES or not allowed:
+        who = request.headers.get('Cf-Connecting-Ip') or request.remote_addr
+        print(f"write {'ok' if allowed else 'REFUSED'}: {request.method} {request.path} from {who} "
+              f"body={request.get_data(as_text=True)[:2000]!r}", flush=True)
+    if not allowed:
+        return jsonify({'error': 'This site is read-only for visitors.'}), 403
+    return None
+
+
 @app.route('/health', methods=['GET'])
 def health():
     """Liveness probe for the server watcher (server.ps1)."""

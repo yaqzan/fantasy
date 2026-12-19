@@ -40,6 +40,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
   second host for the frontend (it used to be a Cloudflare Pages project; retired 2026-09-24).
 - **Bind 127.0.0.1**, never `0.0.0.0`, and never `FLASK_DEBUG=1` on a reachable host (the
   Werkzeug debugger runs arbitrary code).
+- **Public and read-only** (owner 2026-12-19, after an unknown visitor saved League settings through the open site and flipped Courtside to Fantrax): no login by design; `backend/app.py` `_public_site_is_read_only` refuses every write that arrives through the tunnel (`Cf-*`/`X-Forwarded-For`) except `PUBLIC_WRITES`. Edit leagues, teams, drafts, projections at `http://127.0.0.1:5001`. Writes are logged (`write ok|REFUSED ... from <ip> body=`). Never add a public write route without putting it in that set on purpose.
 - **Own tunnel** `fantasy` (locally managed, `ops/cloudflared-config.yml`). Never route Fantasy
   through the dashboard-managed `trading-api` tunnel again.
 - Credentials only from `.env`; never a default league id or password in code.
