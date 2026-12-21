@@ -363,6 +363,8 @@ Scripts and the bid sheet: `.horizon/guillotine-2026/` (`s2_sim.py`, `s2_value.p
 - **Fantrax rules (getLeagueRules):** waivers run Mondays 3 pm ET, first-price blind bids (no Vickrey), ties to the
   lower-ranked team, 1 claim a week (FA and waiver share it), unclaimed players turn free agents first come first served.
   League rule on top: 2 FAAB adds a stage. Fantrax never resets records: the stage standings are the commissioner's.
+  **The cut is on the stage's W-L record, category total breaks ties** (owner 2026-12-21; a 0-3 team with the third-best
+  category total was cut). One add a week of any kind (bid, waiver, free agent), reset Monday 00:00.
 - **Re-read the schedule after a cut.** Fantrax left the cut teams on the schedule (empty rosters) for a few hours, then
   the commissioner re-paired it: the cut teams play each other. Model from a fresh `getMatchups` and run
   `pull_fantrax.py schedule --apply`. The app's stored opponents were stale until then. The real draw matters: stage-2 cut
@@ -408,6 +410,10 @@ Scripts and the bid sheet: `.horizon/guillotine-2026/` (`s2_sim.py`, `s2_value.p
   second tier, so "tank a week for him" loses. With one claim a week, drop the longest absence first and fill a slot every
   Monday. Bids below the top two targets bought almost nothing over the best free agent. Season sim on that day's rosters
   (`s7_season.py`): an all-in top bid never beat ~70% of the budget on title odds, and bidding next to nothing was worst.
+  Ranking the cut on record instead of category totals moved every cut risk by 1-2 points and no ordering. Prices rebuilt
+  from winning bids as a share of the winner's remaining budget (star 100%, second tier 25-54%) put the second-best
+  player well under the hand-made name scale. The flat weekly availability misses back-to-back resters: use
+  `availability.rates` on the weeks (as `season_odds` does).
 
 ## Snake draft, points league (Courtside Tamasha 2026-27, Yahoo, 2026-10-16)
 Scripts and player lists: `.horizon/courtside-2026/` (`prep.py`, `sim.py`, `plan.py`, `data/draft_2025.txt`).
