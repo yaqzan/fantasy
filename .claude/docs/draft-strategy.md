@@ -415,8 +415,10 @@ Scripts and the bid sheet: `.horizon/guillotine-2026/` (`s2_sim.py`, `s2_value.p
   player well under the hand-made name scale. The flat weekly availability misses back-to-back resters: use
   `availability.rates` on the weeks (as `season_odds` does).
   **Result:** the superstar cost 75% of a full budget, more than we had; the second-best player cost us 60% of ours, then the
-  prices fell to $100-154 and two startable names drew no winning bid. In hindsight the $100 tier gave the same stage cut risk as the
-  second-best player and ~0.2 cats/week less later; an unclaimed free agent cost 6 points of cut risk. `s7_season.py` title odds
+  prices fell to $100-154 and two startable names drew no winning bid. Hindsight (`s8_hindsight.py`): the $100 tier
+  matched the second-best player's stage cut risk only if no rival of ours got him; landing on a rival cost up to 8 points, so
+  score a skipped star on a rival's roster, never as unowned. An unclaimed free agent instead cost ~9 points. The bigger
+  loss was a dead roster spot: a healthy streamer instead of an injured-star stash two weeks earlier was worth 8-13 points of the next stage's cut risk. `s7_season.py` title odds
   were several times too high against the weekly model (`s8_state.py`): use it for ordering only.
   A "rest / soreness" Out must sit out that night only, for rivals too, or every cut risk is wrong. 1.5 wins in a 3-week stage
   of 8 was never cut in the sim; 1 win was cut about a third of the time.
