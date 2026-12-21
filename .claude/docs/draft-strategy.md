@@ -401,6 +401,12 @@ Scripts and the bid sheet: `.horizon/guillotine-2026/` (`s2_sim.py`, `s2_value.p
   spend once the stages run short: don't price a dump from the one before it, and don't count on mid-tier leftovers.
   Two quiet managers (no claims for weeks) won nothing. Room sim (`s4_room_sim.py`) priced the mid tier about right
   and put a $1,000 superstar bid near its 95th percentile.
+- **Stage-4 dump (2026-12-21, 8 teams, `s7_value.py`, `s7_room.py`, `out/s7_bids.md`):** three injured of 10 (7 healthy for 6
+  daily slots) put the no-move cut risk at 55% against a 25% base rate. Each dead slot filled with any healthy rotation
+  player was worth ~1.2-1.3 stage cats (10+ points of cut risk); the superstar added only ~0.8 on top of that. An injured
+  star who misses the first week was worth less over the stage than a free agent, and no more afterwards than the healthy
+  second tier, so "tank a week for him" loses. With one claim a week, drop the longest absence first and fill a slot every
+  Monday. Bids below the top two targets bought almost nothing over the best free agent.
 
 ## Snake draft, points league (Courtside Tamasha 2026-27, Yahoo, 2026-10-16)
 Scripts and player lists: `.horizon/courtside-2026/` (`prep.py`, `sim.py`, `plan.py`, `data/draft_2025.txt`).
