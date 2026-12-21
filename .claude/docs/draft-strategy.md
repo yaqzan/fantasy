@@ -422,6 +422,9 @@ Scripts and the bid sheet: `.horizon/guillotine-2026/` (`s2_sim.py`, `s2_value.p
   were several times too high against the weekly model (`s8_state.py`): use it for ordering only.
   A "rest / soreness" Out must sit out that night only, for rivals too, or every cut risk is wrong. 1.5 wins in a 3-week stage
   of 8 was never cut in the sim; 1 win was cut about a third of the time.
+  **An injured star due back early in the next stage: drop the weakest healthy regular instead of him** once the stage record is even or
+  better (`s8_edwards_title.py`): +3 to 4 title points for a few points of cut risk, about even if he is two weeks later,
+  -8 if he never returns. Behind on record it is a wash, so take the survival.
 
 ## Snake draft, points league (Courtside Tamasha 2026-27, Yahoo, 2026-10-16)
 Scripts and player lists: `.horizon/courtside-2026/` (`prep.py`, `sim.py`, `plan.py`, `data/draft_2025.txt`).
