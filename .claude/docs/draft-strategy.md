@@ -406,7 +406,8 @@ Scripts and the bid sheet: `.horizon/guillotine-2026/` (`s2_sim.py`, `s2_value.p
   player was worth ~1.2-1.3 stage cats (10+ points of cut risk); the superstar added only ~0.8 on top of that. An injured
   star who misses the first week was worth less over the stage than a free agent, and no more afterwards than the healthy
   second tier, so "tank a week for him" loses. With one claim a week, drop the longest absence first and fill a slot every
-  Monday. Bids below the top two targets bought almost nothing over the best free agent.
+  Monday. Bids below the top two targets bought almost nothing over the best free agent. Season sim on that day's rosters
+  (`s7_season.py`): an all-in top bid never beat ~70% of the budget on title odds, and bidding next to nothing was worst.
 
 ## Snake draft, points league (Courtside Tamasha 2026-27, Yahoo, 2026-10-16)
 Scripts and player lists: `.horizon/courtside-2026/` (`prep.py`, `sim.py`, `plan.py`, `data/draft_2025.txt`).
