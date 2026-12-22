@@ -92,7 +92,8 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
 **Shown win chance and points are what to expect** (`realistic`, owner 2026-12-21): the plan's IL moves and drops count
 in full, its claims' gain at `STREAM_CAPTURE` .71 (what claims really delivered of their promise), and the opponent gets
 `RIVAL_CLAIM_FPTS` 18 per pickup still expected of him (`rival_claims`: his season rate x days left, capped by the
-claims he has left; Yahoo `number_of_moves` -> `fantasy_teams.season_adds`). Moves are still chosen by the judge. Re-measure both: `.horizon/courtside-standings-2026-12-08/streaming_capture.py`.
+claims he has left; Yahoo `number_of_moves` -> `fantasy_teams.season_adds`). Moves are still chosen by the judge. The scoreboard above the card counts no rival
+pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as is"). Re-measure both: `.horizon/courtside-standings-2026-12-08/streaming_capture.py`.
 
 - **Rules encoded (owner-confirmed):** adds cost the week's claims, drops and IL moves are free (but a drop gives up
   his keep value, below). A dropped player is
