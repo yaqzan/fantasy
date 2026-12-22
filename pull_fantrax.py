@@ -21,6 +21,10 @@
   hourly with --apply (ops/windows/install-fantrax-task.ps1).
 
     python pull_fantrax.py rosters [--league <fantrax league id>] [--apply] [--log FILE]
+- trades: every executed trade (players, from/to team ids, date) into .cache/fantrax_trades.json, additive; the
+  first run walks every page, later ones stop at a stored trade. No --league = every Fantrax league. Dry run unless --apply.
+
+    python pull_fantrax.py trades [--league <fantrax league id>] [--apply]
 Read-only on Fantrax. If Fantrax rejects the saved login, it is re-read from Firefox once
 (browser_cookie3; log in to fantrax.com in Firefox if that fails too).
 """
@@ -346,6 +350,63 @@ def transactions(s, fantrax_league_id):
     return sorted(sets.values(), key=when)
 
 
+TRADES = os.path.join(ROOT, '.cache', 'fantrax_trades.json')
+
+
+def parse_trades(data):
+    """Executed trades on one page of getTransactionDetailsHistory view=TRADE, in page order (newest first):
+    [{id, date (ISO), period, moves: [{player, player_id, from, from_id, to, to_id}]}]. period is Fantrax's 'week' cell,
+    the scoring period (a day in daily leagues). One row per player moved; a set's first row carries the date. A row without a player id or a team id raises: a trade is never stored half-read."""
+    from datetime import datetime
+    trades = {}
+    for row in data['table'].get('rows') or []:
+        if row.get('executed') is False or row.get('deleted'):
+            continue
+        cells = {c.get('key'): c for c in row.get('cells', [])}
+        scorer = row.get('scorer') or {}
+        if not scorer.get('scorerId') or not (cells.get('from') or {}).get('teamId') or not (cells.get('to') or {}).get('teamId'):
+            raise ValueError(f"trade {row.get('txSetId')}: a row without a player or team id: {scorer.get('name')!r}")
+        tx = trades.setdefault(row['txSetId'], {'id': row['txSetId'], 'date': None, 'period': None, 'moves': []})
+        if tx['date'] is None and (cells.get('date') or {}).get('content'):
+            tx['date'] = datetime.strptime(cells['date']['content'], '%a %b %d, %Y, %I:%M%p').isoformat()
+        if tx['period'] is None and (cells.get('week') or {}).get('content'):
+            tx['period'] = int(cells['week']['content'])
+        tx['moves'].append({'player': scorer['name'], 'player_id': scorer['scorerId'],
+                            'from': cells['from'].get('content'), 'from_id': cells['from']['teamId'],
+                            'to': cells['to'].get('content'), 'to_id': cells['to']['teamId']})
+    return list(trades.values())
+
+
+def sync_trades(fantrax_league_id, apply):
+    """Store the league's executed trades in .cache/fantrax_trades.json (additive: a stored trade is never changed or
+    removed). The first run walks every page and stamps the league complete; later runs stop at the first page that holds
+    a stored trade (pages are newest first)."""
+    store = json.load(open(TRADES)) if os.path.exists(TRADES) else {}
+    held = store.get(fantrax_league_id) or {'complete': False, 'trades': []}
+    known = {t['id'] for t in held['trades']}
+    s, new, page, pages = session(), [], 1, 1
+    while page <= pages:
+        data = call(s, fantrax_league_id, 'getTransactionDetailsHistory', view='TRADE', maxResultsPerPage='200',
+                    pageNumber=str(page))
+        got = parse_trades(data)
+        fresh = [t for t in got if t['id'] not in known]
+        new += fresh
+        known |= {t['id'] for t in fresh}
+        if held['complete'] and len(fresh) < len(got):
+            break
+        pages = data['paginatedResultSet']['totalNumPages']
+        page += 1
+    for t in new:
+        print(f"  {t['date']}  " + '; '.join(f"{m['player']} {m['from']} -> {m['to']}" for m in t['moves']))
+    print(f'{fantrax_league_id}: {len(held["trades"]) + len(new)} trades, {len(new)} new'
+          + ('' if apply else ' (dry run; pass --apply)'))
+    if apply:
+        store[fantrax_league_id] = {'complete': True, 'trades': new + held['trades']}
+        os.makedirs(os.path.dirname(TRADES), exist_ok=True)
+        with open(TRADES, 'w') as f:
+            json.dump(store, f, indent=1)
+
+
 def _rule_items(data):
     """{label: value} of every line on Fantrax's rules page (getLeagueRules)."""
     items = {}
@@ -603,10 +664,10 @@ def sync_rosters(fantrax_league_id, apply):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Fantrax projections and technical-foul history.')
-    parser.add_argument('what', choices=['projections', 'techs', 'teams', 'draft', 'schedule', 'rosters'])
+    parser.add_argument('what', choices=['projections', 'techs', 'teams', 'draft', 'schedule', 'rosters', 'trades'])
     parser.add_argument('--league', help="a Fantrax NBA league id (projections: this season's; rosters: default all)")
     parser.add_argument('--season', default=season_label())
-    parser.add_argument('--apply', action='store_true', help='teams, draft, schedule, rosters: write the changes')
+    parser.add_argument('--apply', action='store_true', help='teams, draft, schedule, rosters, trades: write the changes')
     parser.add_argument('--log', metavar='FILE', help='append all output to FILE (scheduled runs)')
     parser.add_argument('--watch', type=int, metavar='SECONDS', help='draft: repeat every N seconds until Ctrl+C')
     parser.add_argument('--seasons', nargs='+', default=['2023-24', '2024-25', '2025-26'])
@@ -614,7 +675,7 @@ if __name__ == '__main__':
     if args.log:
         import sys
         sys.stdout = sys.stderr = open(args.log, 'a', encoding='utf-8', buffering=1)
-    if not args.league and args.what != 'rosters':
+    if not args.league and args.what not in ('rosters', 'trades'):
         parser.error('--league is required')
     if args.what == 'rosters':
         ids = [args.league] if args.league else [lg.platform_league_id for lg in list_leagues()
@@ -628,6 +689,10 @@ if __name__ == '__main__':
                 print(f"{time.strftime('%Y-%m-%d %H:%M')} {league_id}: Fantrax unreachable: {e}")
         if args.apply and all_ok and args.log:   # the watchdog alerts when this stamp goes stale
             open(args.log + '.ok', 'w').close()
+    elif args.what == 'trades':
+        for league_id in [args.league] if args.league else [lg.platform_league_id for lg in list_leagues()
+                                                             if lg.platform == 'fantrax' and lg.platform_league_id]:
+            sync_trades(league_id, args.apply)
     elif args.what == 'draft':
         while True:
             try:

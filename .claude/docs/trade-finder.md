@@ -89,7 +89,10 @@ would be the chance of surviving the stage. Same payload as points plus `units: 
   roster; eliminated teams dropped), `category_win_chances` -> `week_win_chance`, averaged over opponents and weeks. Ranked by
   d wins/wk + `STAGE_TIEBREAK` 0.01 x d cats/wk. One win a week: a 7th category in a lost week is worth nothing.
 - **Room value** = max(0, mean(season VALUE, last-10 VALUE) - line), line = season VALUE of the (teams alive x roster
-  size)-th player. Judgement, not fitted (no Fantrax trade log yet).
+  size)-th player. Judgement, not fitted: Fantrax 2026-27 has 2 WSOP trades (both preseason) and 0 Guillotine (2026-12-22;
+  `pull_fantrax.py trades` keeps `.cache/fantrax_trades.json`, refit with `.horizon/trade-cats-t3/room_value_fit.py` at 15+).
+  `STREAM_CAPTURE` here is 0.64, measured on 146 Fantrax claims (both leagues; WSOP alone 0.55, n=57, 90% .35-.71),
+  `.horizon/trade-cats-t3/RESULTS.md`.
 - **Streamer**: the week's one claim, `rank_moves` vs league-average totals; after a trade the open spot is filled from the
   baseline's best 15 adds. `slot` = all-play(after + claim) - all-play(base + its claim) - `swap`, counted at
   `STREAM_CAPTURE` (see `trade_finder_cats.py`). A claimed player kept in later weeks is not modelled.

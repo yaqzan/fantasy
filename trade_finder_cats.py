@@ -7,7 +7,7 @@ alive team (a partner on its post-trade roster), category_win_chances -> week_wi
 weeks. Expected categories break near-ties at lineup_optimizer.STAGE_TIEBREAK (the key plan_stage uses).
   my side      swap = what the trade does with no claims; slot = what the week's claim is worth to the roster after the
                trade (open spot, rank_moves over the baseline's best SHORTLIST free agents) minus what it is worth today,
-               minus swap; slot counts at claim_planner.STREAM_CAPTURE (a stand-in until Fantrax streaming is measured).
+               minus swap; slot counts at STREAM_CAPTURE.
   their side   the room's value (season and last-10 z-value above the line of rostered players) of what they get, less
                what they give and the player they cut, must beat what they give by `min_market` of it; and their own
                all-play may not drop (`min_lineup`).
@@ -15,6 +15,8 @@ weeks. Expected categories break near-ties at lineup_optimizer.STAGE_TIEBREAK (t
                every room-accepted combination -> (B) exact Week.team sides of both rosters, the room-cheapest cut, no
                claims -> (C) streamer + the partner's best cut.
 Read-only. Weeks independent: a claimed player kept in later weeks is not modelled (on either side).
+Fit 2026-12-22 (.horizon/trade-cats-t3): STREAM_CAPTURE measured on 146 Fantrax claims (WSOP 57 + Guillotine 89); the room
+line is NOT fitted: 0 Fantrax trades after the season's first two weeks (WSOP 2, both preseason; Guillotine 0), stand-in kept.
 
     python trade_finder_cats.py [league] [give player ...]
 """
@@ -31,6 +33,9 @@ STAGE_A_KEEP = (300, 800)   # combinations (2 for 1, 3 for 2) that get exact sid
 STAGE_C = (24, 48)          # combinations that get the streamer and the partner's best cut
 SHORTLIST = 15              # the baseline claim's best adds: the streamer pool after a trade
 CTX_TTL = 120
+# Share of a claim's projected gain that lands on Fantrax (net of the drop, linear categories in SD units), 2026-12-22, 146
+# claims in WSOP + Guillotine: .64 (90% .51-.76; WSOP alone .55 over 57). .horizon/trade-cats-t3/streaming_capture_fantrax.py
+STREAM_CAPTURE = 0.64
 RATIO_PARTS = {'TS%': ('PTS', 'FGA', 'FTA'), 'EFG%': ('FGM', 'FG3M', 'FGA'), 'FG%': ('FGM', 'FGA'),
                'FT%': ('FTM', 'FTA'), 'PPS': ('PTS', 'FGA'), 'NFT': ('FTM', 'FTA')}
 
@@ -220,7 +225,7 @@ def context(lg, suffix):
 
 def market_values(ctx):
     """{player: trade value as the room sees it} = max(0, mean(season VALUE, last-10 VALUE) - line), line = the season VALUE
-    of the (teams alive x roster size)-th player. A judgement until Fantrax trades are fitted."""
+    of the (teams alive x roster size)-th player. A judgement: too few Fantrax trades to fit (2026-12-22: 0 usable)."""
     stats = ctx.W[0].stats
     lg = ctx.lg
     ranked = sorted((s.get('VALUE') or 0.0 for s in stats.values()), reverse=True)
@@ -274,7 +279,6 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, top=15, 
     (`units` 'wins'; `me.cats` = expected categories a week)."""
     from player_stats import default_stat_type
     import lineup_optimizer as lo
-    from claim_planner import STREAM_CAPTURE
     t0 = time.time()
     ctx = context(lg, lo.timeframe_suffix(timeframe or default_stat_type(lg)))
     if ctx is None:
@@ -434,7 +438,6 @@ def evaluate_trade(lg, partner, give, get, timeframe=None):
     a player has left either roster."""
     from player_stats import default_stat_type
     import lineup_optimizer as lo
-    from claim_planner import STREAM_CAPTURE
     ctx = context(lg, lo.timeframe_suffix(timeframe or default_stat_type(lg)))
     me, tm = (ctx.rosters.get(lg.my_team), ctx.rosters.get(partner)) if ctx else (None, None)
     if not me or not tm or not set(give) <= set(me['active']) or not set(get) <= set(tm['active']):
