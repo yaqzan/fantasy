@@ -265,7 +265,8 @@ stats) is shared by all leagues.
   league). Stages are consecutive schedule weeks; after each stage but the last, the
   `per_stage` worst records are eliminated and every record resets. `LeagueConfig.stage_info()`
   (in `to_dict()`, so the header shows it) gives the stage, its weeks and dates, teams in it and
-  the trade window (first week of a stage). Eliminating a team (`/fantasy-teams/<id>/eliminate`,
+  the trade window (first week of a stage). The official rules play the 2-week final as one matchup; the app scores
+  its two schedule weeks separately (not modelled, noted 2026-10-14). Eliminating a team (`/fantasy-teams/<id>/eliminate`,
   Standings tab: tap the team, Edit team) sets `fantasy_teams.eliminated_stage`, saves its roster to
   `released_roster` and releases the players to free agency, so pickups see them; `/restore`
   undoes it minus players another team took since. **Fantrax keeps listing cut teams** (and lets them bid):
@@ -321,7 +322,7 @@ stats) is shared by all leagues.
   (`start_poller`, started by `backend/app.py` outside pytest) refetches today, and yesterday until
   its late games are final, every 75 s while a game is on (`REFRESH_SECONDS`; 2026-10-20, was 5 min; sized so a
   15-game night is ~2,200 calls, under the ~2,500/day guess; `espn_calls_today` in the API response counts
-  the real ones, tune against it; watch for 429s, revert to 300 if it throttles; a game counts as
+  the real ones, tune against it; watch for 429s, revert to 300 if it throttles (none in the API logs through 2026-12-21); a game counts as
   on once its start time passes, whatever ESPN says), at the first tip-off, every 3 h before it
   (hourly in the last 3 h, so a game moved earlier shows up within the hour), never once all games
   are stored final. The 3-h check can't swallow a game: the tip time always cuts it short. If the
