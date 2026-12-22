@@ -1208,6 +1208,9 @@ def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponen
         hit = _plans.get(key)
         if hit and hit[1] == data and time.time() - hit[0] < PLAN_TTL:
             return hit[2]
+        import canon
+        down = lambda: canon.backed_off(lg.platform, lg.settings.get('platform_league_id'))   # played part / claims guessed
+        degraded = down()
         roster_il, banned = None, None
         if after:
             before = cached_week_plan(lg, timeframe, *after)
@@ -1217,7 +1220,8 @@ def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponen
         result = week_plan(lg, timeframe, week_start, week_end, opponent, roster_il, banned)
         if roster_il:
             result['continues_from'] = after[0].isoformat() if hasattr(after[0], 'isoformat') else str(after[0])
-        _plans[key] = (time.time(), data, result)
+        if not degraded and not down():   # a plan built during a back-off is not held: the next call after it ends rebuilds
+            _plans[key] = (time.time(), data, result)
         return result
 
 

@@ -468,8 +468,8 @@ class Season:
 
 def season(today=None):
     """The cached Season for `today` (Eastern date), rebuilt when this season's game lines change (checked every
-    REBUILD_EVERY s). One per day: the poller asks for tomorrow after a slate ends while web requests ask for today.
-    None on error."""
+    REBUILD_EVERY s); Yahoo tags and rosters re-read on every call. One per day: the poller asks for tomorrow after a
+    slate ends while web requests ask for today. None on error."""
     from fantasy_database import GameLine
     from projections import season_label
     from daily_leaders import nba_today
@@ -478,9 +478,10 @@ def season(today=None):
     now = time.time()
     with _lock:
         seasons = _cache['seasons']
-        if t in seasons and now - _cache['checked'] < REBUILD_EVERY:
-            return seasons[t]
         try:
+            if t in seasons and now - _cache['checked'] < REBUILD_EVERY:
+                seasons[t].refresh_status()   # tags and rosters every call (a page cached on an old tag lives ~1 h)
+                return seasons[t]
             key = (GameLine.select(fn.COUNT(GameLine.player_id)).where(GameLine.season == season_label(t)).scalar(),
                    GameLine.select(fn.MAX(GameLine.game_date)).where(GameLine.season == season_label(t)).scalar())
             if _cache['key'] != key:
