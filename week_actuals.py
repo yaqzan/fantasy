@@ -6,10 +6,8 @@ share of the game still to play, and only unplayed games stay projected (and kee
 category's chance converges on 0 or 100% as the week finishes). Lines come from Daily Leaders' ESPN
 slates (daily_leaders.slate), keyed by player name.
 
-Two limits, both from what the database knows: rosters are today's (there is no transaction history,
-so a player added Wednesday also gets his Monday line counted, and one dropped Tuesday is missing), and
-a daily lineup's played days assume the best fitting players from the roster started (the real
-lineup you set is not read).
+Which player-days counted is the platform's own answer when it can be read (`canon_carried`, canon.py: real
+lineups, adds and drops). `carried` is only the fallback: today's roster on every played day, best-fitting starters.
 """
 import re
 from collections import defaultdict
