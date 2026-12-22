@@ -8,6 +8,7 @@ long ones ("re-evaluated in two weeks", surgery) look like real estimates. `qual
 One row per (snapshot day, ESPN athlete id): the poller (nba_rotation.start_poller) calls `maybe_snapshot()` every
 round and it fetches at most every SNAPSHOT_EVERY; a 403/429 is a block: no fetch for BLOCK_COOLDOWN.
 `latest()` is what role_minutes reads (CLI runs too: it is the database, not poller state).
+A date from reporters (`pull_api_data.py --return`, table `reported_returns`) goes over ESPN's in `latest()` and `apply_to_players()`.
 `python injury_reports.py` takes a snapshot now; `python injury_reports.py score` -> injury_score.py.
 """
 import re
@@ -97,12 +98,61 @@ def store(entries, day=None):
     return len(rows)
 
 
+def _reported(rows, today):
+    """({player_id: reported return date} in force over these snapshot rows, [player ids whose entry is over]). Over: ESPN's own date
+    reached it, or he played after the day it was entered. In force: ESPN still lists him Out (no other status reads a date).
+    An entry made after `today` is ignored: a replay of an earlier day must not see it."""
+    from fantasy_database import GameLine, ReportedReturn
+    entries = {e.player_id: e for e in ReportedReturn.select().where(ReportedReturn.entered <= today)}
+    if not entries:
+        return {}, []
+    played = dict(GameLine.select(GameLine.player_id, fn.MAX(GameLine.game_date)).where(
+        GameLine.player_id.in_(list(entries)), GameLine.min > 0).group_by(GameLine.player_id).tuples())
+    espn = {r['player_id']: r for r in rows if r['player_id'] in entries}
+    over = [pid for pid, e in entries.items() if (pid in played and played[pid] > e.entered)
+            or (pid in espn and espn[pid]['return_date'] and espn[pid]['return_date'] >= e.return_date)]
+    return {pid: entries[pid].return_date for pid, r in espn.items() if pid not in over and r['status'] == 'Out'}, over
+
+
+def record_return(name, when):
+    """`pull_api_data.py --return`: a return date reporters give (ISO day) while ESPN's is earlier, or 'clear' to remove it."""
+    from fantasy_database import Player, ReportedReturn
+    from daily_leaders import nba_today
+    today = nba_today()
+    player = Player.get_or_none(Player.name == name)
+    if player is None:
+        raise SystemExit(f'no player named {name!r}')
+    day, rows = _newest(today)
+    if when == 'clear':
+        if not ReportedReturn.delete().where(ReportedReturn.player_id == player.id).execute():
+            raise SystemExit(f'{name} has no reported return date')
+        print(f"{name}: reported return date cleared, back to ESPN's")
+    else:
+        back = _date(when)
+        if back is None or back <= today:
+            raise SystemExit(f'{when!r} is not a future date (YYYY-MM-DD, after {today})')
+        espn = next((r for r in rows if r['player_id'] == player.id), None)
+        if espn is None or espn['status'] != 'Out':
+            raise SystemExit(f"{name} is {espn['status'] if espn else 'not'} on ESPN's current injury report: only an Out player has a return date to replace")
+        if espn['return_date'] and espn['return_date'] >= back:
+            raise SystemExit(f"ESPN already has {name} back {espn['return_date']}: a reported date only replaces an earlier one")
+        ReportedReturn.replace(player_id=player.id, return_date=back, entered=today).execute()
+        print(f"{name}: back {back} (ESPN: {espn['return_date']}), until ESPN's date reaches it or he plays")
+    if rows:
+        apply_to_players(rows, day)
+
+
 def apply_to_players(rows, day):
-    """Copy the snapshot onto `players` so every reader sees it: `injured_return` = ESPN's return date (ISO day), `injured_games_to_miss`
+    """Copy the snapshot onto `players` so every reader sees it: `injured_return` = ESPN's return date (ISO day) or the reported one over
+    it (`_reported`; entries that are over are deleted here), `injured_games_to_miss`
     = his team's games from `day` up to (not including) that date. A player ESPN no longer lists (or lists without a date) is cleared.
     The game log clears it too when he plays (pull_api_data.apply_game_stats). Returns players set."""
-    from fantasy_database import DB, Game, Player
-    dated = {r['player_id']: r['return_date'] for r in rows if r['player_id'] and r['return_date']}
+    from fantasy_database import DB, Game, Player, ReportedReturn
+    from daily_leaders import nba_today
+    reported, over = _reported(rows, nba_today())
+    if over:
+        ReportedReturn.delete().where(ReportedReturn.player_id.in_(over)).execute()
+    dated = {r['player_id']: r['return_date'] for r in rows if r['player_id'] and r['return_date']} | reported
     games = {}
     for g in Game.select(Game.team_home, Game.team_away, Game.date).where(Game.date >= day):
         for t in (g.team_home, g.team_away):
@@ -138,22 +188,31 @@ def quality(row):
     return 'short'
 
 
-def latest(today=None, max_age_days=2):
-    """{player_id: row dict + 'quality'} from the newest snapshot at most `max_age_days` old (none = {})."""
+def _newest(today, max_age_days=2):
+    """(day, its rows as ESPN wrote them) of the newest snapshot at most `max_age_days` old; (None, []) = none."""
     from fantasy_database import InjuryReport
-    from daily_leaders import nba_today
-    today = today or nba_today()
-    from peewee import fn
     day = (InjuryReport.select(fn.MAX(InjuryReport.snapshot_date))
            .where(InjuryReport.snapshot_date <= today, InjuryReport.snapshot_date >= today - timedelta(days=max_age_days)).scalar())
     if not day:
-        return {}
+        return None, []
     # only the newest fetch of that day: the upsert never deletes, so a player ESPN cleared since would linger as Out
     fetched = InjuryReport.select(fn.MAX(InjuryReport.fetched_at)).where(InjuryReport.snapshot_date == day).scalar()
+    return day, list(InjuryReport.select().where(InjuryReport.snapshot_date == day, InjuryReport.fetched_at == fetched,
+                                                 InjuryReport.player_id.is_null(False)).dicts())
+
+
+def latest(today=None, max_age_days=2):
+    """{player_id: row dict + 'quality'} from the newest snapshot at most `max_age_days` old (none = {}). A reported return date
+    (`_reported`) replaces ESPN's, as a 'long' estimate."""
+    from daily_leaders import nba_today
+    today = today or nba_today()
+    _, rows = _newest(today, max_age_days)
+    reported, _ = _reported(rows, today)
     out = {}
-    for r in InjuryReport.select().where(InjuryReport.snapshot_date == day, InjuryReport.fetched_at == fetched,
-                                         InjuryReport.player_id.is_null(False)).dicts():
+    for r in rows:
         r['quality'] = quality(r)
+        if r['player_id'] in reported:
+            r['return_date'], r['quality'] = reported[r['player_id']], 'long'
         out[r['player_id']] = r
     return out
 

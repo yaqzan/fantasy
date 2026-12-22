@@ -370,10 +370,16 @@ if __name__ == '__main__':
                         help="ESPN's final score of each game on --after-games: the log must add up to them before it is trusted")
     parser.add_argument('--trade', nargs=2, metavar=('PLAYER', 'TEAM'), action='append',
                         help='a reported trade NBA has not processed: "Jordan Poole" "Brooklyn Nets" (repeatable)')
+    parser.add_argument('--return', nargs=2, metavar=('PLAYER', 'DATE'), dest='returns', action='append',
+                        help="a reported return date later than ESPN's: \"Anthony Edwards\" 2027-01-15, or clear (repeatable)")
     args = parser.parse_args()
     if args.trade:
         for name, team in args.trade:
             record_trade(name, team)
+    elif args.returns:
+        from injury_reports import record_return
+        for name, when in args.returns:
+            record_return(name, when)
     elif args.after_games:
         import sys
         if not night_is_in(datetime.strptime(args.after_games, '%Y-%m-%d').date(), args.games, args.season, args.scores):

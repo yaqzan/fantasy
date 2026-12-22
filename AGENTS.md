@@ -19,6 +19,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - `python pull_technical_fouls.py` - play-by-play tech scan alone (~3s per new game)
 - `python pull_api_data.py --rosters --season 2026-27` - teams from next season's rosters, stats untouched
 - `python pull_api_data.py --trade "<player>" "<NBA team>"` - a reported trade before NBA's rosters show it (kept until they do)
+- `python pull_api_data.py --return "<player>" YYYY-MM-DD|clear` - a reported return date later than ESPN's (kept until ESPN's date reaches it or he plays)
 - `python pull_history.py` then `python pull_projections.py` - history, then our model + ESPN projections
 - `python import_projections.py players|teams <csv> [--source X]` - load another projection source
 - `python pull_fantrax.py projections|techs --league <fantrax id>` - Fantrax projections / past techs (saved login)
