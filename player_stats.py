@@ -132,8 +132,11 @@ TOTAL_ONLY = ('BLKA', 'TECH')   # NBA gives these as season totals only (game_li
 # Rest-of-season availability (.claude/docs/projections.md "Rest of season"): share of his team's games left he plays =
 # (AVAIL_K x projected games / 82 + games played) / (AVAIL_K + team games so far) x the factor for his current absence
 # streak (team games missed in a row). Fit 2016-22, scored 2023-25 (.horizon/unified-projection/verify_avail.py).
+# Once he is back from a long absence (AVAIL_GAP+ team games in a row: a G League stint or an injury, the logs can't tell
+# and it doesn't matter), the games he missed before this run count AVAIL_OLD_MISS each (.horizon/gleague-avail-2026-12).
 AVAIL_K = 15
 AVAIL_STREAK = ((16, 0.94), (8, 0.77), (4, 0.82), (2, 0.85), (1, 0.89), (0, 0.97))   # (streak at least, factor)
+AVAIL_GAP, AVAIL_OLD_MISS = 5, 0.3
 
 
 _cached = {}   # name -> (key, value): _season_lines by the game lines' fingerprint, _team_dates for SCHEDULE_TTL s
@@ -197,7 +200,16 @@ def _availability(gp_prior, dates, team_dates, today, played_today=False):
     mine = [d for d in dates if d < cut]
     streak = so_far - bisect_right(team_dates, mine[-1]) if mine else so_far
     g0 = min(max((gp_prior or 0) / SEASON_GAMES, 0.05), 1.0)
-    share = (AVAIL_K * g0 + len(mine)) / (AVAIL_K + so_far) * next(f for s, f in AVAIL_STREAK if streak >= s)
+    old_misses = 0   # missed before his current run
+    if streak < AVAIL_GAP:
+        before = -1   # team games index of his previous game
+        for i, d in enumerate(mine):
+            at = bisect_left(team_dates, d)
+            if at - before - 1 >= AVAIL_GAP:
+                old_misses = at - i
+            before = at
+    counted = so_far - (1 - AVAIL_OLD_MISS) * old_misses
+    share = (AVAIL_K * g0 + len(mine)) / (AVAIL_K + counted) * next(f for s, f in AVAIL_STREAK if streak >= s)
     share = min(max(share, 0.0), 1.0)
     return share * left, share, left
 

@@ -264,8 +264,7 @@ team wins (`team_strength`). NBA-wide, shared by every league.
     started Dec 10/12 only with Green out, bench Dec 14 (15 min); Kerr Dec 10: "better off the bench". Since Nov 18 (n 11) 28.7 FPTS/g
     in 21.9 min vs 18.5 / 13.4 before. Model: MIN_projected 17.3, MIN_week 18.2, ~23 FPTS/g: lags the 11-game role by ~4.6 min
     (~5 FPTS/g) but sits right on the current bench role. Not a bug; it is the documented lag, and his Nov 18 change was a coach's
-    call with no new absence (the case where w .85 helps). Same check, Raynaud: `GP_ros` 24.6 (ROS_SHARE .42) because `_availability`
-    counts team games he sat in the G League before the Dec 1 recall as misses; healthy now, so his keep value is likely low.
+    call with no new absence (the case where w .85 helps). Raynaud's low `GP_ros` that day (G League games counted as misses) is fixed: "Rest of season".
 - **Quick reads (2026-12-08, `f18_indicators.md`; share of the gap the future delivered, FPTS/g, 2023-25).** Player Rankings
   Δ (points leagues) = running projection - preseason projection: 0.96 delivered over the rest of the season (raw season
   average - preseason, the old Δ: 0.53, and 0.37 at 5 games). Hot / cold badge = `/api/fantasy` `trend` {min, week, proj,
@@ -289,6 +288,13 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   review 2026-11-05). No role-model minutes (rotation.md "Rest of season"). The schedule can hold fewer than 82 games a team (NBA Cup
   knockouts dated late): games left = 82 - played then; a game today counts as played once its lines are in.
   His own return date is not in it (the streak factor stands in; ESPN dates are unscored).
+  **Back from a long absence (2026-12-22):** after 5+ straight missed team games (G League stint or injury), the misses before his current
+  run count 0.3 each (`AVAIL_GAP`, `AVAIL_OLD_MISS`) unless he is 5+ games out again. The logs can't tell the two apart and needn't: both
+  ran low by about the same. Scored 2023-25, games MAE: every row the rule moves (n 5,514) 8.47 -> 7.69 (-.784 [-1.072,-.508]); the clearest
+  returners (8+ missed, 3+ back, playing 80%; n 604) 11.36 -> 9.30; everyone 8.62 -> 8.40 (-.215 [-.293,-.140]). Bias on the blend games
+  production uses +1.33 -> +2.57: moved players go from -2.4 to +2.3, level with everyone else's +2.7, so ranks get fairer. Only the 0.3
+  was fit on 2016-22; the "not out now" gate and K 15 were kept by hand (training slightly prefers no gate and K 10; same test score).
+  `.horizon/gleague-avail-2026-12/`.
 - **Week-1 check (2026-10-25, `.horizon/week1-review/bias.py`, 242 players 2+ games, projected 18+ MPG, 4 days).** League-wide
   scoring ran under the model line: PTS -9%, 3PM -12%, AST -10%, FGA -9%, MIN -5%; TOV +9%, STL +8%, FTA +7%. A level shift
   hits every roster alike (H2H unaffected); the in-season update already closed half of it (PTS -5%); it was too short to
