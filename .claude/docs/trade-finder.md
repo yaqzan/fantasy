@@ -1,8 +1,10 @@
 # Trade Finder (trade_finder.py; its only UI is the offer board, Trades tab)
 
-Leagues where `league.missing('trade_finder')` is None (stored daily lineups, daily, points, trade deadline open). x-for-(x-1) trades (2 for 1, 3 for 2): I send x players, get x-1
+Leagues where `league.missing_trade_finder()` is None (capability `trade_finder`): points engine where `missing('trade_finder')`
+is None (stored daily lineups, daily, points, trade deadline open), category engine where `missing('trade_finder_cats')` is
+None (below, "Category leagues"). x-for-(x-1) trades (2 for 1, 3 for 2): I send x players, get x-1
 back, and the roster spot that opens is rented to a streamer. Owner idea (2026-11-08): the spot is worth more than the extra player
-I give up, so I can offer a partner a better-looking package and still win. Category leagues (Fantrax) come later.
+I give up, so I can offer a partner a better-looking package and still win.
 
 ## The math
 
@@ -76,6 +78,34 @@ risk; the exhaustive run was not repeated with it. x=3 (stage A keeps 6000 of ~4
 - The best offers give away real market value (a star in the package) because the freed spot is worth ~80 FPTS/wk and the swap costs ~30: it is a big FPTS gain only if the spot is truly worth that, so Keep your best players and compare.
 - Rosters are the DB's (hourly Yahoo sync); sync before trusting a result.
 - Public repo: concrete trade targets and numbers for one player go in gitignored `.horizon/`, not here.
+
+## Category leagues (`trade_finder_cats.py`, 2026-12-22)
+
+`trade_finder.find_trades` / `evaluate_trade` hand off when the league is not points. Gate `trade_finder_cats`: daily lineups,
+category scoring, deadline open, trades open all season (`trades.window` always). WSOP only: the Guillotine's
+`stage_start` window (trades only in a stage's first week) is not modelled, so it keeps the "not built" note; its value
+would be the chance of surviving the stage. Same payload as points plus `units: 'wins'` and `me.cats`.
+- **Value** = all-play expected weekly wins: each sample week, my roster vs every alive team (a partner on its post-trade
+  roster; eliminated teams dropped), `category_win_chances` -> `week_win_chance`, averaged over opponents and weeks. Ranked by
+  d wins/wk + `STAGE_TIEBREAK` 0.01 x d cats/wk. One win a week: a 7th category in a lost week is worth nothing.
+- **Room value** = max(0, mean(season VALUE, last-10 VALUE) - line), line = season VALUE of the (teams alive x roster
+  size)-th player. Judgement, not fitted (no Fantrax trade log yet).
+- **Streamer**: the week's one claim, `rank_moves` vs league-average totals; after a trade the open spot is filled from the
+  baseline's best 15 adds. `slot` = all-play(after + claim) - all-play(base + its claim) - `swap`, counted at
+  `STREAM_CAPTURE` (see `trade_finder_cats.py`). A claimed player kept in later weeks is not modelled.
+- **Funnel**: (A) additive weekly stat totals, no lineup crowding, every room-accepted combination, keep 300 / 800 (2 for 1 /
+  3 for 2) -> (B) exact `Week.team` sides of both rosters, the partner's room-cheapest cut, partner all-play may not drop, keep
+  24 / 48 -> (C) streamer + the partner's best cut.
+- **Funnel recall** (`.horizon/trade-cats-t1/funnel_check.py`): stage B tests the partner with his room-cheapest cut, stage C
+  with his best, so a deal he takes only with his best cut can be lost before C. T1: top 8 = exhaustive for two anchors;
+  the third lost 4 of 8, all negative keys (never shown). T2 re-check (2026-12-22, WSOP, 6 of the board's 8 anchors, 2 for 1 only;
+  outputs `.horizon/trade-cats-t2/`, `run_funnel.sh`): **no shown 2-for-1 row lost**; 3 for 2 (most shown rows) unchecked. The one positive row (+0.0059) was kept;
+  every miss had a negative key (one anchor's true best, -0.039, lost; the funnel's best was -0.053).
+- **Timing**: one search 5-12 s; a cold CLI anchor 15-23 s (context 6-9 s); the board reuses a warm context (`CTX_TTL`).
+  Board (CLI, 8 anchors x 2 sizes, cold): 71 s.
+- **Offer board**: no season odds (points/Yahoo only): rows rank by the engine's key (above), read `+0.025 wins/wk` (tooltip d cats/wk).
+  Scrub = an unflagged player of mine whose VALUE (max of projected and last-10 with 5+ games) is under the projected VALUE of
+  the best healthy free agent not on waivers (`keepers.keep_rule` is points-only); no 1.25 margin (a z-value, not FPTS).
 
 ## Offer board (`trade_board.py`, `season_odds.py`, `/api/trade-board`, Trades tab)
 

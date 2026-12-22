@@ -178,14 +178,17 @@ NEEDS = {
     'scoreboards': (_from_platform('scoreboards'), "every matchup's score from the platform"),
     'daily lineups': (lambda lg: lg.daily_lineups, 'daily lineups'),
     'points': (lambda lg: lg.is_points, 'points scoring'),
+    'categories': (lambda lg: not lg.is_points, 'category scoring'),
     'playoffs': (lambda lg: lg.playoffs['teams'] and lg.playoffs['first_week'], 'playoff teams and a first playoff week'),
     'trades open': (lambda lg: not lg.trades_closed(), 'an open trade deadline'),
+    'trades all season': (lambda lg: lg.settings['trades']['window'] == 'always', 'trades open all season'),
 }
 FEATURES = {
     'week_plan': ('stored lineups', 'daily lineups', 'points'),
     'lineup_alert': ('stored lineups', 'daily lineups'),
     'season_odds': ('scoreboards', 'points', 'playoffs'),
     'trade_finder': ('stored lineups', 'daily lineups', 'points', 'trades open'),
+    'trade_finder_cats': ('daily lineups', 'categories', 'trades open', 'trades all season'),
 }
 
 

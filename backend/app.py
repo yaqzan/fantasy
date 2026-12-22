@@ -865,7 +865,7 @@ def trade_board_get():
     import trade_board
     league = current_league()
     if not league.capabilities()['trade_finder']:
-        return jsonify({'supported': False, 'reason': league.missing('trade_finder')})
+        return jsonify({'supported': False, 'reason': league.missing_trade_finder()})
     return jsonify({'supported': True, **trade_board.board(league)})
 
 
@@ -874,7 +874,7 @@ def trade_board_refresh():
     import trade_board
     league = current_league()
     if not league.capabilities()['trade_finder']:
-        return jsonify({'error': league.missing('trade_finder')}), 400
+        return jsonify({'error': league.missing_trade_finder()}), 400
     return jsonify({'started': trade_board.start(league.id), 'running': True})
 
 
@@ -885,7 +885,7 @@ def trade_board_search():
     import trade_board
     league = current_league()
     if not league.capabilities()['trade_finder']:
-        return jsonify({'error': league.missing('trade_finder')}), 400
+        return jsonify({'error': league.missing_trade_finder()}), 400
     player = str((request.get_json(silent=True) or {}).get('player', ''))
     if player not in trade_board.search_targets(league):
         return jsonify({'error': 'not an active, healthy player on another roster in this league'}), 400

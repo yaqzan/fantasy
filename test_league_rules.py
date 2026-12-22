@@ -74,3 +74,17 @@ def test_no_room_tonight_for_a_tenth_man():
     got = player_week_games(['p9'], stats, tonight, lg, availability=0.86, seats=True, today=WEEK[0], held=held,
                             taken={WEEK[0]: 3})[0]
     assert got['p9'] == 0
+
+
+def test_trade_finder_runs_where_its_engine_does():
+    """Rulebook: the Trade Finder is on for a points league with Yahoo's stored lineups (points engine) and for a
+    category league with daily lineups and trades all season (trade_finder_cats); off for a Fantrax points league and a
+    guillotine whose trades open only in a stage's first week."""
+    cats = {'platform': 'fantrax', 'num_teams': 16, 'scoring': {'type': 'categories', 'matchup': 'most_categories'},
+            'categories': ['PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV', 'TS%', 'FT%', 'DD2', 'TECH'],
+            'roster': {'size': 10, 'active': 6, 'daily_lineups': True}}
+    assert league(cats).capabilities()['trade_finder']
+    assert not league({**cats, 'elimination': {'stage_weeks': [3, 3, 3]}, 'trades': {'window': 'stage_start'}}
+                      ).capabilities()['trade_finder']
+    assert not league({**POSITIONS_POINTS, 'platform': 'fantrax'}).capabilities()['trade_finder']
+    assert league({**POSITIONS_POINTS, 'platform': 'yahoo'}).capabilities()['trade_finder']

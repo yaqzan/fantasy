@@ -8,13 +8,14 @@ when the page finds it stale (at most every AUTO_EVERY), or on Rebuild; the page
 
 1. Scrubs: my players keepers.keep_rule does not keep (no flag, under 1.25 x the best free agent off waivers by projection
    AND recent form, not new to his team). A partner can pick that up for free, so scrubs are never in an offer; the board
-   shows the line.
+   shows the line. A category league: under the best free agent's VALUE (scrubs()).
 2. Candidates: trade_finder.find_trades with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs kept, the room's value
    of the deal a MIN_MARKET share win for the partner (trade_finder.market_values: FPG above a line, fitted on league trades).
 3. Ranking: season_odds on every candidate (a pending offer ties up the best ones; the rest must be rated too): my title and playoff chances with the freed spot
    streamed at STREAM_CAPTURE of the finder's value (measured: what claims really added vs their projection), and the
    partner's title chance before and after (a trade that feeds a contender shows). Pending offers the search no longer
-   finds are scored by trade_finder.evaluate_trade, so they keep their numbers.
+   finds are scored by trade_finder.evaluate_trade, so they keep their numbers. A category league has no season odds: rows
+   rank by expected weekly wins (trade_finder_cats; payload `units` 'wins', points leagues 'fpts').
 Result: .cache/trade_board_<league>.json. Statuses (STATUSES) live in the trade_offers table (set_status). While an offer is
 `offered`, the page hides every other offer that shares one of my players or its partner, so what is left can be sent at once.
 """
@@ -69,12 +70,29 @@ def roster_fingerprint(lg):
 
 def scrubs(ctx, lg):
     """(line, reference player, his FPTS/g, my scrubs, my active players) from keepers.keep_rule: a scrub is a player it
-    doesn't keep (not flagged, under the line by projection and recent form, not new to his team)."""
+    doesn't keep (not flagged, under the line by projection and recent form, not new to his team). A category league
+    (keep_rule is points-only): a scrub is an unflagged player whose VALUE (the higher of projected and last-10) is under
+    the best free agent's projected VALUE, that free agent healthy and not on waivers; the reference figure is that VALUE."""
     import keepers
     rule = keepers.keep_rule(lg)
-    best, best_fpg = rule['reference'] or (None, 0.0)
-    mine = [p for p in ctx.rosters[lg.my_team]['active'] if p in ctx.insts[0].players]
-    return rule['line'] or 0.0, best, best_fpg, [p for p in mine if p not in rule['keep']], mine
+    if lg.is_points:
+        best, best_fpg = rule['reference'] or (None, 0.0)
+        mine = [p for p in ctx.rosters[lg.my_team]['active'] if p in ctx.insts[0].players]
+        return rule['line'] or 0.0, best, best_fpg, [p for p in mine if p not in rule['keep']], mine
+    from fantasy_team_helper import get_injured_players, get_waiver_dates
+    from player_stats import league_player_stats
+    stats = league_player_stats(lg)
+    owned = {p for tm in ctx.rosters.values() for p in tm['active'] + tm['il']}
+    waivers, hurt = get_waiver_dates(lg), set(get_injured_players())
+    pool = sorted(((float(s.get('VALUE_projected') or 0.0), p) for p, s in stats.items()
+                   if p not in owned and p not in waivers and p not in hurt and (s.get('GP') or 0) > 0), reverse=True)
+    line, best = pool[0] if pool else (0.0, None)
+
+    def value(s):
+        recent = float(s.get('VALUE_10') or 0.0) if (s.get('GP_10') or 0) >= keepers.RECENT_MIN_GP else float('-inf')
+        return max(float(s.get('VALUE_projected') or 0.0), recent)
+    mine = [p for p in ctx.rosters[lg.my_team]['active'] if p in stats]
+    return line, best, line, [p for p in mine if p not in rule['keep'] and value(stats[p]) < line], mine
 
 
 def build(league_id, log=print, want=None):
@@ -89,12 +107,21 @@ def build(league_id, log=print, want=None):
     t0 = time.time()
     lg = get_league(league_id)
     fingerprint = roster_fingerprint(lg)
-    ctx = tf.context(lg, lo.timeframe_suffix(default_stat_type(lg)))
+    suffix = lo.timeframe_suffix(default_stat_type(lg))
+    if lg.is_points:
+        ctx = tf.context(lg, suffix)
+    else:
+        import trade_finder_cats
+        ctx = trade_finder_cats.context(lg, suffix)
     if ctx is None or lg.my_team not in ctx.rosters:
         raise SystemExit('no full week left, or no team set as mine')
     line, best, best_fpg, scrub, mine = scrubs(ctx, lg)
-    inst = ctx.insts[0]
-    anchors = [p for p in mine if p not in scrub and not (ctx.player(p) and ctx.player(p).out)]
+    if lg.is_points:
+        out_now = {p for p in mine if ctx.player(p) and ctx.player(p).out}
+    else:
+        from fantasy_team_helper import get_injured_players
+        out_now = set(get_injured_players())
+    anchors = [p for p in mine if p not in scrub and p not in out_now]
     log(f'scrub line {line:.1f} ({best} {best_fpg:.1f}); scrubs {scrub}; anchors {anchors}')
     bars = partner_bars(lg.id)
     if bars:
@@ -113,21 +140,24 @@ def build(league_id, log=print, want=None):
             t = tf.evaluate_trade(lg, o.partner, json.loads(o.give_names or '[]'), json.loads(o.get_names or '[]'))
             if t:
                 found[o.key] = t
-                log(f'  pending {o.partner} {t["give"]} -> {t["get"]}: {t["me"]["week"]:+.0f}/wk')
-    rows = sorted(found.values(), key=lambda t: -t['me']['week'])
+                log(f'  pending {o.partner} {t["give"]} -> {t["get"]}: {t["me"]["week"]:{"+.0f" if lg.is_points else "+.3f"}}/wk')
+    def gain(m):   # a category league ranks by the engine's key: wins, near-ties by categories
+        return m['week'] if lg.is_points else m['week'] + lo.STAGE_TIEBREAK * m['cats']
+    rows = sorted(found.values(), key=lambda t: -gain(t['me']))
     if want:
         rows = rows[:SEARCH_RATE] + [dict(t, unrated=True) for t in rows[SEARCH_RATE:]]
     odds, base, note = None, None, None
-    try:
-        odds = SeasonOdds(lg, log=log)
-        b = odds.run()
-        me = odds.ix[lg.my_team]
-        base = {'playoff': float(b['playoff'][me]), 'title': float(b['title'][me]),
-                'teams': {t: {'playoff': float(b['playoff'][i]), 'title': float(b['title'][i])} for t, i in odds.ix.items()}}
-    except (Unsupported, SystemExit, Exception) as e:   # a lapsed Yahoo login (SystemExit) too: the FPTS ranking still lands
-        note = f'no season odds: {e}'
-        log(note)
-        odds = None
+    if lg.is_points:   # season odds are points-only: a category league gets no note
+        try:
+            odds = SeasonOdds(lg, log=log)
+            b = odds.run()
+            me = odds.ix[lg.my_team]
+            base = {'playoff': float(b['playoff'][me]), 'title': float(b['title'][me]),
+                    'teams': {t: {'playoff': float(b['playoff'][i]), 'title': float(b['title'][i])} for t, i in odds.ix.items()}}
+        except (Unsupported, SystemExit, Exception) as e:   # a lapsed Yahoo login (SystemExit) too: the FPTS ranking still lands
+            note = f'no season odds: {e}'
+            log(note)
+            odds = None
     try:   # who still sets lineups: an offer to a manager who stopped likely goes unanswered
         import manager_activity
         activity = manager_activity.activity(lg)
@@ -152,12 +182,13 @@ def build(league_id, log=print, want=None):
                            'playoff_fpts': round(sum(d1[w][lg.my_team] for w in po) / max(len(po), 1), 1)}
             log(f"  odds {t['partner']} {t['give']} -> {t['get']}: {row['odds']['title']:.1%}")
         out.append(row)
-    out.sort(key=lambda r: (r['odds'] is None, -(r['odds']['title'] if r['odds'] else r['me']['week'])))
+    out.sort(key=lambda r: (r['odds'] is None, -(r['odds']['title'] if r['odds'] else gain(r['me']))))
     payload = {'league': lg.id, 'built': datetime.now().isoformat(timespec='seconds'), 'seconds': round(time.time() - t0),
-               'fingerprint': fingerprint, 'scrub_line': round(line, 1), 'scrub_margin': keepers_x(),
+               'fingerprint': fingerprint, 'units': 'fpts' if lg.is_points else 'wins',
+               'scrub_line': round(line, 1), 'scrub_margin': keepers_x() if lg.is_points else None,
                'best_free_agent': best, 'best_free_agent_fpg': round(best_fpg, 1), 'scrubs': scrub, 'anchors': anchors,
                'min_market': MIN_MARKET, 'bars': bars, 'base': base, 'note': note, 'trades': out,
-               'my_fpg': {p: round(inst.players[p].fpts, 1) for p in mine}, 'want': want,
+               'my_fpg': {p: round(ctx.insts[0].players[p].fpts, 1) for p in mine} if lg.is_points else None, 'want': want,
                'activity': activity}
     path = cache_path(lg.id, 'search.json' if want else 'json')
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -227,6 +258,8 @@ def _market_now(lg, key, partner, give, get):
                         return t['market']
         except (OSError, ValueError):
             pass
+    if lg.missing_trade_finder():
+        return None
     try:
         import trade_finder as tf
         t = tf.evaluate_trade(lg, partner, list(give), list(get))

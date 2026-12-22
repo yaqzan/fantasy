@@ -244,6 +244,13 @@ class LeagueConfig:
         """None when this league can run `feature` (league_rules.FEATURES), else the reason."""
         return league_rules.missing(self, feature)
 
+    def missing_trade_finder(self):
+        """None when the Trade Finder runs here (the points engine, or trade_finder_cats in a category league), else the
+        reason the league's own engine gives."""
+        if self.missing('trade_finder') is None or self.missing('trade_finder_cats') is None:
+            return None
+        return self.missing('trade_finder' if self.is_points else 'trade_finder_cats')
+
     platform = property(lambda self: self.settings['platform'])
     platform_league_id = property(lambda self: self.settings['platform_league_id'])
 
@@ -325,7 +332,7 @@ class LeagueConfig:
             'team_wins': 'WIN%' in self.categories,
             'long_weeks': any(w['days'] > 7 for w in self.weeks()),
             'playoffs': s['playoffs']['teams'] > 0,
-            'trade_finder': self.missing('trade_finder') is None,
+            'trade_finder': self.missing_trade_finder() is None,
         }
 
     def to_dict(self):

@@ -2,20 +2,23 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { getTradeBoard, refreshTradeBoard, searchTradeBoard, setTradeOfferStatus, errorMessage } from '../services/api';
 import { PlayerName } from './PlayerCard';
 
-// Trades (trade_board.py via /api/trade-board): best x-for-(x-1) offers with no scrub, by my title odds. Offered hides
+// Trades (trade_board.py via /api/trade-board): best x-for-(x-1) offers with no scrub, by my title odds (category leagues:
+// by expected weekly wins, board `units` 'wins'). Offered hides
 // open offers sharing a player or the partner; Declined frees them; accepted is read off the rosters.
 const pct = (x) => `${(x * 100).toFixed(1)}%`;
 const ago = (s) => (s == null ? '' : s < 3600 ? `${Math.max(1, Math.round(s / 60))}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`);
 const btn = 'px-1.5 py-0.5 rounded border text-xs';
 
 const pts = (x) => `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}`;
+const signed = (x, d) => `${x > 0 ? '+' : ''}${x.toFixed(d)}`;
 const tone = (x) => (x > 0.001 ? 'text-green-300' : x < -0.001 ? 'text-red-300' : 'text-gray-400');
 
-const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1 }) => {
+const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1, units }) => {
   const o = t.odds;
+  const wins = units === 'wins';
   const offered = status === 'offered', declined = status === 'declined', accepted = status === 'accepted';
   const feeds = o && o.partner_title_after - o.partner_title_before;
-  const sees = t.market && t.market.get > 0 ? t.market.they / t.market.get : null;   // their gain in the room's (Yahoo FPG) view
+  const sees = t.market && t.market.get > 0 ? t.market.they / t.market.get : null;   // their gain in the room's view
   return (
     <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded px-2 py-1.5 text-sm min-w-0
       ${accepted ? 'bg-green-900/40' : offered ? 'bg-gray-800/70 ring-1 ring-nba-orange' : 'bg-gray-800/70'} ${declined || tied ? 'opacity-40' : ''}`}>
@@ -43,13 +46,13 @@ const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1 }) =>
         {t.cut?.length > 0 && <span className="text-xs text-gray-500"> (cuts {t.cut.join(', ')})</span>}
       </span>
       <span className="ml-auto flex items-baseline gap-2 tabular-nums text-xs">
-        {sees != null && <span className="text-gray-500" title={`Their view (Yahoo FPG): get ${t.market.give.toFixed(0)}, give ${t.market.get.toFixed(0)}, cut ${(t.market.give - t.market.get - t.market.they).toFixed(0)}; needs ${pts(bar)}%`}>they see <span className={sees >= bar - 1e-9 ? 'text-gray-200' : 'text-red-300'}>{pts(sees)}%</span></span>}
+        {sees != null && <span className="text-gray-500" title={`Their view: get ${t.market.give.toFixed(wins ? 1 : 0)}, give ${t.market.get.toFixed(wins ? 1 : 0)}, cut ${(t.market.give - t.market.get - t.market.they).toFixed(wins ? 1 : 0)}; needs ${pts(bar)}%`}>they see <span className={sees >= bar - 1e-9 ? 'text-gray-200' : 'text-red-300'}>{pts(sees)}%</span></span>}
         {o && base ? (
           <>
             <span className="text-gray-500" title={`Your title odds after: ${pct(o.title)}`}>you <b className={`text-sm ${tone(o.title - base.title)}`}>{pts(o.title - base.title)}</b></span>
             <span className="text-gray-500" title={`${owner || t.partner} title odds ${pct(o.partner_title_before)} → ${pct(o.partner_title_after)}`}>them <span className={feeds > 0.001 ? 'text-red-300' : 'text-gray-400'}>{pts(feeds)}</span></span>
           </>
-        ) : t.me && <span className="text-gray-400" title="FPTS/wk">{t.me.week > 0 ? '+' : ''}{t.me.week.toFixed(0)}/wk</span>}
+        ) : t.me && <span className="text-gray-400" title={wins ? `${signed(t.me.cats, 2)} categories/wk` : 'FPTS/wk'}>{signed(t.me.week, wins ? 3 : 0)}{wins ? ' wins' : ''}/wk</span>}
       </span>
     </div>
   );
@@ -137,11 +140,11 @@ const TradeBoard = () => {
       {found && (
         <div className="mt-2 space-y-1">
           <div className="text-xs text-gray-400">Every offer for {found.want}{found.trades.length ? '' : ': none the room accepts'}</div>
-          {found.trades.filter(t => showInactive || !away(t)).map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={found.base} owner={owner(t.partner)} act={(found.activity || b?.activity)?.[t.partner]} bar={barOf(t.partner, found)} />)}
+          {found.trades.filter(t => showInactive || !away(t)).map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={found.base} owner={owner(t.partner)} act={(found.activity || b?.activity)?.[t.partner]} bar={barOf(t.partner, found)} units={found.units} />)}
         </div>
       )}
       <div className="mt-2 space-y-1">
-        {rows.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={b?.base} owner={owner(t.partner)} act={b?.activity?.[t.partner]} bar={barOf(t.partner, b)} />)}
+        {rows.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={b?.base} owner={owner(t.partner)} act={b?.activity?.[t.partner]} bar={barOf(t.partner, b)} units={b?.units} />)}
       </div>
     </div>
   );

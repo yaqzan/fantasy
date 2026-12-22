@@ -16,7 +16,7 @@ stats) is shared by all leagues.
   docs or memory). One `Rule` row = default, check, League settings field (the form is drawn from `schema()`, sent as
   `/api/leagues` `rules`) and which platforms' sync writes it. **New rule: add a row, read it through `LeagueConfig`, and
   return it from the platform's `parse_league_rules` if published.** Features declare what they need in `FEATURES`; code
-  asks `league.missing('week_plan' | 'lineup_alert' | 'season_odds' | 'trade_finder')`, never tests a platform or id
+  asks `league.missing('week_plan' | 'lineup_alert' | 'season_odds' | 'trade_finder' | 'trade_finder_cats')`, never tests a platform or id
   (platform *readers* still branch on it). `python league_rules.py [league]` prints every rule, its source and each
   feature's gap. Both hourly syncs write synced rules (`leagues.sync_rules`); a synced rule changed by hand in League
   settings is **pinned** (`settings.pinned`): the sync prints the difference and keeps the owner's, until he clicks
@@ -58,7 +58,7 @@ stats) is shared by all leagues.
   `player_stats.league_player_stats(league)` (the league's position eligibility, then its scoring).
 - **Capabilities.** `LeagueConfig.capabilities()` (in `to_dict()` and `/api/fantasy`'s `config`,
   which adds `draft_plan`): `scoring`, `punts`, `positions` (filter chips; empty = all flex),
-  `auction`, `guillotine`, `faab`, `claims_per_week`, `team_wins`, `long_weeks`, `playoffs`, `trade_finder` (`FEATURES`: League's Trades section). Tabs,
+  `auction`, `guillotine`, `faab`, `claims_per_week`, `team_wins`, `long_weeks`, `playoffs`, `trade_finder` (`missing_trade_finder()`: `FEATURES` 'trade_finder' (points) or 'trade_finder_cats' (categories, trades open all season: WSOP, not the Guillotine); League's Trades section). Tabs,
   columns and controls switch on these names, never on a platform or league id: $ vs draft round,
   punt boxes, position filter, Team wins projections, FAAB line, playoff cut line, Eliminate,
   Daily Leaders' points vs category columns, the Draft Day tab (`draft_plan`: `draft_day.json` was built for this league).

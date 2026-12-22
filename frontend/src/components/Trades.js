@@ -2,7 +2,7 @@ import React from 'react';
 import TradeBoard from './TradeBoard';
 
 // Trades (owner, 2026-12-09: its own tab in every league). Trade Finder exists only where the league has the
-// `trade_finder` capability (one points league today); the others show the tab with a note until it is built for them.
+// `trade_finder` capability (a points league, or a category league with trades open all season); the others show the tab with a note until it is built for them.
 const Trades = ({ config }) => (
   <div className="py-2">
     {config?.capabilities?.trade_finder
