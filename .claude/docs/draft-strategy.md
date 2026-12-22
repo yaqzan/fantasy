@@ -332,7 +332,7 @@ in WSOP categories with the weekly model; against the real room, whose average i
 Owner's review 2026-10-14 of both auctions (WSOP 10-04, Guillotine 10-12). Names and prices: `.horizon/wsop-auction-2026/out/player_notes.md` "Owner's mistakes".
 - **Don't bid early on players worth under ~$25.** With a balanced build (fill with value, not top heavy), a
   low-end player bid on early costs a spot and money for no gain. Those players come cheap once the room's money
-  is gone (see "After full" in the player notes: $1-19 buys worth $24-42). Early money goes to $25+ value; the
+  is gone (our 2025 auction, not 2026: $1-19 buys after the room filled returned $24-42; player notes "After full"). Early money goes to $25+ value; the
   under-$25 tier waits.
 - **Only bid to the max on players you are willing to own.** The max is a ceiling for a player you want, not a
   tool to push someone else's price. Running a player you don't want up to his max is how you end up owning him.
