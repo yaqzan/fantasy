@@ -17,7 +17,7 @@ from datetime import date, timedelta
 
 import lineup_optimizer as lo
 from leagues import category_meta
-from player_stats import category_win_chances, fill_slots
+from player_stats import category_win_chances, fill_slots, week_win_chance
 
 MUST_COST = 0.03      # benching him loses this many expected categories (3% of a category)
 TOSSUP_LOSS = 0.04    # an option within this of the best lineup is a toss-up for the open spot
@@ -51,19 +51,6 @@ def _seatable(chosen, league, stats):
     if all(slot == 'UTIL' for slot in league.slots):
         return True
     return len(fill_slots(list(chosen), league.slots, stats)) == len(chosen)
-
-
-def _week_win(chances):
-    """P(win more than half the categories); an exact half counts half."""
-    dist = [1.0]
-    for p in chances:
-        nxt = [0.0] * (len(dist) + 1)
-        for i, x in enumerate(dist):
-            nxt[i] += x * (1 - p)
-            nxt[i + 1] += x * p
-        dist = nxt
-    n = len(chances)
-    return sum(dist[n // 2 + 1:]) + (dist[n // 2] / 2 if n % 2 == 0 else 0)
 
 
 def _candidates(week, roster, day):
@@ -159,7 +146,7 @@ def _lineups(league, day):
         # a doubtful player's doubt belongs to his next game; sat on it, it must not move to a later game
         week.doubtful = {p: v for p, v in doubtful.items() if p not in sat or next_game.get(p) != day}
         chances = category_win_chances(week.team(roster, suffix, owned, sit=sit).totals, theirs, league)
-        grid.append((sum(chances.values()), _week_win(list(chances.values())), frozenset(chosen), chances))
+        grid.append((sum(chances.values()), week_win_chance(list(chances.values())), frozenset(chosen), chances))
     if not grid:
         return {**base, 'conflict': True, 'error': 'No lineup fits the positional slots.'}
     best = max(grid, key=lambda g: g[0])

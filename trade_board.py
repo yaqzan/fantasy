@@ -36,11 +36,8 @@ FINDER_TOP = 12          # rows per anchor search
 SEARCH_RATE = 12         # a player search rates its best this many (by FPTS/wk) with season odds; the rest show FPTS/wk
 AUTO_EVERY = 6 * 3600    # the page refreshes a stale board by itself at most this often
 STALE_LOCK = 20 * 60     # a run that left its lock this long ago is dead
-# share of the plan's streaming gain that lands, in real counted FPTS: Courtside 2026-27 through Dec 7, 140 claims league-wide,
-# real net FPTS while he is rostered vs last-10 FPG x those games (both net of the drop) = 0.74 (90% 0.58-0.89); NSY 0.73 on 17.
-# It is already real points, so it is divided by my real/model ratio (season_odds multiplies the model by it).
-# .horizon/courtside-standings-2026-12-08/streaming_capture.py re-measures it.
-STREAM_CAPTURE = 0.74
+# The freed spot's streaming value counts at claim_planner.STREAM_CAPTURE. It is already real points, so it is divided by my
+# real/model ratio (season_odds multiplies the model by it).
 # open; offered (sent, waiting: its players and partner are off the table for other offers, the page hides those);
 # declined (ticked by the owner: its players are free again); accepted (seen on the rosters, or set by hand)
 STATUSES = ('open', 'offered', 'declined', 'accepted')
@@ -88,6 +85,7 @@ def build(league_id, log=print, want=None):
     from leagues import get_league
     from player_stats import default_stat_type
     from season_odds import SeasonOdds, Unsupported
+    from claim_planner import STREAM_CAPTURE
     t0 = time.time()
     lg = get_league(league_id)
     fingerprint = roster_fingerprint(lg)

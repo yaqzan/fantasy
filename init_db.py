@@ -55,6 +55,8 @@ def upgrade_schema(DB):
     if 'adds_used' not in team_cols:
         ops.append(migrator.add_column('fantasy_teams', 'adds_used', IntegerField(null=True)))
         ops.append(migrator.add_column('fantasy_teams', 'adds_week', IntegerField(null=True)))
+    if 'season_adds' not in team_cols:
+        ops.append(migrator.add_column('fantasy_teams', 'season_adds', IntegerField(null=True)))
     if 'rotation_picks' in DB.get_tables() and 'rate_pct' not in {c.name for c in DB.get_columns('rotation_picks')}:
         ops.append(migrator.add_column('rotation_picks', 'rate_pct', FloatField(null=True)))
     for col in ('opp_week', 'week_mif'):

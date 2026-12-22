@@ -206,7 +206,7 @@ def parse_rosters(root):
     /league/<key>/teams/roster; adds are the pickups Yahoo counts for the team in that week number (its weekly limit is a
     league setting)."""
     return [{'team_id': _text(team, 'y:team_id'), 'name': _text(team, 'y:name'), 'owner': _owner(team),
-             'adds_used': _int(team, 'y:roster_adds/y:value'),
+             'adds_used': _int(team, 'y:roster_adds/y:value'), 'season_adds': _int(team, 'y:number_of_moves'),
              'adds_week': _int(team, 'y:roster_adds/y:coverage_value') or None,
              'faab_balance': _int(team, 'y:faab_balance'), 'waiver_priority': _int(team, 'y:waiver_priority'),
              'players': [parse_player(p) for p in team.findall('y:roster/y:players/y:player', NS)]}
@@ -226,6 +226,46 @@ def parse_waiver_rules(root):
         out['period_days'] = _int(st, 'y:waiver_time')
     if _text(st, 'y:uses_faab'):
         out['uses_faab'] = _text(st, 'y:uses_faab') == '1'
+    return out
+
+
+# Yahoo's stat abbreviations -> leagues.POINT_STATS
+YAHOO_STATS = {'FGM': 'FGM', 'FGA': 'FGA', 'FTM': 'FTM', 'FTA': 'FTA', '3PTM': 'FG3M', 'PTS': 'PTS', 'REB': 'REB', 'AST': 'AST',
+               'ST': 'STL', 'BLK': 'BLK', 'TO': 'TOV', 'PF': 'PF', 'DD': 'DD2', 'TD': 'TD3', 'TECH': 'TECH'}
+
+
+def parse_league_rules(root):
+    """{league_rules path: value} from /league/<key>/settings: every rule Yahoo publishes. What it leaves out is left out."""
+    st = root.find('.//y:settings', NS)
+    if st is None:
+        return {}
+    out = {f'waivers.{k}': v for k, v in parse_waiver_rules(root).items() if k != 'uses_faab'}
+    counts = {}
+    for rp in st.iter(f"{{{NS['y']}}}roster_position"):
+        counts[_text(rp, 'y:position')] = counts.get(_text(rp, 'y:position'), 0) + int(_text(rp, 'y:count') or 0)
+    if counts:
+        slots = parse_slots(root)
+        il = sum(counts.get(p, 0) for p in ('IL', 'IL+'))
+        out.update({'roster.slots': [] if set(slots) == {'UTIL'} else slots, 'roster.active': len(slots),
+                    'roster.size': sum(counts.values()) - il, 'roster.il_slots': il})
+    for path, tag in (('num_teams', 'max_teams'), ('playoffs.teams', 'num_playoff_teams'), ('playoffs.first_week', 'playoff_start_week')):
+        if _int(st, f'y:{tag}') is not None:
+            out[path] = _int(st, f'y:{tag}')
+    if _text(st, 'y:uses_playoff_reseeding'):
+        out['playoffs.reseed'] = _text(st, 'y:uses_playoff_reseeding') == '1'
+    if _text(st, 'y:trade_end_date'):
+        out['trades.deadline'] = _text(st, 'y:trade_end_date')
+    kind = _text(st, 'y:scoring_type')
+    if kind in ('head', 'headone'):
+        out['scoring.matchup'] = 'most_categories' if kind == 'headone' else 'each_category'
+    if kind == 'headpoint':
+        names = {_text(s, 'y:stat_id'): _text(s, 'y:display_name') for s in st.iterfind('.//y:stat_categories//y:stat', NS)}
+        weights = {names.get(_text(s, 'y:stat_id')): float(_text(s, 'y:value') or 0) for s in st.iterfind('.//y:stat_modifiers//y:stat', NS)}
+        unknown = [n for n, w in weights.items() if w and n not in YAHOO_STATS]
+        if unknown:
+            print(f'  point weights not read: no stat here for {unknown}')
+        elif weights:
+            out['scoring.points'] = {YAHOO_STATS[n]: w for n, w in sorted(weights.items()) if w}
     return out
 
 
@@ -391,7 +431,7 @@ def sync(yahoo_league, apply):
     import waiver_bids
     from fantasy_database import DB, FantasyTeam, FantasyTeamPlayer, LeaguePlayerFlag, Player
     from fantasy_team_helper import set_league_flags, league_team_ids
-    from leagues import list_leagues
+    from leagues import list_leagues, sync_rules
     from projections import name_index, norm_name
 
     league = next((lg for lg in list_leagues() if lg.platform == 'yahoo' and lg.platform_league_id == str(yahoo_league)), None)
@@ -401,8 +441,10 @@ def sync(yahoo_league, apply):
     rosters = parse_rosters(fetch(f'league/{key}/teams/roster'))
     free = available_players(key)
     settings_root = fetch(f'league/{key}/settings')
-    yahoo_slots = parse_slots(settings_root)
-    waiver_bids.sync_rules(league, parse_waiver_rules(settings_root), apply)
+    league = sync_rules(league.id, parse_league_rules(settings_root), apply)
+    uses_faab = parse_waiver_rules(settings_root).get('uses_faab')
+    if uses_faab is not None and uses_faab != bool(league.waivers['faab_budget']):   # Yahoo doesn't publish the budget
+        print(f"  FAAB: Yahoo says {'on' if uses_faab else 'off'}, here the budget is ${league.waivers['faab_budget']} (set it in League settings)")
     ids = name_index()
     players_by_id = {p.id: p for p in Player.select(Player.id, Player.name)}
     stored_status = {p.id: p.injury_status for p in Player.select(Player.id, Player.injury_status)}
@@ -414,9 +456,6 @@ def sync(yahoo_league, apply):
     changes = 0
     print(f'{league.name}: {len(rosters)} Yahoo teams, {sum(len(t["players"]) for t in rosters)} rostered, '
           f'{len(free)} available')
-    if sorted(yahoo_slots) != sorted(league.slots):
-        print(f'  starting slots differ: Yahoo {" ".join(yahoo_slots)} / here {" ".join(league.slots)} '
-              '(edit League settings if Yahoo is right)')
 
     teams = list(FantasyTeam.select().where(FantasyTeam.league == league.id))
     by_id = {t.platform_team_id: t for t in teams if t.platform_team_id}
@@ -431,9 +470,9 @@ def sync(yahoo_league, apply):
             if apply and yt.get('owner') and team.owner_name != yt['owner']:
                 team.owner_name = yt['owner']
                 team.save()
-            now = (yt['adds_used'], yt['adds_week'], yt['faab_balance'], yt['waiver_priority'])
-            if apply and (team.adds_used, team.adds_week, team.faab_balance, team.waiver_priority) != now:
-                team.adds_used, team.adds_week, team.faab_balance, team.waiver_priority = now
+            now = (yt['adds_used'], yt['adds_week'], yt['faab_balance'], yt['waiver_priority'], yt['season_adds'])
+            if apply and (team.adds_used, team.adds_week, team.faab_balance, team.waiver_priority, team.season_adds) != now:
+                team.adds_used, team.adds_week, team.faab_balance, team.waiver_priority, team.season_adds = now
                 team.save()
             if team.platform_team_id != yt['team_id'] or team.name != yt['name']:
                 changes += 1

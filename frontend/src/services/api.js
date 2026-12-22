@@ -76,8 +76,8 @@ export const createLeague = async (name, settings, copyTeamsFrom = null) => {
   return response.data;
 };
 
-export const updateLeague = async (leagueId, name, settings) => {
-  const response = await api.put(`/leagues/${leagueId}`, { name, settings });
+export const updateLeague = async (leagueId, name, settings, opened) => {
+  const response = await api.put(`/leagues/${leagueId}`, { name, settings, opened });
   return response.data;
 };
 

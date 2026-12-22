@@ -777,6 +777,19 @@ def category_win_chances(mine, theirs, league):
             for c, z in category_margins(mine, theirs, league).items()}
 
 
+def week_win_chance(chances):
+    """P(win more than half the categories); an exact half counts half."""
+    dist = [1.0]
+    for p in chances:
+        nxt = [0.0] * (len(dist) + 1)
+        for i, x in enumerate(dist):
+            nxt[i] += x * (1 - p)
+            nxt[i + 1] += x * p
+        dist = nxt
+    n = len(chances)
+    return sum(dist[n // 2 + 1:]) + (dist[n // 2] / 2 if n % 2 == 0 else 0)
+
+
 def games_floor(player_stats):
     """Games a player needs for his numbers to count as more than a small sample: 15% of the most
     anyone has played this season, at least 5 (12 at the end of a full season)."""

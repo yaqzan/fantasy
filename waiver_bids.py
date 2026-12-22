@@ -1,4 +1,4 @@
-"""FAAB: the platforms' waiver rules and winning bids (synced by pull_yahoo.py sync / pull_fantrax.py rosters), and the
+"""FAAB: the platforms' winning bids (synced by pull_yahoo.py sync / pull_fantrax.py rosters), and the
 price of a waiver bid. leagues.md "Waivers and FAAB".
 
 A rival's ceiling = min(what he has left, the most he has paid this season): nobody has bid past his own top yet, and
@@ -18,22 +18,6 @@ from game_log import season_label
 
 SIMILAR_FPG = 1.0   # a comparable player: FP/g at his claim no more than this above the target's now
 MIN_GAMES = 5       # games before a claim for its FP/g to count
-
-
-def sync_rules(league, rules, apply):
-    """Write the platform's waiver rules into the league's `waivers` settings. `uses_faab` only reports (Yahoo doesn't
-    show the budget); a platform that shows the budget passes `faab_budget`."""
-    from leagues import update_league
-    have = league.settings['waivers']
-    uses = rules.pop('uses_faab', None)
-    if uses is not None and uses != bool(have['faab_budget']):
-        print(f"  FAAB: the platform says {'on' if uses else 'off'}, here the budget is ${have['faab_budget']} "
-              '(set it in League settings)')
-    diff = {k: v for k, v in rules.items() if have.get(k) != v}
-    if diff:
-        print('  waiver rules: ' + ', '.join(f'{k} {have.get(k)} -> {v}' for k, v in diff.items()))
-        if apply:
-            update_league(league.id, settings=dict(league.settings, waivers=dict(have, **diff)))
 
 
 def store(league, bids, match, apply):

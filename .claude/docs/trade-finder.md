@@ -1,6 +1,6 @@
 # Trade Finder (trade_finder.py; its only UI is the offer board, Trades tab)
 
-Yahoo daily-lineup points leagues (capability `trade_finder`). x-for-(x-1) trades (2 for 1, 3 for 2): I send x players, get x-1
+Leagues where `league.missing('trade_finder')` is None (stored daily lineups, daily, points, trade deadline open). x-for-(x-1) trades (2 for 1, 3 for 2): I send x players, get x-1
 back, and the roster spot that opens is rented to a streamer. Owner idea (2026-11-08): the spot is worth more than the extra player
 I give up, so I can offer a partner a better-looking package and still win. Category leagues (Fantrax) come later.
 
@@ -117,19 +117,20 @@ sent from a search keeps its row on the board.
   are answered, refit the league bar from `sent_share` + status. ✕ on an Offered row is the only way to record a no; clicking
   Offered again (back to open) wipes it. The two rejections from before tracking (sent Dec 8) were backfilled (the Crash one at
   0.10, the bar it passed when sent; `sent_market.backfill` says how).
-- **Ranking**: `season_odds.SeasonOdds` (Yahoo points leagues): 40k seasons from Yahoo's scoreboards (record, points for,
+- **Ranking**: `season_odds.SeasonOdds` (`league.missing('season_odds')`: points, playoffs, platform scoreboards, so
+  Yahoo today): 40k seasons from Yahoo's scoreboards (record, points for,
   schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded
-  one round per playoff week. Every player at his own availability (`availability.py`, passed to the week model as
+  or fixed (`playoffs.reseed`), `playoffs.byes` top seeds skipping round 1, one round per playoff week. Every player at his own availability (`availability.py`, passed to the week model as
   `Week.avail`/`Week.b2b` -> `player_week_games(avail_scale=)`), not the flat 0.86: his games-played rate shrunk with 20 team games,
   scaled so rostered players average 0.86; proven back-to-back resters (4+ second nights, sat 2/3+, other nights 70%+: LeBron,
   Embiid, George...) x0.79 on second nights. Validated on 2025-26 (Oct-Dec predicting Jan-Apr): Brier 0.2081 vs flat 0.2192; a
   league-wide b2b discount is worthless; detail in the module docstring. Season view only: the weekly pages keep the flat 0.86.
-  Per trade: both rosters re-projected every week left, my freed spot at `STREAM_CAPTURE` (0.74) x
+  Per trade: both rosters re-projected every week left, my freed spot at `claim_planner.STREAM_CAPTURE` (0.71) x
   the finder's `slot` / my real-model ratio (season_odds multiplies the model by it; capture is already real points). Measured,
-  not assumed (owner asked whether "half" was justified; it was a guess): Courtside through Dec 7, every claim off the wire (a
+  not assumed (owner asked whether "half" was justified; it was a guess): Courtside through Dec 20, every claim off the wire (a
   player on nobody's roster the day before) from Yahoo's daily rosters, real counted FPTS while he stays rostered minus the
-  dropped player's real games x his active share, vs the same from last-10 FPG = 0.74 (90% 0.58-0.89, 140 claims); NSY 0.73 on
-  17. Losses: streamers benched (~13%), dropped players beating their last-10 (~11%). Traps that bit: counting the added
+  dropped player's real games x his active share, vs the same from last-10 FPG = 0.71 (90% 0.55-0.87, 166 claims; 0.74 on the 140 through Dec 7); NSY 0.65 on
+  23. Losses: streamers benched (~13%), dropped players beating their last-10 (~11%). Traps that bit: counting the added
   player's games after he is dropped again (0.56, wrong), pairing adds with drops in set order (seed-dependent). Re-measure: `.horizon/courtside-standings-2026-12-08/streaming_capture.py`.
   Pending (`offered`) offers the search no longer finds (the room re-priced a player) are scored by
   `trade_finder.evaluate_trade` so they keep their numbers. The partner's title chance before/after flags a trade that feeds a contender.

@@ -8,7 +8,7 @@ import json
 from datetime import date, timedelta
 from types import SimpleNamespace
 
-from leagues import LeagueConfig, slot_reach
+from leagues import LeagueConfig, hand_edit, slot_reach, validate_settings
 from player_stats import calculate_auction_values, player_week_games
 
 WEEK = [date(2026, 10, 26) + timedelta(days=i) for i in range(7)]
@@ -43,6 +43,16 @@ def test_auction_values_skip_ineligible_players():
     assert stats['thin']['A'] == 1
     assert sum(stats[f'p{i}']['A'] for i in range(4)) == 20
     assert stats['p0']['A'] > stats['p3']['A'] >= 1 and stats['p4']['A'] == 1
+
+
+def test_a_stale_settings_form_keeps_the_synced_value():
+    """League rules: a sync never overwrites the owner's hand edit, and saving an old form never undoes a sync."""
+    opened = validate_settings({**POSITIONS_POINTS, 'platform': 'yahoo', 'trades': {'deadline': '2027-03-04'}})
+    stored = validate_settings({**opened, 'trades': {**opened['trades'], 'deadline': '2027-03-11'}})   # synced meanwhile
+    form = validate_settings({**opened, 'waivers': {**opened['waivers'], 'claims_per_week': 4}})       # the only edit
+    saved = hand_edit(form, opened, stored, [])
+    assert saved['trades']['deadline'] == '2027-03-11' and saved['waivers']['claims_per_week'] == 4
+    assert saved['pinned'] == ['waivers.claims_per_week']
 
 
 def test_no_room_tonight_for_a_tenth_man():

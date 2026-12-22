@@ -1,6 +1,7 @@
 """Leagues: each one carries its own rules and teams, and the app switches between them.
 
-A league's rules are a JSON document in `leagues.settings` (DEFAULT_SETTINGS shows every key).
+A league's rules are a JSON document in `leagues.settings`; league_rules.RULES declares every one (default, check, form
+field, who syncs it).
 Requests pick a league with the `X-League` header (the frontend sends the one selected in the
 switcher); CLI scripts and header-less requests use the active league (`leagues.is_active`).
 """
@@ -9,6 +10,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
+import league_rules
 from fantasy_database import DB, League, FantasyTeam, FantasyTeamPlayer, LeaguePlayerFlag
 
 
@@ -87,46 +89,7 @@ def fantasy_points(line, weights):
     return round(sum((line.get(stat) or 0) * weight for stat, weight in weights.items()), 2)
 
 
-DEFAULT_SETTINGS = {
-    'season': '',                     # e.g. "2026-27", display only
-    'platform': 'fantrax',            # fantrax | yahoo: which importer reads it (pull_fantrax.py / pull_yahoo.py)
-    'platform_league_id': '',         # the platform's league id (Fantrax id, Yahoo league number)
-    'my_team': '',                    # your team's abbreviation in this league's fantasy_teams
-    'num_teams': 12,
-    # Scoring: 'categories' = head-to-head over `categories`; 'points' = the weights in `points`
-    # ({stat: points per unit}, keys from POINT_STATS) and the only category is FPTS.
-    'scoring': {'type': 'categories', 'points': {}},
-    'categories': ['PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV', 'TS%', 'FT%'],
-    'roster': {
-        'size': 13,                   # total roster spots
-        'active': 10,                 # starters that score
-        'daily_lineups': True,        # True: lineups set daily (best `active` of each day count);
-                                      # False: one lineup of `active` players for the whole week
-        'slots': [],                  # the `active` starting slots (SLOT_TYPES), e.g. PG SG G SF PF F C UTIL UTIL;
-                                      # empty = all UTIL (no positions)
-    },
-    'draft': {'type': 'auction', 'budget': 200, 'date': '',
-              'price_exponent': 1.0,      # auction $ follow value over replacement ** this;
-                                          # fit to the league's past drafts (1 = linear)
-              'order': []},               # snake: team abbreviations in round-1 order (even rounds reverse);
-                                          # pull_yahoo.py draft fills it once the platform sets it
-    # Pickup rules, synced from the platform (pull_yahoo.py sync, pull_fantrax.py rosters). Pickups (free agents and
-    # waiver claims alike, on both platforms) count against `claims_per_week`, use-or-lose: none carry over.
-    'waivers': {'claims_per_week': 1,
-                'faab_budget': 0,             # free agent auction budget for the season (0 = no FAAB)
-                'faab_per_stage': 0,          # FAAB wins allowed per elimination stage (0 = no limit; a league rule)
-                'period_days': 2,             # days a dropped player sits on waivers (Yahoo waiver_time; he clears the day after)
-                'tiebreak': 'priority',       # equal bids: 'priority' = the better waiver priority wins (Yahoo's rolling
-                                              # list), 'standings' = the lower-ranked team (Fantrax)
-                'min_bid': 0},                # smallest bid the platform takes ($)
-    # Guillotine: the season is split into stages of consecutive matchup weeks; after each stage
-    # but the last, the `per_stage` teams with the worst record over it are eliminated and their
-    # players become free agents. Empty `stage_weeks` = an ordinary league.
-    'elimination': {'stage_weeks': [], 'per_stage': 2},
-    'playoffs': {'teams': 0, 'first_week': 0},  # teams that make it, first playoff week (1-based); 0 = none
-    'schedule': [],                   # [[week start "YYYY-MM-DD", opponent abbreviation], ...]
-    'notes': '',                      # free text: prizes, tie-breakers, anything else
-}
+DEFAULT_SETTINGS = league_rules.defaults()
 
 
 def category_meta(categories=None):
@@ -165,12 +128,14 @@ def _upgrade(settings):
     legacy_id = s.pop('fantrax_league_id', '')
     if legacy_id and not s.get('platform_league_id'):
         s['platform_league_id'] = legacy_id
+    if (s.get('elimination') or {}).get('stage_weeks') and 'trades' not in s:   # was built in for every guillotine league
+        s['trades'] = {'window': 'stage_start'}
     return s
 
 
 def validate_settings(settings):
     """Merge onto the defaults and check every value; raises ValueError with a readable message."""
-    s = _merge(DEFAULT_SETTINGS, _upgrade(settings))
+    s = league_rules.clean_all(_merge(DEFAULT_SETTINGS, _upgrade(settings)))
     scoring = s['scoring']
     if scoring['type'] == 'points':
         try:
@@ -184,7 +149,7 @@ def validate_settings(settings):
             raise ValueError('a points league needs at least one point weight')
         scoring['points'] = points
         s['categories'] = ['FPTS']
-    elif scoring['type'] == 'categories':
+    else:
         scoring['points'] = {}
         unknown = [c for c in s['categories'] if c not in CATEGORY_CATALOG or c == 'FPTS']
         if unknown:
@@ -192,36 +157,8 @@ def validate_settings(settings):
         if not s['categories']:
             raise ValueError('pick at least one category')
         s['categories'] = list(dict.fromkeys(s['categories']))
-    else:
-        raise ValueError("scoring type must be 'categories' or 'points'")
-    try:
-        s['num_teams'] = int(s['num_teams'])
-        for key in ('size', 'active'):
-            s['roster'][key] = int(s['roster'][key] or 0)
-        s['playoffs'] = {k: int(s['playoffs'].get(k) or 0) for k in ('teams', 'first_week')}
-        s['draft']['budget'] = int(s['draft']['budget'] or 0)
-        s['waivers']['claims_per_week'] = int(s['waivers']['claims_per_week'] or 0)
-        s['waivers']['faab_budget'] = int(s['waivers']['faab_budget'] or 0)
-        s['waivers']['faab_per_stage'] = int(s['waivers']['faab_per_stage'] or 0)
-        s['waivers']['period_days'] = int(s['waivers']['period_days'] or 0)
-        s['waivers']['min_bid'] = int(s['waivers']['min_bid'] or 0)
-        s['elimination']['per_stage'] = int(s['elimination']['per_stage'] or 0)
-        stage_weeks = s['elimination']['stage_weeks'] or []
-        if isinstance(stage_weeks, str):  # "3,3,3,2" from a text field
-            stage_weeks = [w for w in re.split(r'[\s,]+', stage_weeks) if w]
-        s['elimination']['stage_weeks'] = [int(w) for w in stage_weeks]
-    except (TypeError, ValueError):
-        raise ValueError('team count, roster sizes, budget and claims must be whole numbers')
-    try:
-        s['draft']['price_exponent'] = float(s['draft']['price_exponent'])
-    except (TypeError, ValueError):
-        raise ValueError('the price exponent must be a number')
-    if not 0.2 <= s['draft']['price_exponent'] <= 5:
-        raise ValueError('the price exponent must be between 0.2 and 5')
     s['draft']['order'] = [str(abv).strip() for abv in s['draft']['order'] or [] if str(abv).strip()]
-    s['roster']['daily_lineups'] = bool(s['roster']['daily_lineups'])
-    if s['num_teams'] < 2:
-        raise ValueError('a league needs at least 2 teams')
+    s['pinned'] = sorted(p for p in set(s['pinned'] or []) if p in league_rules.BY_PATH)
     if not 1 <= s['roster']['active'] <= s['roster']['size']:
         raise ValueError('active spots must be between 1 and the roster size')
     slots = [str(slot).strip().upper() for slot in s['roster']['slots'] or []]
@@ -233,6 +170,11 @@ def validate_settings(settings):
     s['roster']['slots'] = [] if all(slot == 'UTIL' for slot in slots) else slots
     if s['playoffs']['teams'] > s['num_teams']:
         raise ValueError('more playoff teams than teams')
+    if not s['playoffs']['teams']:   # the form hides byes with playoffs off: a stored count must not block the save
+        s['playoffs']['byes'] = 0
+    byes = s['playoffs']['byes']
+    if byes and (byes >= s['playoffs']['teams'] or (s['playoffs']['teams'] + byes).bit_count() != 1):
+        raise ValueError(f"{s['playoffs']['teams']} playoff teams with {byes} byes don't make a bracket (teams + byes must be 4, 8, 16...)")
     schedule = []
     for entry in s['schedule'] or []:
         start, opponent = (list(entry) + [''])[:2]
@@ -246,15 +188,10 @@ def validate_settings(settings):
         raise ValueError('schedule has two weeks starting on the same day')
     s['schedule'] = schedule
     stage_weeks = s['elimination']['stage_weeks']
-    if any(w < 1 for w in stage_weeks):
-        raise ValueError('every elimination stage needs at least one week')
     if stage_weeks and schedule and sum(stage_weeks) > len(schedule):
         raise ValueError(f'the elimination stages cover {sum(stage_weeks)} weeks but the schedule has {len(schedule)}')
     if stage_weeks and s['num_teams'] - s['elimination']['per_stage'] * (len(stage_weeks) - 1) < 1:
         raise ValueError('eliminations run out of teams before the last stage')
-    if s['waivers']['tiebreak'] not in ('priority', 'standings'):
-        raise ValueError("waiver tiebreak must be 'priority' or 'standings'")
-    s['my_team'] = (s['my_team'] or '').strip()
     return s
 
 
@@ -280,9 +217,13 @@ class LeagueConfig:
     slots = property(lambda self: list(self.settings['roster']['slots']) or ['UTIL'] * self.active_slots)
     budget = property(lambda self: self.settings['draft']['budget'] or 200)
     price_exponent = property(lambda self: self.settings['draft']['price_exponent'])
+    il_slots = property(lambda self: self.settings['roster']['il_slots'])
     claims_per_week = property(lambda self: max(self.settings['waivers']['claims_per_week'], 1))
     waivers = property(lambda self: dict(self.settings['waivers']))
     stage_weeks = property(lambda self: list(self.settings['elimination']['stage_weeks']))
+    playoffs = property(lambda self: dict(self.settings['playoffs']))
+    # a week is one win or loss, whoever takes more categories (else every category is its own result)
+    one_win_a_week = property(lambda self: not self.is_points and self.settings['scoring']['matchup'] == 'most_categories')
     is_guillotine = property(lambda self: bool(self.settings['elimination']['stage_weeks']))
 
     @property
@@ -293,6 +234,15 @@ class LeagueConfig:
             return self.num_teams
         cut = FantasyTeam.select().where((FantasyTeam.league == self.id) & FantasyTeam.eliminated_stage.is_null(False)).count()
         return max(self.num_teams - cut, 1)
+
+    def trades_closed(self, today=None):
+        """The trade deadline has passed (trades can still be made on the day itself)."""
+        deadline = self.settings['trades']['deadline']
+        return bool(deadline) and (today or date.today()).isoformat() > deadline
+
+    def missing(self, feature):
+        """None when this league can run `feature` (league_rules.FEATURES), else the reason."""
+        return league_rules.missing(self, feature)
 
     platform = property(lambda self: self.settings['platform'])
     platform_league_id = property(lambda self: self.settings['platform_league_id'])
@@ -330,8 +280,8 @@ class LeagueConfig:
 
     def stage_info(self, today=None):
         """Where a guillotine league stands on `today`: its stage, that stage's weeks and dates,
-        how many teams play it and how many it eliminates, and whether trades are open (first
-        week of a stage). Before the first week: stage 1, not started. None for ordinary leagues
+        how many teams play it and how many it eliminates, and whether its trade window is open
+        (`trades.window` stage_start: the first week of a stage). Before the first week: stage 1, not started. None for ordinary leagues
         or before a schedule exists."""
         schedule = self.schedule
         if not self.is_guillotine or not schedule:
@@ -355,7 +305,8 @@ class LeagueConfig:
                 'first_week': first + 1, 'last_week': last + 1,
                 'start': schedule[first][0], 'end': end.isoformat(),
                 'teams': teams, 'eliminated': 0 if final else per_stage,
-                'trade_window': started and index == first}
+                'trade_window': started and index == first and not self.trades_closed(_parse_date(today))
+                and self.settings['trades']['window'] == 'stage_start'}
 
     def capabilities(self):
         """What the league's rules switch on, by name. Tabs and columns key off these, never off a
@@ -374,8 +325,7 @@ class LeagueConfig:
             'team_wins': 'WIN%' in self.categories,
             'long_weeks': any(w['days'] > 7 for w in self.weeks()),
             'playoffs': s['playoffs']['teams'] > 0,
-            # the Trade Finder reuses the week plan's model: Yahoo, daily lineups, points (trade_finder.py)
-            'trade_finder': self.platform == 'yahoo' and self.daily_lineups and self.is_points,
+            'trade_finder': self.missing('trade_finder') is None,
         }
 
     def to_dict(self):
@@ -424,7 +374,25 @@ def create_league(name, settings, copy_teams_from=None):
     return LeagueConfig(row)
 
 
-def update_league(league_id, name=None, settings=None):
+def hand_edit(clean, opened, stored, pinned):
+    """A League settings save: only a synced rule moved away from what the form was `opened` with is the owner's (pinned).
+    The rest keep the `stored` value, so a sync that ran while the form was open is neither undone nor pinned."""
+    changed = []
+    for r in league_rules.RULES:
+        if clean['platform'] not in r.synced:
+            continue
+        if league_rules.get(clean, r.path) != league_rules.get(opened, r.path):
+            changed.append(r.path)
+        else:
+            league_rules.put(clean, r.path, copy.deepcopy(league_rules.get(stored, r.path)))
+    clean['pinned'] = sorted(set(pinned) | set(changed))
+    return validate_settings(clean)
+
+
+def update_league(league_id, name=None, settings=None, by_hand=False, opened=None):
+    """by_hand (League settings, `opened` = the settings the form started from): a synced rule the owner changes is pinned,
+    so the next sync reports a difference instead of putting the platform's value back; leaving it out of `pinned` hands it
+    back to the sync."""
     row = League.get_or_none(League.id == league_id)
     if row is None:
         raise NotFound(f'no league {league_id!r}')
@@ -433,9 +401,41 @@ def update_league(league_id, name=None, settings=None):
             raise ValueError('the league needs a name')
         row.name = name.strip()
     if settings is not None:
-        row.settings = json.dumps(validate_settings(settings))
+        clean = validate_settings(settings)
+        if by_hand:
+            stored = LeagueConfig(row).settings
+            clean = hand_edit(clean, validate_settings(opened) if opened else stored, stored,
+                              settings.get('pinned', stored['pinned']))
+        row.settings = json.dumps(clean)
     row.save()
     return LeagueConfig(row)
+
+
+def sync_rules(league_id, found, apply):
+    """Bring a league's rules in line with what its platform says. found: {rule path: value}. Prints each difference; writes
+    them with `apply`, except rules the owner pinned. Rules that don't fit together are refused whole (roster syncs go on)."""
+    league = get_league(league_id)   # re-read: the caller's copy may predate a save in League settings
+    settings, changed = copy.deepcopy(league.settings), False
+    try:
+        for path, value in found.items():
+            have = league_rules.get(settings, path)
+            rule = league_rules.BY_PATH[path]
+            value = value if rule.kind == league_rules.WIDGET else league_rules.clean(rule, value)
+            if have == value:
+                continue
+            pinned = path in settings['pinned']
+            print(f"  rule {path}: {have} -> {value}" + (' (pinned by hand: kept)' if pinned else ''))
+            if not pinned:
+                league_rules.put(settings, path, value)
+                changed = True
+        if changed:
+            settings = validate_settings(settings)
+    except ValueError as e:
+        print(f'  rules NOT updated: {e}')
+        return league
+    if changed and apply:
+        return update_league(league_id, settings=settings)
+    return league
 
 
 def activate_league(league_id):

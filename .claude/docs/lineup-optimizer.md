@@ -37,7 +37,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
   plans (the current week, Dec 14, Dec 21) with the hand flags removed drop none of them. A 14-day "slump" term (best last-10 within 14 days) was
   tried and dropped: today it only added Reed (27.8 proj, 30.5 last-10, never flagged), and no replay shows a hand-flagged
   player lost without it (`player_projections` keeps no history, so past weeks can't be replayed with their projection).
-- IL strip (`IlStrip` in `LineupOptimizer.js`, from `/api/analyze` `il`, `injury`, `il_slots`): no sentences, only chips. A player with NO Yahoo tag still in IL is amber with a glow and a lock (he freezes the lineup and blocks adds); a tagged one (O/INJ/OFS/Q/D/P) is a plain chip; my O/INJ/OFS players on the active roster are red ("-> IL" with a free slot, "IL full" without). `il_slots` is 3 for Yahoo leagues (`IL_SLOTS`, same as `claim_planner.K`), 0 elsewhere. The plan card marks frozen days with a lock icon only.
+- IL strip (`IlStrip` in `LineupOptimizer.js`, from `/api/analyze` `il`, `injury`, `il_slots`): no sentences, only chips. A player with NO Yahoo tag still in IL is amber with a glow and a lock (he freezes the lineup and blocks adds); a tagged one (O/INJ/OFS/Q/D/P) is a plain chip; my O/INJ/OFS players on the active roster are red ("-> IL" with a free slot, "IL full" without). `il_slots` is the league's `roster.il_slots` rule (the planner's K too). The plan card marks frozen days with a lock icon only.
 - Claim day = the latest day that is nearly as good: `rank_moves` moves a daily-league claim to a later day unless the earlier one beats it by `EARLY_CLAIM_EDGE` (0.01 expected categories). Without it a pickup who sits on a full bench today (only covering an absent starter) read "claim today" when he first starts tomorrow (Tyson, Courtside, 2026-10-28).
 - A claim is assumed to take effect at once (a waiver claim, and its drop, on his waiver date); a player in a started game can't be dropped that day.
 - Claims left: Yahoo leagues from the sync's pickups used; Fantrax leagues ask Fantrax live (`fantrax_canon.claims_remaining`, "Claims Remaining (Week)", current week only, 90 s cache; any other week or no answer = the full allowance). Guillotine showed 1/1 while Fantrax said 0 (2026-10-29).
@@ -49,7 +49,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 ## Sim audit (2026-12-21): what was measured
 - **Weekly noise is right.** Points: a team's 7-day score swings 214 FPTS around its own mean, but 113 once the league-wide week effect is out too (weeks 2-8, 10 active teams); the season sim uses about 146. Don't raise `NOISE_X` off the 214. Categories: real SD of one side's weekly score 1.6 (9-cat), 1.8 (11-cat) vs 1.6 assumed.
 - **Flat `AVAILABILITY` .86 is a little low** (about .91 measured for an untagged player's later games). Using .91 moves win and cut chances by 1 point or less and swaps only marginal pickups, so it stays.
-- **Open:** a Yahoo-Out player without an ESPN Out row and date counts 0 for every week, though 55% of 24+ minute players on a first night Out played the next game (75/136), 66-68% the ones after; today's day-to-day tag also hits the first game of later weeks (`season_odds` clears it, `plan_stage` doesn't); `plan_stage` maximises categories while the cut is on W-L record; the plan's win chance assumes full gains and an opponent who adds nobody. All ticketed.
+- **Fixed from it (2026-12-21):** a Yahoo-Out player with no ESPN date gets the absence table's chances while at most one game has been missed (55% of 24+ minute players on a first night Out played the next game, 75/136; 66-68% the ones after), longer is out all week; a day-to-day tag counts for a later week only when he has no game before it; `plan_stage` ranks by weeks won (not yet P(cut), ticketed); the plan's win chance allows for both sides ("Week plan").
 
 ## Page cache (`page_cache.py`, owner 2026-12-08)
 
@@ -87,7 +87,12 @@ content, never the key.
 Built from the `.horizon/claims-ilp/` prototype (formulation `04-opus-final.md`, owner answers `05-decisions.md`, the
 corrections in `driver/NOTES_plan.md`); equal to it on the live Courtside week (same moves, objective diff 0, judge
 P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounded d* search and doubt split below
-(the prototype's `driver/plan.py`/`extract.py` take force options and a league id, so they stay separate). Supported: Yahoo, daily lineups, points. Elsewhere `/api/plan` is `{supported: false, reason}`.
+(the prototype's `driver/plan.py`/`extract.py` take force options and a league id, so they stay separate). Supported: `league.missing('week_plan')` (stored daily lineups, daily, points). Elsewhere `/api/plan` is `{supported: false, reason}`.
+
+**Shown win chance and points are what to expect** (`realistic`, owner 2026-12-21): the plan's IL moves and drops count
+in full, its claims' gain at `STREAM_CAPTURE` .71 (what claims really delivered of their promise), and the opponent gets
+`RIVAL_CLAIM_FPTS` 18 per pickup still expected of him (`rival_claims`: his season rate x days left, capped by the
+claims he has left; Yahoo `number_of_moves` -> `fantasy_teams.season_adds`). Moves are still chosen by the judge. Re-measure both: `.horizon/courtside-standings-2026-12-08/streaming_capture.py`.
 
 - **Rules encoded (owner-confirmed):** adds cost the week's claims, drops and IL moves are free (but a drop gives up
   his keep value, below). A dropped player is

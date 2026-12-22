@@ -51,7 +51,8 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
   (`/api/plan`, `claim_planner.py`, `/api/pickups`) with its price (`waiver_bids.py`), not a hand ranking. Context (role,
   injury, a trade) goes into the data the model reads (`--trade`, statuses), then re-run it.
 - **Multi-league.** Rules, teams, rosters, undroppable flags and schedules belong to a league;
-  every league-scoped query filters by it. Requests pick it with the `X-League` header. Never
+  every league-scoped query filters by it. Every rule a league can differ on is a row in `league_rules.py`
+  (leagues.md "Rulebook"); gate features with `league.missing(...)`. Requests pick it with the `X-League` header. Never
   reintroduce league constants in `fantasy_config.py` (it holds NBA-wide settings only).
 
 Detail: leagues, categories, daily vs weekly lineups -> `.claude/docs/leagues.md`.

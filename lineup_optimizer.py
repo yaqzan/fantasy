@@ -17,7 +17,7 @@ from statistics import mean
 from fantasy_database import FantasyTeam, FantasyTeamPlayer, Player
 from player_stats import (league_player_stats, week_schedule, player_week_games, best_starters, team_week_totals,
                           calculate_team_totals, AVAILABILITY,
-                          average_week_totals, category_win_chances, category_margins, small_sample_floor, STAT_SUFFIXES, default_stat_type)
+                          average_week_totals, category_win_chances, category_margins, week_win_chance, small_sample_floor, STAT_SUFFIXES, default_stat_type)
 from week_actuals import week_actuals, lineup_of
 import canon as canon_mod
 import daily_leaders
@@ -49,9 +49,6 @@ def _active_roster(league):
     return [p for p in get_all_my_team_players(league) if p not in il], sorted(il)
 
 
-IL_SLOTS = 3   # Yahoo injured-list slots in the daily-lineup leagues (claim_planner.K); only Yahoo has IL slots here
-
-
 def _injury_statuses(names):
     """{name: Yahoo's status (O, INJ, Q, ...)} for the players who have one: the page flags my Out players and healthy IL ones."""
     return {p.name: p.injury_status for p in Player.select(Player.name, Player.injury_status)
@@ -66,7 +63,8 @@ def returning_players(stats, injured, schedule, today, dates=None):
     games from today, 1 - role_minutes Season.p_out (ESPN's date with the SLIP spread, tonight's NBA sheet; after a short
     date the absence-streak table for his first game on/after it, then `back()`, ~.75 to play for rotation players). A game under RETURN_MIN_CHANCE is left out (0): a long shot still
     ranks at his full score in a daily lineup and would push a healthy bench player out of the layers. An Out
-    player with no ESPN date is not here: out all week, as before. {} when the model can't be built.
+    player with no ESPN date is here only while the absence is fresh (24+ minute players first tagged Out played the next team
+    game 55%, the ones after 66-68%: 2026-12-21, n=136); a longer one is out all week. {} when the model can't be built.
     `dates`: a dict filled with {name: ESPN return date} for every Out player who has one (the week plan's IL rule)."""
     import role_minutes
     s = role_minutes.season(today)
@@ -79,9 +77,13 @@ def returning_players(stats, injured, schedule, today, dates=None):
         pid = st and st.get('NBA_ID')
         rep = ctx['reports'].get(pid) if pid is not None else None
         team = s.abv_of_full.get(st.get('TEAM')) if st else None
-        if not (rep and rep.get('status') == 'Out' and rep.get('return_date') and team):
+        dated = rep and rep.get('status') == 'Out' and rep.get('return_date')
+        # no date yet: only a fresh absence (at most one game missed) gets chances, from the absence table; more often than not
+        # he plays again within the week. Longer ones with no date stay out all week.
+        fresh = not dated and s.injury.get(pid) != 'OFS' and s.last_team.get(pid) == team and s.streak.get((team, pid), 0) <= 1
+        if not team or not (dated or fresh):
             continue
-        if dates is not None:
+        if dated and dates is not None:
             rd = rep['return_date']
             dates[name] = rd if isinstance(rd, date) else date.fromisoformat(str(rd)[:10])
         days = sorted(d for d in schedule.get(st['TEAM'], {}) if d >= today)
@@ -113,6 +115,9 @@ class Week:
         self.injured = set(get_injured_players())
         self.doubtful = get_day_to_day_players()   # {name: chance he plays his next game}
         self.doubtful = nba_rotation.tonight_doubtful(self.doubtful, daily_leaders.nba_today())   # a Confirmed starter is not doubtful
+        if week_start > daily_leaders.nba_today():   # a day-to-day tag is about his next game: a later week's only when he has none before it
+            before = week_schedule(daily_leaders.nba_today(), week_start - timedelta(days=1))
+            self.doubtful = {n: c for n, c in self.doubtful.items() if n in self.stats and not before.get(self.stats[n]['TEAM'])}
         # A week under way: games already played are facts (self.actual), the model projects only the rest.
         # Canon: the platform's own lineups for the played days (adds, drops, bench moves, the opponent's real lineup);
         # None = no provider / unreachable: the played part falls back to the best-fit guess (week_actuals.carried).
@@ -501,7 +506,7 @@ def get_matchup(league, timeframe='projected', week_start=None, week_end=None, o
         'opponent': label, 'scheduled_opponent': opponent_abv,
         'current': _side_json(week, mine, theirs, suffix, theirs_now),
         'roster': roster, 'il': il, 'undroppable': undroppable, 'claims_per_week': league.claims_per_week,
-        'il_slots': IL_SLOTS if league.platform == 'yahoo' else 0, 'injury': _injury_statuses(roster + il),
+        'il_slots': league.il_slots, 'injury': _injury_statuses(roster + il),
         'claims_left': claims,
         'free_agents': sorted(get_available_players(league, week.stats),
                               key=lambda p: week.stats[p].get(f'Z-VALUE{suffix}', 0), reverse=True)[:400],
@@ -610,12 +615,28 @@ def get_pickup_candidates(league, week_start=None, week_end=None, opponent_abv=N
     }
 
 
+STAGE_TIEBREAK = 0.01   # of a week won per expected category
+
+
+def faab_wins(league, info):
+    """{'used', 'limit'} of my FAAB wins in the stage under way (`waivers.faab_per_stage`), None when the league has no limit."""
+    limit = league.waivers['faab_per_stage']
+    team = get_team_by_abv(league, league.my_team)
+    if not limit or team is None:
+        return None
+    from fantasy_database import WaiverBid
+    used = WaiverBid.select().where((WaiverBid.league == league.id) & (WaiverBid.team == team.id)
+                                    & (WaiverBid.day >= info['start']) & (WaiverBid.day <= info['end'])).count()
+    return {'used': used, 'limit': limit}
+
+
 def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
     """The claims for the rest of the current guillotine stage, week by week. Each week has
     `claims_left` claims (the current week: what the platform says is left; later weeks: `claims_per_week`), the
     roster carries over, and every week is judged against that
-    week's scheduled opponent (the league average where its roster isn't in). A beam search keeps
-    the `beam` best rosters by summed expected categories won, so a pickup that only pays off a
+    week's scheduled opponent (the league average where its roster isn't in). A path is worth what the stage is decided on: where
+    a week is one win or loss (`scoring.matchup`), the expected weeks won, categories breaking near-ties; else the expected
+    categories won. A beam search keeps the `beam` best rosters by that, so a pickup that only pays off a
     week later (a 4-game week next, a better matchup) still shows. The stage's weeks only: the
     pool of eliminated teams' players and next stage's opponents aren't known yet.
     Per week: the claim(s), the week's expected categories before and after, and `alternatives`
@@ -647,8 +668,12 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
             ranks[key] = rank_moves(week, r, theirs, suffix, candidates, keep, owned0, windows, ghosts)
         return ranks[key]
 
+    def worth(chances):
+        expected = sum(chances.values())
+        return week_win_chance(chances.values()) + STAGE_TIEBREAK * expected if league.one_win_a_week else expected
+
     n_claims = {w['start']: claims_left(league, w['start']) for w in weeks}
-    states = [(0.0, roster, undroppable, [])]    # (summed expected, roster, keep, plan so far)
+    states = [(0.0, roster, undroppable, [])]    # (summed worth, roster, keep, plan so far)
     for w in weeks:
         week = week_of(w)
         if not any(p in week.stats for p in roster):
@@ -658,28 +683,29 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
         grown = []
         for total, state_roster, keep, plan in states:
             theirs_now = theirs or week.team(state_roster, suffix, owned0).totals
-            expected0, _, _ = _value(week.team(state_roster, suffix, owned0).totals, theirs_now, league)
-            options = [(expected0, state_roster, keep, [], None)]       # no claim
-            frontier = [(state_roster, keep, [], expected0, {}, [])]    # + the claims' windows and dropped players
+            _, _, chances0 = _value(week.team(state_roster, suffix, owned0).totals, theirs_now, league)
+            options = [(worth(chances0), state_roster, keep, [], chances0)]       # no claim
+            frontier = [(state_roster, keep, [], worth(chances0), {}, [])]    # + the claims' windows and dropped players
             for _ in range(n_claims[w['start']]):
                 nxt = []
                 for r, k, made, _e, win, ghosts in frontier:
                     ranked, _ = ranked_moves(week, r, theirs_now, [c for c in pool if c not in r], k, win, ghosts)
-                    for m in ranked[:beam]:
+                    for m in sorted(ranked, key=lambda m: -worth(m.chances))[:beam]:
                         r2 = [p for p in r if p != m.drop] + [m.add]
-                        e = _e + m.gain
+                        e = worth(m.chances)
                         daily = league.daily_lineups
                         nxt.append((r2, k | {m.add}, made + [m], e,
                                     _claim_windows(win, m.add, m.drop, m.day) if daily else win,
                                     ghosts + ([m.drop] if daily and m.drop else [])))
                 nxt.sort(key=lambda t: -t[3])
                 for r2, k2, made, e, _w, _g in nxt[:beam]:
-                    options.append((e, r2, k2, made, None))
+                    options.append((e, r2, k2, made, made[-1].chances))
                 frontier = nxt[:beam]
-            for e, r2, k2, made, _ in options:
+            for e, r2, k2, made, chances in options:
                 grown.append((total + e, r2, k2, plan + [{
                     'week': w['week'], 'start': w['start'], 'end': w['end'], 'opponent': label,
-                    'before': round(expected0, 2), 'after': round(e, 2),
+                    'before': round(sum(chances0.values()), 2), 'after': round(sum(chances.values()), 2),
+                    'win_before': round(week_win_chance(chances0.values()), 3), 'win_after': round(week_win_chance(chances.values()), 3),
                     'claims': [{'add': m.add, 'drop': m.drop, 'day': m.day.isoformat(), 'gain': round(m.gain, 3),
                                 'games': sum(1 for d in week.add_games(m.add) if d >= m.day)} for m in made],
                     'alternatives': []}]))
@@ -703,11 +729,12 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
         ranked, _ = ranked_moves(week, path, theirs, [c for c in week.free_agents(suffix) if c not in path], undroppable)
         chosen = {c['add'] for c in step['claims']}
         step['alternatives'] = [{'add': m.add, 'drop': m.drop, 'day': m.day.isoformat(), 'gain': round(m.gain, 3)}
-                                for m in ranked if m.add not in chosen][:alternatives]
+                                for m in sorted(ranked, key=lambda m: -worth(m.chances)) if m.add not in chosen][:alternatives]
         for c in step['claims']:
             path = [p for p in path if p != c['drop']] + [c['add']]
     return {'stage': info['stage'], 'timeframe': timeframe, 'claims_per_week': league.claims_per_week,
-            'expected_total': round(total, 2), 'weeks': plan, 'final_roster': final}
+            'expected_total': round(sum(w['after'] for w in plan), 2), 'expected_wins': round(sum(w['win_after'] for w in plan), 2),
+            'faab_wins': faab_wins(league, info), 'weeks': plan, 'final_roster': final}
 
 
 def main(league=None, timeframe=None, moves=False, plan=False):
@@ -727,9 +754,10 @@ def main(league=None, timeframe=None, moves=False, plan=False):
             print(result['error'])
             return
         print(f"{config.name}: stage {result['stage']} plan ({timeframe}), "
-              f"{result['expected_total']} expected categories over {len(result['weeks'])} weeks")
+              f"{result['expected_wins']} weeks won, {result['expected_total']} categories over {len(result['weeks'])} weeks"
+              + (" | FAAB wins this stage {used} of {limit}".format(**result['faab_wins']) if result['faab_wins'] else ''))
         for w in result['weeks']:
-            print(f"week {w['week']} {w['start']} vs {w['opponent'] or 'TBD'}: {w['before']} -> {w['after']}")
+            print(f"week {w['week']} {w['start']} vs {w['opponent'] or 'TBD'}: {w['before']} -> {w['after']} categories, win {w['win_before']:.0%} -> {w['win_after']:.0%}")
             for c in w['claims']:
                 print(f"  + {c['add']} ({c['games']} g, from {c['day']})  - {c['drop'] or 'open spot'}  (+{c['gain']:.2f})")
             for c in w['alternatives']:

@@ -11,39 +11,70 @@ const Section = ({ title, children }) => (
   </div>
 );
 
-const NumberField = ({ label, value, onChange, min = 0, step, title }) => (
+const get = (settings, path) => path.split('.').reduce((node, key) => node?.[key], settings);
+const put = (settings, path, value) => {
+  const [group, key] = path.split('.');
+  return key ? { ...settings, [group]: { ...settings[group], [key]: value } } : { ...settings, [group]: value };
+};
+const empty = (v) => !v || v === '0' || (Array.isArray(v) && !v.length);
+
+// Who keeps a synced rule: the platform, or the owner once he changes it (pinned; the x hands it back).
+const SyncTag = ({ path, rule, settings, onRelease }) => {
+  if (!rule?.synced.includes(settings.platform)) return null;
+  return settings.pinned.includes(path)
+    ? <button type="button" onClick={() => onRelease(path)} className="ml-1 text-amber-300 hover:text-white" title="Yours: the sync leaves it alone. Click to follow the platform again">yours &times;</button>
+    : <span className="ml-1 text-gray-500" title={`Kept current from ${settings.platform}; your change overrides it`}>synced</span>;
+};
+
+const NumberField = ({ label, value, onChange, min = 0, max, step, title }) => (
   <div title={title}>
     <label className={labelClass}>{label}</label>
-    <input type="number" min={min} step={step} value={value} onChange={(e) => onChange(e.target.value)} className={inputClass} />
+    <input type="number" min={min} max={max} step={step} value={value} onChange={(e) => onChange(e.target.value)} className={inputClass} />
   </div>
 );
 
-// Create or edit a league: its rules, matchup schedule and notes. Teams are managed in the Team Manager.
+// One rule of the rulebook (league_rules.py) as a form field.
+const RuleField = ({ rule, value, onChange, tag, list }) => {
+  let input;
+  if (rule.choices.length) {
+    input = (
+      <select value={String(value)} onChange={(e) => onChange(rule.choices.find(([v]) => String(v) === e.target.value)[0])} className={inputClass}>
+        {rule.choices.map(([v, label]) => <option key={String(v)} value={String(v)}>{label}</option>)}
+      </select>
+    );
+  } else {
+    const number = rule.kind === 'int' || rule.kind === 'float';
+    const type = number ? 'number' : { date: 'date', datetime: 'datetime-local' }[rule.kind] || 'text';
+    input = <input type={type} min={number ? rule.min ?? undefined : undefined} max={number ? rule.max ?? undefined : undefined} step={rule.kind === 'float' ? 'any' : undefined}
+      value={Array.isArray(value) ? value.join(', ') : value ?? ''} onChange={(e) => onChange(e.target.value)} className={inputClass} list={list} />;
+  }
+  return <div title={rule.help || undefined}><label className={labelClass}>{rule.label}{tag}</label>{input}</div>;
+};
+
+// Create or edit a league: its rules, matchup schedule and notes. Teams are managed in the Team Manager. The fields come from
+// the rulebook (`rules`, league_rules.schema()): a rule added there shows up here. Only lists get their own editor below.
 // The starting-slot editor counts each slot type; whatever is left of the active spots is UTIL.
 const POSITION_SLOTS = ['PG', 'SG', 'G', 'SF', 'PF', 'F', 'C'];
 const slotCounts = (slots) => Object.fromEntries(POSITION_SLOTS.map(s => [s, (slots || []).filter(x => x === s).length]));
 
-const LeagueSettings = ({ mode, league, leagues, catalog, defaults, pointStats = {}, defaultPoints = {}, teams = [], onClose, onSaved, onDeleted }) => {
+const LeagueSettings = ({ mode, league, leagues, catalog, defaults, rules = [], pointStats = {}, defaultPoints = {}, teams = [], onClose, onSaved, onDeleted }) => {
   const initial = mode === 'edit' ? league.settings : defaults;
   const [name, setName] = useState(mode === 'edit' ? league.name : '');
-  const [settings, setSettings] = useState(() => {
-    const s = JSON.parse(JSON.stringify(initial));
-    // leagues saved before these keys existed
-    s.elimination = { ...defaults?.elimination, ...s.elimination };
-    s.waivers = { ...defaults?.waivers, ...s.waivers };
-    s.scoring = { ...defaults?.scoring, ...s.scoring };
-    s.playoffs = { ...defaults?.playoffs, ...s.playoffs };
-    return s;
-  });
+  const [opened] = useState(() => JSON.parse(JSON.stringify(initial)));   // the save says what was changed from this
+  const [settings, setSettings] = useState(opened);
   const [slots, setSlots] = useState(() => slotCounts(initial.roster?.slots));
   const positionSlots = POSITION_SLOTS.reduce((n, s) => n + (Number(slots[s]) || 0), 0);
-  const [stageText, setStageText] = useState((initial.elimination?.stage_weeks || []).join(', '));
   const [copyFrom, setCopyFrom] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
-  const set = (key, value) => setSettings(prev => ({ ...prev, [key]: value }));
-  const setIn = (group, key, value) => setSettings(prev => ({ ...prev, [group]: { ...prev[group], [key]: value } }));
+  const set = (path, value) => setSettings(prev => put(prev, path, value));
+  const tag = (path) => <SyncTag path={path} rule={rules.find(r => r.path === path)} settings={settings} onRelease={(p) => set('pinned', settings.pinned.filter(x => x !== p))} />;
+  const fields = (section) => rules
+    .filter(r => r.section === section && r.needs.every(([path, want]) => want === null ? !empty(get(settings, path)) : get(settings, path) === want))
+    .map(r => <RuleField key={r.path} rule={r} value={get(settings, r.path)} tag={tag(r.path)} list={r.path === 'my_team' ? 'league-team-abvs' : undefined}
+      onChange={(v) => r.path === 'scoring.type' ? setScoring(v) : set(r.path, v)} />);
+
 
   const toggleCategory = (key) => {
     const has = settings.categories.includes(key);
@@ -53,7 +84,7 @@ const LeagueSettings = ({ mode, league, leagues, catalog, defaults, pointStats =
   const isPoints = settings.scoring.type === 'points';
   const setScoring = (type) => setSettings(prev => ({
     ...prev,
-    scoring: { type, points: type === 'points' && !Object.keys(prev.scoring.points).length ? { ...defaultPoints } : prev.scoring.points },
+    scoring: { ...prev.scoring, type, points: type === 'points' && !Object.keys(prev.scoring.points).length ? { ...defaultPoints } : prev.scoring.points },
   }));
   const setPoint = (stat, value) => setSettings(prev => ({ ...prev, scoring: { ...prev.scoring, points: { ...prev.scoring.points, [stat]: value } } }));
 
@@ -80,10 +111,9 @@ const LeagueSettings = ({ mode, league, leagues, catalog, defaults, pointStats =
       const active = Number(settings.roster.active) || 0;
       const positionList = POSITION_SLOTS.flatMap(s => Array(Math.max(Number(slots[s]) || 0, 0)).fill(s));
       const rosterSlots = positionList.length ? [...positionList, ...Array(Math.max(active - positionList.length, 0)).fill('UTIL')] : [];
-      const toSave = { ...settings, roster: { ...settings.roster, slots: rosterSlots },
-                       elimination: { ...settings.elimination, stage_weeks: stageText } };
+      const toSave = put(settings, 'roster.slots', rosterSlots);
       const saved = mode === 'edit'
-        ? await updateLeague(league.id, name, toSave)
+        ? await updateLeague(league.id, name, toSave, opened)
         : await createLeague(name, toSave, copyFrom || null);
       onSaved(saved.id);
     } catch (err) {
@@ -119,26 +149,7 @@ const LeagueSettings = ({ mode, league, leagues, catalog, defaults, pointStats =
               <label className={labelClass}>Name</label>
               <input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="e.g. Office League 2026-27" required />
             </div>
-            <div>
-              <label className={labelClass}>Season</label>
-              <input value={settings.season} onChange={(e) => set('season', e.target.value)} className={inputClass} placeholder="2026-27" />
-            </div>
-            <NumberField label="Teams" value={settings.num_teams} min={2} onChange={(v) => set('num_teams', v)} />
-            <div>
-              <label className={labelClass}>Your team's abbreviation</label>
-              <input value={settings.my_team} onChange={(e) => set('my_team', e.target.value)} className={inputClass} list="league-team-abvs" placeholder="matches a team in the Team Manager" />
-            </div>
-            <div>
-              <label className={labelClass}>Platform</label>
-              <select value={settings.platform} onChange={(e) => set('platform', e.target.value)} className={inputClass}>
-                <option value="fantrax">Fantrax</option>
-                <option value="yahoo">Yahoo</option>
-              </select>
-            </div>
-            <div>
-              <label className={labelClass}>{settings.platform === 'yahoo' ? 'Yahoo league number' : 'Fantrax league id'}</label>
-              <input value={settings.platform_league_id || ''} onChange={(e) => set('platform_league_id', e.target.value)} className={inputClass} placeholder="from the league URL" />
-            </div>
+            {fields('League')}
             {mode === 'create' && leagues.length > 0 && (
               <div className="sm:col-span-3">
                 <label className={labelClass}>Copy teams from (names only, rosters start empty)</label>
@@ -152,10 +163,7 @@ const LeagueSettings = ({ mode, league, leagues, catalog, defaults, pointStats =
         </Section>
 
         <Section title="Scoring">
-          <select value={settings.scoring.type} onChange={(e) => setScoring(e.target.value)} className={`${inputClass} mb-3 max-w-xs`}>
-            <option value="categories">Categories (head to head)</option>
-            <option value="points">Points</option>
-          </select>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">{fields('Scoring')}</div>
           {isPoints ? (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -163,7 +171,7 @@ const LeagueSettings = ({ mode, league, leagues, catalog, defaults, pointStats =
                   <NumberField key={stat} label={label} step="any" min={-100} value={settings.scoring.points[stat] ?? ''} onChange={(v) => setPoint(stat, v)} />
                 ))}
               </div>
-              <p className="text-xs text-gray-500 mt-2">Points per unit; blank = not scored. Every stat line collapses into one number, fantasy points.</p>
+              <p className="text-xs text-gray-500 mt-2">Points per unit; blank = not scored{tag('scoring.points')}</p>
             </>
           ) : (
             <>
@@ -177,24 +185,14 @@ const LeagueSettings = ({ mode, league, leagues, catalog, defaults, pointStats =
                   </label>
                 ))}
               </div>
-              <p className="text-xs text-gray-500 mt-2">{settings.categories.length} categories. (neg): lower wins. All categories count equally.</p>
+              <p className="text-xs text-gray-500 mt-2">{settings.categories.length} categories; (neg): lower wins</p>
             </>
           )}
         </Section>
 
         <Section title="Roster">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <NumberField label="Roster spots" value={settings.roster.size} min={1} onChange={(v) => setIn('roster', 'size', v)} />
-            <NumberField label="Active spots" value={settings.roster.active} min={1} onChange={(v) => setIn('roster', 'active', v)} />
-            <div className="col-span-2">
-              <label className={labelClass}>Lineups</label>
-              <select value={settings.roster.daily_lineups ? 'daily' : 'weekly'} onChange={(e) => setIn('roster', 'daily_lineups', e.target.value === 'daily')} className={inputClass}>
-                <option value="daily">Daily substitutions (best active players each day count)</option>
-                <option value="weekly">Weekly lineup (same starters all week)</option>
-              </select>
-            </div>
-          </div>
-          <label className={`${labelClass} mt-3`}>Starting slots by position</label>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{fields('Roster')}</div>
+          <label className={`${labelClass} mt-3`}>Starting slots by position{tag('roster.slots')}</label>
           <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
             {POSITION_SLOTS.map(s => (
               <NumberField key={s} label={s} value={slots[s]} onChange={(v) => setSlots(prev => ({ ...prev, [s]: v }))} />
@@ -206,56 +204,13 @@ const LeagueSettings = ({ mode, league, leagues, catalog, defaults, pointStats =
               </p>
             </div>
           </div>
-          <p className="text-xs text-gray-500 mt-2">
-            The active spots not given a position are UTIL (anyone). All 0 = all flex. G takes any guard, F any forward;
-            a player fills a slot when one of his positions reaches it (platform positions after an import, else NBA's).
-          </p>
         </Section>
 
-        <Section title="Draft and waivers">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label className={labelClass}>Draft type</label>
-              <select value={settings.draft.type} onChange={(e) => setIn('draft', 'type', e.target.value)} className={inputClass}>
-                <option value="auction">Auction</option>
-                <option value="snake">Snake</option>
-              </select>
-            </div>
-            <NumberField label="Auction budget ($)" value={settings.draft.budget} onChange={(v) => setIn('draft', 'budget', v)} />
-            <div>
-              <label className={labelClass}>Draft date</label>
-              <input type="datetime-local" value={settings.draft.date} onChange={(e) => setIn('draft', 'date', e.target.value)} className={inputClass} />
-            </div>
-            <NumberField label="Waiver claims / week" value={settings.waivers.claims_per_week} onChange={(v) => setIn('waivers', 'claims_per_week', v)} />
-            <NumberField label="FAAB budget ($, season)" value={settings.waivers.faab_budget} onChange={(v) => setIn('waivers', 'faab_budget', v)} title="0 = no free agent auction" />
-            <NumberField label="Playoff teams" value={settings.playoffs.teams} onChange={(v) => setIn('playoffs', 'teams', v)} title="0 = no playoffs" />
-            <NumberField label="First playoff week" value={settings.playoffs.first_week} onChange={(v) => setIn('playoffs', 'first_week', v)} title="Schedule week number" />
-            <NumberField
-              label="Auction star premium"
-              value={settings.draft.price_exponent ?? 1}
-              min={0.2}
-              step={0.05}
-              onChange={(v) => setIn('draft', 'price_exponent', v)}
-              title="Auction $ follow value above replacement raised to this power: 1 splits money in proportion to value, higher pays stars more. Fit it to the league's past drafts."
-            />
-          </div>
-        </Section>
-
-        <Section title="Guillotine (elimination stages)">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="col-span-2">
-              <label className={labelClass}>Weeks per stage</label>
-              <input value={stageText} onChange={(e) => setStageText(e.target.value)} className={inputClass} placeholder="e.g. 3, 3, 3, 2 (blank = no eliminations)" />
-            </div>
-            <NumberField label="Teams out per stage" value={settings.elimination.per_stage} onChange={(v) => setIn('elimination', 'per_stage', v)} />
-            <div />
-            <NumberField label="FAAB wins per stage"  value={settings.waivers.faab_per_stage} onChange={(v) => setIn('waivers', 'faab_per_stage', v)} title="0 = no limit" />
-          </div>
-          <p className="text-xs text-gray-500 mt-2">
-            Stages run over consecutive schedule weeks. After each stage but the last, the worst records over it are eliminated:
-            mark them with Eliminate in the team's edit dialog and their players become free agents.
-          </p>
-        </Section>
+        {['Draft', 'Waivers', 'Trades', 'Playoffs', 'Guillotine'].map(section => (
+          <Section key={section} title={section}>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{fields(section)}</div>
+          </Section>
+        ))}
 
         <Section title={`Matchup schedule (${settings.schedule.length} weeks)`}>
           <div className="flex flex-wrap gap-2 mb-2">

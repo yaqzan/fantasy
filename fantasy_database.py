@@ -163,6 +163,7 @@ class FantasyTeam(BaseModel):
     owner_name = CharField(max_length=64, null=True)  # the manager's name on the platform (Yahoo nickname), for chips
     # Pickups the platform counts this team has made in its week `adds_week` (the league's week number), pull_yahoo.py sync.
     adds_used = IntegerField(null=True)
+    season_adds = IntegerField(null=True)   # pickups this season by the platform's count (Yahoo number_of_moves)
     adds_week = IntegerField(null=True)
     # FAAB left and waiver priority (1 = first), from the platform's hourly sync; None = not synced / not shown.
     faab_balance = IntegerField(null=True)

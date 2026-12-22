@@ -26,6 +26,7 @@ from leagues import (POINT_STATS, get_league, list_leagues, create_league, updat
 from datetime import date, datetime, timedelta
 import nba_rotation as rotation
 import role_minutes
+import league_rules
 from daily_leaders import NBA_TZ, lines_today
 
 app = Flask(__name__, static_folder=None)  # /static/* belongs to the React build (serve_frontend)
@@ -171,7 +172,7 @@ def get_leagues():
     leagues = list_leagues()
     active = next((l.id for l in leagues if l.is_active), leagues[0].id if leagues else None)
     return jsonify({'leagues': [l.to_dict() for l in leagues], 'active': active,
-                    'category_catalog': category_meta(), 'defaults': DEFAULT_SETTINGS,
+                    'category_catalog': category_meta(), 'defaults': DEFAULT_SETTINGS, 'rules': league_rules.schema(),
                     'point_stats': POINT_STATS, 'default_points': FPOINTS_SCORING})
 
 
@@ -189,7 +190,7 @@ def post_league():
 def put_league(league_id):
     data = request.get_json() or {}
     try:
-        league = update_league(league_id, data.get('name'), data.get('settings'))
+        league = update_league(league_id, data.get('name'), data.get('settings'), by_hand=True, opened=data.get('opened'))
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     return jsonify(league.to_dict())
@@ -824,7 +825,7 @@ def trade_board_get():
     import trade_board
     league = current_league()
     if not league.capabilities()['trade_finder']:
-        return jsonify({'supported': False, 'reason': 'The offer board is for Yahoo daily-lineup points leagues.'})
+        return jsonify({'supported': False, 'reason': league.missing('trade_finder')})
     return jsonify({'supported': True, **trade_board.board(league)})
 
 
@@ -833,7 +834,7 @@ def trade_board_refresh():
     import trade_board
     league = current_league()
     if not league.capabilities()['trade_finder']:
-        return jsonify({'error': 'The offer board is for Yahoo daily-lineup points leagues.'}), 400
+        return jsonify({'error': league.missing('trade_finder')}), 400
     return jsonify({'started': trade_board.start(league.id), 'running': True})
 
 
@@ -844,7 +845,7 @@ def trade_board_search():
     import trade_board
     league = current_league()
     if not league.capabilities()['trade_finder']:
-        return jsonify({'error': 'The offer board is for Yahoo daily-lineup points leagues.'}), 400
+        return jsonify({'error': league.missing('trade_finder')}), 400
     player = str((request.get_json(silent=True) or {}).get('player', ''))
     if player not in trade_board.search_targets(league):
         return jsonify({'error': 'not an active, healthy player on another roster in this league'}), 400

@@ -240,6 +240,7 @@ function App() {
       leagues={leaguesData.leagues}
       catalog={leaguesData.category_catalog}
       defaults={leaguesData.defaults}
+      rules={leaguesData.rules}
       pointStats={leaguesData.point_stats}
       defaultPoints={leaguesData.default_points}
       teams={leagueModal === 'edit' ? fantasyTeams : []}

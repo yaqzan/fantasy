@@ -278,8 +278,8 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
     from player_stats import default_stat_type
     import lineup_optimizer as lo
     t0 = time.time()
-    if lg.platform != 'yahoo' or not lg.daily_lineups or not lg.is_points:
-        return {'supported': False, 'reason': 'The trade finder is for Yahoo daily-lineup points leagues (its category version comes later).'}
+    if lg.missing('trade_finder'):
+        return {'supported': False, 'reason': lg.missing('trade_finder')}
     suffix = lo.timeframe_suffix(timeframe or default_stat_type(lg))
     ctx = context(lg, suffix)
     if ctx is None:
@@ -295,7 +295,7 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
     if not give and not want:   # the page's first call: only who can be offered
         return {'supported': True, 'roster': roster, 'trades': [], 'give': [], 'x': x}
     x = max(x, len(give), 2)
-    claims = lg.claims_per_week or 5
+    claims = lg.claims_per_week
     proxy = _proxy(ctx)
     mv = market_values(ctx, tau)
     W = len(ctx.weeks)
@@ -407,13 +407,13 @@ def evaluate_trade(lg, partner, give, get, tau=MARKET_TAU, timeframe=None):
     offers the search no longer turns up. None when a player has left either roster or the league isn't supported."""
     from player_stats import default_stat_type
     import lineup_optimizer as lo
-    if lg.platform != 'yahoo' or not lg.daily_lineups or not lg.is_points:
+    if lg.missing('trade_finder'):
         return None
     ctx = context(lg, lo.timeframe_suffix(timeframe or default_stat_type(lg)))
     me, tm = (ctx.rosters.get(lg.my_team), ctx.rosters.get(partner)) if ctx else (None, None)
     if not me or not tm or not set(give) <= set(me['active']) or not set(get) <= set(tm['active']):
         return None
-    mine, my_il, claims, W = me['active'], me['il'], lg.claims_per_week or 5, len(ctx.weeks)
+    mine, my_il, claims, W = me['active'], me['il'], lg.claims_per_week, len(ctx.weeks)
     mv = market_values(ctx, tau)
     after_them = [p for p in tm['active'] if p not in get] + list(give)
     v_them, cut = ctx.with_forced_drop(after_them, len(tm['il']))

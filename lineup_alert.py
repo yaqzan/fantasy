@@ -213,7 +213,7 @@ def main():
     targets = [leagues.get_league(args.league)] if args.league else leagues.list_leagues()
     ok = True
     for lg in targets:
-        if lg is None or lg.platform != 'yahoo' or not lg.settings['roster'].get('daily_lineups') or not lg.my_team \
+        if lg is None or lg.missing('lineup_alert') or not lg.my_team \
                 or not lg.platform_league_id:
             continue
         try:

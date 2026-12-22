@@ -34,7 +34,7 @@ import time
 import requests
 
 from fantasy_database import DB, FantasyTeam, FantasyTeamPlayer, Player, PlayerSeason
-from leagues import list_leagues
+from leagues import list_leagues, sync_rules
 from projections import name_index, norm_name, season_label, store
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -344,9 +344,8 @@ def transactions(s, fantrax_league_id):
     return sorted(sets.values(), key=when)
 
 
-def parse_rules(data):
-    """Our `waivers` settings from getLeagueRules: weekly claims (FA and waiver claims share the count), the bid
-    tiebreak, minimum bid, claim budget. Fantrax processes waivers on set days: no per-player waiver period."""
+def _rule_items(data):
+    """{label: value} of every line on Fantrax's rules page (getLeagueRules)."""
     items = {}
     def walk(node):
         if isinstance(node, dict):
@@ -358,6 +357,13 @@ def parse_rules(data):
             for v in node:
                 walk(v)
     walk(data)
+    return items
+
+
+def parse_rules(data):
+    """Our `waivers` settings from getLeagueRules: weekly claims (FA and waiver claims share the count), the bid
+    tiebreak, minimum bid, claim budget."""
+    items = _rule_items(data)
     dollars = lambda label: _num(items.get(label, '').replace('$', ''))   # noqa: E731
     out = {}
     m = re.match(r'\s*(\d+)', items.get('Max # of claims per week', ''))
@@ -369,6 +375,34 @@ def parse_rules(data):
         out['min_bid'] = int(dollars('Minimum bid'))
     if dollars('Player claim budget') is not None:
         out['faab_budget'] = int(dollars('Player claim budget'))
+    return out
+
+
+def parse_league_rules(data):
+    """{league_rules path: value} from getLeagueRules: every rule Fantrax publishes and keeps honest. Not its playoff team
+    count (matchups are entered by hand and the field is stale: leagues.md) nor stages, byes and the FAAB cap (league rules)."""
+    from datetime import datetime
+    items = _rule_items(data)
+    out = {f'waivers.{k}': v for k, v in parse_rules(data).items()}
+    def count(label):
+        text = items.get(label, '').strip()
+        return 0 if text == 'Not Used' else int(text) if text.isdigit() else None
+    for path, label in (('num_teams', 'Maximum # of teams'), ('roster.size', 'Maximum Total Players'),
+                        ('roster.active', 'Maximum Active Players'), ('roster.il_slots', 'Maximum Injury Reserve Players'),
+                        ('waivers.period_days', '# of days players remain on waivers for')):
+        if count(label) is not None:
+            out[path] = count(label)
+    matchup = items.get('Scoring System', '')
+    if matchup.startswith('Head-to-Head'):
+        out['scoring.matchup'] = 'most_categories' if 'Most Categories' in matchup else 'each_category'
+    if items.get('Trade Deadline Date') == 'Not Used':
+        out['trades.deadline'] = ''
+    elif items.get('Trade Deadline Date'):
+        found = re.search(r'([A-Z][a-z]{2}) (\d{1,2}), (\d{4})', items['Trade Deadline Date'])
+        if found:
+            out['trades.deadline'] = datetime.strptime(' '.join(found.groups()), '%b %d %Y').date().isoformat()
+        else:
+            print(f"  trade deadline not read: {items['Trade Deadline Date']!r}")
     return out
 
 
@@ -452,7 +486,7 @@ def sync_rosters(fantrax_league_id, apply):
         print(f"  {tx['date']}  {tx['text']}")
 
     import waiver_bids
-    waiver_bids.sync_rules(league, parse_rules(call(s, fantrax_league_id, 'getLeagueRules')), apply)
+    league = sync_rules(league.id, parse_league_rules(call(s, fantrax_league_id, 'getLeagueRules')), apply)
     teams = list(FantasyTeam.select().where(FantasyTeam.league == league.id))
     team_ids = [t.id for t in teams]
     index = name_index()

@@ -5,13 +5,23 @@ schedule, your team) belongs to a league. NBA data (players, games, standings, i
 stats) is shared by all leagues.
 
 - **Storage.** `leagues` table: `id` (slug), `name`, `settings` (JSON), `is_active`.
-  `leagues.py` owns the schema: `DEFAULT_SETTINGS` lists every key, `validate_settings` merges onto
-  it (`_upgrade` first rewrites older documents: position minimums become slots,
+  `league_rules.py` declares every key ("Rulebook" below); `validate_settings` (`leagues.py`) merges onto
+  the defaults (`_upgrade` first rewrites older documents: position minimums become slots,
   `fantrax_league_id` becomes `platform_league_id`), `LeagueConfig` is what the stats code
   receives. `fantasy_teams.league_id` scopes teams; team names are unique per league, not globally.
   `league_player_flags` holds per-league `undroppable` and `positions` (write through
   `set_league_flags`, which touches only the fields given: a peewee `replace` would wipe the other
   one). Injury status (`Player.injury_status`) is NBA-wide.
+- **Rulebook** (`league_rules.py`, owner 2026-12-21: league differences live in one editable system, not in constants,
+  docs or memory). One `Rule` row = default, check, League settings field (the form is drawn from `schema()`, sent as
+  `/api/leagues` `rules`) and which platforms' sync writes it. **New rule: add a row, read it through `LeagueConfig`, and
+  return it from the platform's `parse_league_rules` if published.** Features declare what they need in `FEATURES`; code
+  asks `league.missing('week_plan' | 'lineup_alert' | 'season_odds' | 'trade_finder')`, never tests a platform or id
+  (platform *readers* still branch on it). `python league_rules.py [league]` prints every rule, its source and each
+  feature's gap. Both hourly syncs write synced rules (`leagues.sync_rules`); a synced rule changed by hand in League
+  settings is **pinned** (`settings.pinned`): the sync prints the difference and keeps the owner's, until he clicks
+  "yours x". Not published, set by hand: Yahoo's FAAB budget, byes, stages, FAAB wins per stage, `trades.window`,
+  Fantrax's playoff team count (its field is stale).
 - **Team names change; ids don't.** `fantasy_teams.platform_team_id` is the platform's permanent
   team id (Fantrax `teamId=`, Yahoo team number); `abv` is our own stable key. `python
   pull_fantrax.py teams --league <fantrax id> [--apply]` renames teams to match Fantrax by id (dry
@@ -30,8 +40,8 @@ stats) is shared by all leagues.
   re-read from Firefox once on a 401; sign in to Yahoo in Firefox): teams
   linked by Yahoo team id (first sync by name), each roster made exactly Yahoo's, every rostered or
   available player's eligibility into `league_player_flags.positions`, Yahoo's can't-cut list into
-  `undroppable` (a hand-set flag is never cleared, only reported). Its starting slots are compared
-  with `roster.slots` and reported, never written. Names match through `projections.norm_name`.
+  `undroppable` (a hand-set flag is never cleared, only reported). League rules, starting slots and IL
+  spots included, are written ("Rulebook"). Names match through `projections.norm_name`.
   IL slots and pickups used come from the same roster call: the optimizer leaves IL players out of the active roster (no spot, no games, never a drop) and `fantasy_team_helper.claims_left` takes the week's used adds off `claims_per_week` (`claims_left` in `/api/analyze` and `/api/pickups`); Fantrax leagues don't read IL slots; their claims left come live from Fantrax (`fantrax_canon.claims_remaining`). Parsers are tested on Yahoo-shaped XML (`test_pull_yahoo.py`); transactions aren't read. `draft` writes Yahoo's
   round-1 order (teams' `draft_position`, empty until Yahoo sets it shortly before the draft) to settings
   `draft.order` (team abbreviations) and puts each drafted player on his team (Yahoo wins; no pick number is
@@ -48,7 +58,7 @@ stats) is shared by all leagues.
   `player_stats.league_player_stats(league)` (the league's position eligibility, then its scoring).
 - **Capabilities.** `LeagueConfig.capabilities()` (in `to_dict()` and `/api/fantasy`'s `config`,
   which adds `draft_plan`): `scoring`, `punts`, `positions` (filter chips; empty = all flex),
-  `auction`, `guillotine`, `faab`, `claims_per_week`, `team_wins`, `long_weeks`, `playoffs`, `trade_finder` (Yahoo + daily lineups + points: League's Trades section). Tabs,
+  `auction`, `guillotine`, `faab`, `claims_per_week`, `team_wins`, `long_weeks`, `playoffs`, `trade_finder` (`FEATURES`: League's Trades section). Tabs,
   columns and controls switch on these names, never on a platform or league id: $ vs draft round,
   punt boxes, position filter, Team wins projections, FAAB line, playoff cut line, Eliminate,
   Daily Leaders' points vs category columns, the Draft Day tab (`draft_plan`: `draft_day.json` was built for this league).
@@ -197,7 +207,9 @@ stats) is shared by all leagues.
 - **Stage plan** (`plan_stage`, `/api/stage-plan`, `python lineup_optimizer.py <league> proj false true`): guillotine
   leagues only. The claims for each remaining week of the current stage: beam search (4 rosters) over `rank_moves`,
   each week judged against its scheduled opponent, the roster carrying over, so a claim that pays next week's
-  4-game slate shows. Claims per week = `claims_left` (the current week: what Fantrax says is left, so a used claim
+  4-game slate shows. A path is worth expected weeks won where `scoring.matchup` is `most_categories` (the cut is on
+  W-L; categories only break near-ties, `STAGE_TIEBREAK`), else expected categories; `expected_wins` and `faab_wins`
+  (used of `faab_per_stage`) are in the payload. Not P(cut): rivals' records aren't stored (ticketed). Claims per week = `claims_left` (the current week: what Fantrax says is left, so a used claim
   plans no add and lists no alternatives this week; later weeks: `claims_per_week`). Shows 5 next-best claims per week (the blind auction can be lost); an alternative can beat the
   chosen claim's single-week gain when the chosen one wins on the following weeks. Not modelled: FAAB bids, the
   next stage's pool before the cut (whose players a cut will release; once a team is eliminated here its players are
@@ -265,12 +277,12 @@ stats) is shared by all leagues.
   pool, OVR, rest-of-season replacement, auction $ and Daily Leaders' scale (Daily Leaders and the player card share a 1-hour stats cache keyed on settings, so both lag an eliminate by up to an hour). Fewer
   teams = a shallower pool, so replacement rises and free agents' value / $ / ROS fall (2026-12-08, 10 of 14 alive: pool
   252 -> 180, the top free agents' Z-VALUE about 1.1 lower; ranks barely move). Pickup gains (expected categories won) don't use the team count. `faab_per_stage` is a
-  settings-only league rule (not enforced).
+  hand-set rule: the stage plan shows the count used, nothing enforces it.
 - **Waivers and FAAB (owner 2026-12-11: "a truly organized league setting and a competent model", after a FAAB re-claim
   of a player we were told to drop).** `waivers` = `claims_per_week`, `faab_budget`, `period_days`, `tiebreak`
-  (`priority` | `standings`), `min_bid`, synced from the platform (`waiver_bids.sync_rules`): Yahoo `league/<key>/settings`
+  (`priority` | `standings`), `min_bid`, synced from the platform ("Rulebook"): Yahoo `league/<key>/settings`
   (max_weekly_adds, waiver_time; FAAB ties go to the rolling priority) in `pull_yahoo.py sync`; Fantrax `getLeagueRules`
-  (claims a week, bid tie-breaker, claim budget, minimum bid; waivers process on set days, so no period) in
+  (claims a week, bid tie-breaker, claim budget, minimum bid, days on waivers) in
   `pull_fantrax.py rosters`. On both platforms free-agent adds and waiver claims share the weekly count. Per team:
   `fantasy_teams.faab_balance` / `waiver_priority` (Yahoo team fields; Fantrax `claimBudget` in getTeamRosterInfo, no
   priority). Winning bids (`waiver_bids` table; neither platform shows losing ones) from Yahoo `transactions;type=add`

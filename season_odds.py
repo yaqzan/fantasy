@@ -1,4 +1,4 @@
-"""Season odds for a Yahoo head-to-head points league: playoff and title chances for every team from where the season stands,
+"""Season odds for a head-to-head points league (league_rules 'season_odds'): playoff and title chances for every team from where the season stands,
 and what a trade does to them. The offer board (trade_board.py) ranks trades by it. Read-only.
 
 Strength = the app's weekly model (lineup_optimizer.Week, today's rosters, no claims) x the team's real/model ratio. The model
@@ -6,7 +6,8 @@ assumes perfect lineups, so real scores run ~10% under it and an inactive manage
 the ratio (real FPTS per day over the finished weeks / model FPTS per day over the regular weeks left) is shrunk halfway to the
 league median. Each week is normal around that mean with the model's variance x NOISE_X^2, plus one per-season draw per team
 (TEAM_SD of its rate: injuries, trades, form). Standings ties go to points for. Playoffs: the top `playoffs.teams` seeds,
-reseeded each round (best left plays worst left), one round per playoff week; the field must be 2^rounds.
+best left against worst left each round (`playoffs.reseed`; else a fixed bracket), the top `playoffs.byes` seeds skipping
+round 1; one round per playoff week, so teams + byes must be 2^rounds.
 
 Long horizon, so a returning player is counted at every chance of playing (Week.returning drops games under
 RETURN_MIN_CHANCE, right for one week's lineup, wrong here: it zeroed March returners in the playoff weeks). That constant is
@@ -56,17 +57,16 @@ class SeasonOdds:
     def __init__(self, lg, log=print):
         import lineup_optimizer as lo
         from fantasy_database import FantasyTeam
-        if lg.platform != 'yahoo' or not lg.is_points:
-            raise Unsupported('season odds are for Yahoo points leagues')
+        if lg.missing('season_odds'):
+            raise Unsupported(lg.missing('season_odds'))
         lo.RETURN_MIN_CHANCE = 0.0   # see the module note: this process only
         self.lg = lg
         self.weeks = {w['week']: w for w in lg.weeks()}
-        po = lg.settings.get('playoffs') or {}
-        self.first_po = int(po.get('first_week') or 0)
-        self.n_po = int(po.get('teams') or 0)
-        self.po_weeks = [w for w in sorted(self.weeks) if self.first_po and w >= self.first_po]
-        if not self.first_po or not self.n_po or 2 ** len(self.po_weeks) != self.n_po:
-            raise Unsupported('playoffs need a first week and a field of 2^rounds teams (league settings)')
+        po = lg.playoffs
+        self.first_po, self.n_po, self.byes, self.reseed = po['first_week'], po['teams'], po['byes'], po['reseed']
+        self.po_weeks = [w for w in sorted(self.weeks) if w >= self.first_po]
+        if 2 ** len(self.po_weeks) != self.n_po + self.byes:
+            raise Unsupported(f'{self.n_po} playoff teams and {self.byes} byes do not fit {len(self.po_weeks)} playoff weeks (League settings)')
         self.teams = sorted(t.abv for t in FantasyTeam.select().where(FantasyTeam.league == lg.id) if t.eliminated_stage is None)
         self.ix = {t: i for i, t in enumerate(self.teams)}
         n = len(self.teams)
@@ -157,15 +157,16 @@ class SeasonOdds:
                 pf[:, j] += sb
         order = np.argsort(-(wins * 1e7 + pf), axis=1)   # seed -> team
         seed_of = np.argsort(order, axis=1)
-        alive = np.tile(np.arange(self.n_po), (sims, 1))
+        # seeds from n_po up are empty places: whoever meets one (the top seeds) has the bye
+        alive = np.tile(np.arange(self.n_po + self.byes), (sims, 1))
         for w in self.po_weeks:
-            alive = np.sort(alive, axis=1)
+            alive = np.sort(alive, axis=1) if self.reseed else alive   # fixed: winners keep their place in the bracket
             k = alive.shape[1] // 2
             nxt = []
             for p in range(k):
                 sa_, sb_ = alive[:, p], alive[:, 2 * k - 1 - p]
-                xa, xb = score(w, order[rows, sa_]), score(w, order[rows, sb_])
-                nxt.append(np.where(xa > xb, sa_, sb_))
+                xa, xb = score(w, order[rows, sa_]), score(w, order[rows, np.minimum(sb_, self.n_po - 1)])
+                nxt.append(np.where((xa > xb) | (sb_ >= self.n_po), sa_, sb_))
             alive = np.stack(nxt, axis=1)
         champ = order[rows, alive[:, 0]]
         return {'playoff': (seed_of < self.n_po).mean(axis=0), 'title': np.bincount(champ, minlength=n) / sims}
