@@ -50,7 +50,7 @@ const Header = ({ leagues = [], currentLeague, onSwitchLeague, onEditLeague, dra
   );
   const buttons = (
     <>
-      {currentLeague && (
+      {currentLeague && onEditLeague && (
         <button onClick={() => { setMenu(false); onEditLeague(); }} className="px-3 py-1.5 bg-gray-800 border border-gray-600 rounded-md text-gray-200 text-sm hover:bg-gray-700">
           Settings
         </button>

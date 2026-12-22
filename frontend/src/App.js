@@ -249,12 +249,15 @@ function App() {
     />
   );
 
+  // League settings open only on this PC; the public site shows no way in (owner, 2026-12-21).
+  const editLeague = ['127.0.0.1', 'localhost'].includes(window.location.hostname) ? () => setLeagueModal('edit') : null;
+
   const header = (
     <Header
       leagues={leaguesData.leagues}
       currentLeague={currentLeague}
       onSwitchLeague={switchLeague}
-      onEditLeague={() => setLeagueModal('edit')}
+      onEditLeague={editLeague}
       draftMode={draftMode}
       onToggleDraftMode={draftSeason ? toggleDraftMode : null}
     />
@@ -310,7 +313,7 @@ function App() {
         } />
 
         {activeTab === 'tonight' && <Tonight players={players} config={config} startStatus={startToday ? startStatus : null} />}
-        {activeTab === 'lineup' && <LineupOptimizer config={config} onEditLeague={() => setLeagueModal('edit')} />}
+        {activeTab === 'lineup' && <LineupOptimizer config={config} onEditLeague={editLeague} />}
         {activeTab === 'players' && (
           <Players
             players={players}
