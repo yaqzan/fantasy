@@ -355,6 +355,7 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
     lines = week.canon.lines.get(week.my_canon) if (week.canon and week.my_canon) else None
     mine_nn = {norm_name(p): p for p in owned_all}
     counted_today = set()
+    no_canon_today = False
     if lines is not None and days and days[0] in lines:
         counted_today = {mine_nn.get(nn, lines[days[0]][nn]['name']) for nn in lines[days[0]]}
         if days[0] == today:
@@ -364,7 +365,7 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
         from week_actuals import lineup_of
         week.team(roster, suffix, owned_all)
         counted_today = set(lineup_of(week.actual, owned_all, suffix).get(days[0], ()))
-    taken0 = len(counted_today)
+        no_canon_today = bool(days) and days[0] == today
 
     # the judge's view of the whole week (carried FPTS; the opponent's totals)
     mine = week.team(roster, suffix, owned_all)
@@ -406,6 +407,14 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
     else:
         lu0 = {p: s for p, s in lo.best_starters(lg, [p for p in roster if p not in week.injured], stats, suffix).items()}
         stored = [dict(lu0) for _ in days]
+    if no_canon_today:   # the guess sees only players with a line: a starter whose game tipped holds his slot from Yahoo's stored lineup
+        started = lambda team: (team, today) in tipped or week.actual.left.get((team, today)) == 0   # Week.waiting_starters
+        playing = {p for p in owned_all if p in stats and started(stats[p]['TEAM'])}
+        if ylu:
+            counted_today = {p for p in stored[0] if p in playing}
+        elif playing:
+            notes.append('no canon for today and no stored lineup: a starter whose game tipped with no line yet may read as an open slot')
+    taken0 = len(counted_today)
 
     # open slots today: the slots not held by a player whose game already started
     slots = list(lg.slots)
@@ -1157,7 +1166,8 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
     if plan.meta.get('budget_hit'):
         warnings.append(f'Activation-day search stopped at its {SOLVE_BUDGET:.0f} s budget: the best plan found so far, '
                         'maybe not the best.')
-    warnings += [n[0].upper() + n[1:] + '.' for n in inst.notes if 'stale sync' in n or 'IL differs' in n or n.startswith('stakes failed')]
+    warnings += [n[0].upper() + n[1:] + '.' for n in inst.notes if 'stale sync' in n or 'IL differs' in n or n.startswith('stakes failed')
+                 or 'no stored lineup' in n]
     end_active, end_il = end_state(*(roster_il or lo._active_roster(lg)), plan.moves)
     return {
         'end_roster': {'roster': end_active, 'il': end_il},
