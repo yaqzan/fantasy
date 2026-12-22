@@ -31,6 +31,7 @@ import league_rules
 from daily_leaders import NBA_TZ, lines_today
 
 app = Flask(__name__, static_folder=None)  # /static/* belongs to the React build (serve_frontend)
+app.config['MAX_CONTENT_LENGTH'] = 64 * 1024   # the largest real write, League settings, is under 10 KB
 CORS(app, resources={
     r"/*": {
         # Extra browser origins allowed to call the API (comma-separated, from .env).
@@ -56,8 +57,11 @@ def _public_site_is_read_only():
     allowed = not via_tunnel or request.path in PUBLIC_WRITES
     if request.path not in PUBLIC_WRITES or not allowed:
         who = request.headers.get('Cf-Connecting-Ip') or request.remote_addr
-        print(f"write {'ok' if allowed else 'REFUSED'}: {request.method} {request.path} from {who} "
-              f"body={request.get_data(as_text=True)[:2000]!r}", flush=True)
+        body = '<unread>'
+        try:   # a refused body is only logged: read no more of it than the line holds
+            body = request.get_data(as_text=True)[:2000] if allowed else request.stream.read(2000).decode('utf-8', 'replace')
+        finally:   # a body over MAX_CONTENT_LENGTH raises (413) and is still logged
+            print(f"write {'ok' if allowed else 'REFUSED'}: {request.method} {request.path} from {who} body={body!r}", flush=True)
     if not allowed:
         return jsonify({'error': 'This site is read-only for visitors.'}), 403
     return None
@@ -776,7 +780,14 @@ def analyze():
     except ValueError:
         return jsonify({'error': 'day must be YYYY-MM-DD'}), 400
     timeframe = request.args.get('timeframe') or default_stat_type(league)
-    adds, drops = request.args.getlist('add'), request.args.getlist('drop')
+    if timeframe not in STAT_SUFFIXES:   # it goes into the cache key: a made-up one would force a rebuild every request
+        return jsonify({'error': 'unknown timeframe'}), 400
+    # add/drop go into the key too: real names only, each once
+    adds, drops = (list(dict.fromkeys(request.args.getlist(k))) for k in ('add', 'drop'))
+    names = set(adds + drops)
+    # compared here, not only in SQL: MySQL also matches other cases and accents
+    if names and names - {p.name for p in Player.select(Player.name).where(Player.name.in_(list(names)))}:
+        return jsonify({'error': 'unknown player in add/drop'}), 400
     moves = request.args.get('moves', 'false').lower() == 'true'
 
     def build():
@@ -805,6 +816,8 @@ def week_plan():
         if week_start.isoformat() in sched and sched.index(week_start.isoformat()) > 0:
             after = get_week_info_from_schedule(league, sched[sched.index(week_start.isoformat()) - 1])
     timeframe = request.args.get('timeframe') or default_stat_type(league)
+    if timeframe not in STAT_SUFFIXES:
+        return jsonify({'error': 'unknown timeframe'}), 400
 
     def build():
         try:
