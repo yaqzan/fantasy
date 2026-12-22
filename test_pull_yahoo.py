@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 from datetime import date
 
-from pull_yahoo import parse_bids, parse_rosters
+from pull_yahoo import parse_bids, parse_rosters, parse_scoreboard
 
 NS = 'xmlns="http://fantasysports.yahooapis.com/fantasy/v2/base.rng"'
 
@@ -46,3 +46,20 @@ def test_winning_bids_only_waiver_adds_on_the_eastern_date():
            + tx('successful', 0, 1796871600, fa_add) + tx('failed', 30, 1796871600, add) + tx('successful', None, 1796871600, add)
            + "</transactions></league></fantasy_content>")
     assert parse_bids(ET.fromstring(xml.encode())) == [{'player': 'Christian Braun', 'bid': 26, 'day': date(2026, 12, 9), 'team_id': '11'}]
+
+
+def test_scoreboard_result_is_the_matchup_winner_not_a_category_winner():
+    """Records (leagues.md): a week's W/L/T is the matchup's own winner_team_key / is_tied; the stat_winner keys nested
+    under it name category winners and must not be read as the result."""
+    def team(n, pts):
+        return f"<team><team_key>478.l.1.t.{n}</team_key><name>Team {n}</name><team_points><total>{pts}</total></team_points></team>"
+    stat = "<stat_winners><stat_winner><stat_id>12</stat_id><winner_team_key>478.l.1.t.2</winner_team_key></stat_winner></stat_winners>"
+    xml = (f"<fantasy_content {NS}><league><scoreboard><matchups count=\"2\">"
+           f"<matchup><week>8</week><status>postevent</status><is_tied>0</is_tied><winner_team_key>478.l.1.t.1</winner_team_key>"
+           f"{stat}<teams>{team(1, '1711.70')}{team(2, '1077.20')}</teams></matchup>"
+           f"<matchup><week>8</week><status>postevent</status><is_tied>1</is_tied>{stat}"
+           f"<teams>{team(3, '900.00')}{team(4, '900.00')}</teams></matchup>"
+           "</matchups></scoreboard></league></fantasy_content>")
+    won, tied = parse_scoreboard(ET.fromstring(xml.encode()))
+    assert won == {'week': 8, 'status': 'postevent', 'teams': [('1', 1711.7), ('2', 1077.2)], 'winner': '1', 'tied': False}
+    assert (tied['winner'], tied['tied'], tied['teams']) == (None, True, [('3', 900.0), ('4', 900.0)])

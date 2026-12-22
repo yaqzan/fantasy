@@ -520,7 +520,50 @@ class WaiverBid(BaseModel):
         indexes = ((('league', 'player_name', 'day'), True),)
 
 
+class MatchupResult(BaseModel):
+    """A finished head-to-head week as the platform records it (pull_yahoo.py sync, pull_fantrax.py rosters): one row per
+    team per week. w/l/t is the matchup's result, the unit the platforms' standings count; score is the team's FPTS
+    (points leagues) or category points (categories won, a tie half). Summed over a span it gives the real record."""
+    league = CharField(max_length=64, column_name='league_id')
+    week = IntegerField()
+    team = ForeignKeyField(FantasyTeam, column_name='fantasy_team_id', object_id_name='team_id', on_delete='CASCADE')
+    opponent = ForeignKeyField(FantasyTeam, column_name='opponent_id', object_id_name='opponent_id', null=True,
+                               on_delete='SET NULL')
+    w = IntegerField()
+    l = IntegerField()  # noqa: E741
+    t = IntegerField()
+    score = FloatField(null=True)
+    opp_score = FloatField(null=True)
+
+    class Meta:
+        table_name = 'matchup_results'
+        indexes = ((('league', 'week', 'team'), True),)
+
+    @classmethod
+    def store(cls, league, rows, apply):
+        """rows: [{week, team, opponent, w, l, t, score, opp_score}] for one league (teams are FantasyTeam). New weeks are
+        added and a changed one (a stat correction) is updated: the platform is the record. Prints what changes."""
+        have = {(r.week, r.team_id): r for r in cls.select().where(cls.league == league.id)}
+        fields = ('opponent_id', 'w', 'l', 't', 'score', 'opp_score')
+        new = changed = 0
+        for row in rows:
+            want = {'opponent_id': row['opponent'].id if row['opponent'] else None,
+                    **{k: row[k] for k in fields[1:]}}
+            old = have.get((row['week'], row['team'].id))
+            if old is None:
+                new += 1
+                if apply:
+                    cls.create(league=league.id, week=row['week'], team=row['team'].id, **want)
+            elif any(getattr(old, k) != v for k, v in want.items()):
+                changed += 1
+                if apply:
+                    cls.update(**want).where(cls.id == old.id).execute()
+        weeks = sorted({r['week'] for r in rows})
+        print(f'  results: {len(rows)} team-weeks' + (f' (weeks {weeks[0]}-{weeks[-1]})' if weeks else '')
+              + f', {new} new, {changed} changed')
+
+
 ALL_MODELS = [Team, Player, Game, League, FantasyTeam, FantasyTeamPlayer, LeaguePlayerFlag, TechnicalFoul,
               ScannedGame, DailyPlayerStats, PlayerSeason, PlayerProjection, ProjectionAdjustment, TeamProjection,
               GameLine, PreseasonLine, NbaLineup, RotationPick, InjuryReport, ReportedReturn, DepthChart, TradeOffer,
-              WaiverBid]
+              WaiverBid, MatchupResult]

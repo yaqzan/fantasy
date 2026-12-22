@@ -31,6 +31,7 @@ Dry run unless --apply. What --apply writes, all scoped to that league:
   cleared (reported as a conflict instead).
 - waivers: the league's `waivers` rules (weekly adds, waiver days), each team's FAAB balance and waiver
   priority, and every winning bid (`waiver_bids`); leagues.md "Waivers and FAAB".
+- results: each finished week's matchup result per team (`matchup_results`), weeks not stored yet; leagues.md "Records".
 The league's starting slots are compared with Yahoo's roster positions and only reported: the
 league settings are the owner's (bar the waiver rules above, which are Yahoo's).
 `draft` stores the round-1 order (Yahoo `draft_position`, once set) in settings draft.order and puts
@@ -313,6 +314,20 @@ def parse_bids(root):
     return out
 
 
+def parse_scoreboard(root):
+    """[{week, status, teams: [(team_id, points or None)], winner: team_id or None, tied}] per matchup from
+    /league/<key>/scoreboard;week=N. status: preevent / midevent / postevent (final)."""
+    out = []
+    for m in root.iter(f"{{{NS['y']}}}matchup"):
+        teams = []
+        for t in m.findall('y:teams/y:team', NS):
+            pts = _text(t, 'y:team_points/y:total')
+            teams.append((_text(t, 'y:team_key').rsplit('.t.', 1)[-1], float(pts) if pts else None))
+        out.append({'week': _int(m, 'y:week'), 'status': _text(m, 'y:status'), 'teams': teams,
+                    'winner': _text(m, 'y:winner_team_key').rsplit('.t.', 1)[-1] or None, 'tied': _text(m, 'y:is_tied') == '1'})
+    return out
+
+
 def parse_players(root):
     return [parse_player(p) for p in root.iter(f"{{{NS['y']}}}player")]
 
@@ -581,10 +596,31 @@ def sync(yahoo_league, apply):
     teams_by_yahoo = {t.platform_team_id: t for t in FantasyTeam.select().where(FantasyTeam.league == league.id)}
     waiver_bids.store(league, [dict(b, team=teams_by_yahoo.get(b['team_id'])) for b in parse_bids(fetch(f'league/{key}/transactions;type=add'))],
                ours, apply)
+    sync_results(league, key, int(settings_root.findtext('.//y:current_week', namespaces=NS)), apply)
     if unmatched:
         print(f'  {len(unmatched)} Yahoo names with no NBA player here: {", ".join(sorted(unmatched)[:12])}'
               + ('' if len(unmatched) <= 12 else ' ...'))
     print(f'{changes} change(s)' + ('' if apply else ' (dry run; pass --apply)'))
+
+
+def sync_results(league, key, current_week, apply):
+    """Every finished week's head-to-head result (matchup_results), from the first week not stored yet through the current one."""
+    from peewee import fn
+    from fantasy_database import FantasyTeam, MatchupResult
+    teams = {t.platform_team_id: t for t in FantasyTeam.select().where(FantasyTeam.league == league.id) if t.platform_team_id}
+    stored = MatchupResult.select(fn.MAX(MatchupResult.week)).where(MatchupResult.league == league.id).scalar() or 0
+    rows = []
+    for week in range(stored + 1, current_week + 1):
+        for m in parse_scoreboard(fetch(f'league/{key}/scoreboard;week={week}')):
+            if m['status'] != 'postevent' or len(m['teams']) != 2:
+                continue
+            for (tid, pts), (oid, opp) in (m['teams'], m['teams'][::-1]):
+                if tid not in teams:
+                    print(f'  week {week}: no team here for Yahoo team {tid}, result skipped')
+                    continue
+                rows.append({'week': week, 'team': teams[tid], 'opponent': teams.get(oid), 'score': pts, 'opp_score': opp,
+                             'w': int(m['winner'] == tid), 'l': int(m['winner'] not in (None, tid)), 't': int(m['tied'])})
+    MatchupResult.store(league, rows, apply)
 
 
 def _league(yahoo_league):

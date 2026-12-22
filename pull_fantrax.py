@@ -15,7 +15,8 @@
     python pull_fantrax.py teams --league <fantrax league id> [--apply]
 - rosters: print Fantrax transactions not seen before, then make each team's roster exactly
   Fantrax's (teams by Fantrax team id; a kept or traded player keeps his draft price), and sync the
-  waiver rules, each team's claim budget left and every winning bid (leagues.md "Waivers and FAAB"). No --league
+  waiver rules, each team's claim budget left, every winning bid (leagues.md "Waivers and FAAB") and each finished
+  week's matchup result (`matchup_results`, leagues.md "Records"). No --league
   = every Fantrax league with a platform_league_id. The "Fantasy Fantrax Rosters" task runs it
   hourly with --apply (ops/windows/install-fantrax-task.ps1).
 
@@ -473,6 +474,56 @@ def sync_my_team(league, ttl=60):
     return [f'+{p.name}' for p in adds] + [f'-{p.name}' for p in drops]
 
 
+def parse_results(data, today):
+    """[{week, team_id, opp_id, score, opp_score}] for every week that ended before `today`, from getStandings view=SCHEDULE:
+    one table per week (in week order), rows paired 0-1, 2-3... The score is the 'Pts' cell (categories won, a tie half; the
+    first W/L/T cells count categories and a category is headed W too, so cells are read by position)."""
+    from datetime import datetime
+    out = []
+    for week, table in enumerate(data['tableList'], 1):
+        end = datetime.strptime(table['subCaption'].strip('()').split(' - ')[1], '%a %b %d, %Y').date()
+        if end >= today:
+            continue
+        col = [c.get('shortName') for c in table['header']['cells']].index('Pts')
+        rows = table['rows']
+        for a, b in zip(rows[0::2], rows[1::2]):
+            (ia, sa), (ib, sb) = [(r['fixedCells'][0].get('teamId'), _num(r['cells'][col].get('content', '').split(' ')[0]))
+                                  for r in (a, b)]
+            if ia and ib and sa is not None and sb is not None:
+                out += [{'week': week, 'team_id': ia, 'opp_id': ib, 'score': sa, 'opp_score': sb},
+                        {'week': week, 'team_id': ib, 'opp_id': ia, 'score': sb, 'opp_score': sa}]
+    return out
+
+
+def sync_results(s, fantrax_league_id, league, teams, apply):
+    """Every finished week's head-to-head result (matchup_results). Guillotine: a team cut after stage N has no result
+    after that stage's last week (Fantrax pairs cut teams with each other in filler weeks: 4.5-4.5 Pts ties, every category
+    0, shown as T). Filler rows stored before the team was marked eliminated are deleted (--apply)."""
+    from datetime import date
+    from fantasy_database import MatchupResult
+    by_id = {t.platform_team_id: t for t in teams if t.platform_team_id}
+    stage_weeks = (league.settings.get('elimination') or {}).get('stage_weeks') or []
+    cut_after = {t.id: sum(stage_weeks[:t.eliminated_stage]) for t in teams if t.eliminated_stage and stage_weeks}
+    rows = []
+    for r in parse_results(call(s, fantrax_league_id, 'getStandings', view='SCHEDULE'), date.today()):
+        team, opp = by_id.get(r['team_id']), by_id.get(r['opp_id'])
+        if team is None:
+            print(f"  week {r['week']}: no team here with Fantrax id {r['team_id']}, result skipped")
+            continue
+        if r['week'] > cut_after.get(team.id, r['week']):
+            continue
+        rows.append({'week': r['week'], 'team': team, 'opponent': opp, 'score': r['score'], 'opp_score': r['opp_score'],
+                     'w': int(r['score'] > r['opp_score']), 'l': int(r['score'] < r['opp_score']),
+                     't': int(r['score'] == r['opp_score'])})
+    MatchupResult.store(league, rows, apply)
+    stale = [r for r in MatchupResult.select().where(MatchupResult.league == league.id)
+             if r.week > cut_after.get(r.team_id, r.week)]
+    if stale:
+        print(f'  results: {len(stale)} post-cut filler team-weeks to delete')
+        if apply:
+            MatchupResult.delete().where(MatchupResult.id.in_([r.id for r in stale])).execute()
+
+
 def sync_rosters(fantrax_league_id, apply):
     """Print transactions not seen before, then make every team's roster exactly Fantrax's."""
     league = next((lg for lg in list_leagues() if lg.platform == 'fantrax' and lg.platform_league_id == fantrax_league_id), None)
@@ -541,6 +592,7 @@ def sync_rosters(fantrax_league_id, apply):
     waiver_bids.store(league, [{'player': name, 'bid': bid, 'day': tx['day'], 'team': by_id.get(tx['team_id']),
                                 'team_name': tx['team'] or ''} for tx in log if tx['day'] for name, bid in tx['bids']],
                       lambda n: players.get(index.get(norm_name(n))), apply)
+    sync_results(s, fantrax_league_id, league, teams, apply)
     if apply:
         seen[fantrax_league_id] = [tx['id'] for tx in log]
         os.makedirs(os.path.dirname(TX_SEEN), exist_ok=True)

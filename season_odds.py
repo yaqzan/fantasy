@@ -32,22 +32,17 @@ def _scoreboards(lg, last_week):
     """{week: [(abv, points or None), (abv, points or None)] per matchup} and {week: status} from Yahoo."""
     import pull_yahoo
     from fantasy_database import FantasyTeam
-    ns = pull_yahoo.NS
-    y = '{%s}' % ns['y']
     abv = {str(t.platform_team_id): t.abv for t in FantasyTeam.select().where(FantasyTeam.league == lg.id) if t.platform_team_id}
     games, status = {}, {}
     for wk in range(1, last_week + 1):
-        root = pull_yahoo.fetch(f'league/nba.l.{lg.platform_league_id}/scoreboard;week={wk}')
         rows = []
-        for m in root.iter(y + 'matchup'):
-            status[wk] = m.findtext('y:status', namespaces=ns)
+        for m in pull_yahoo.parse_scoreboard(pull_yahoo.fetch(f'league/nba.l.{lg.platform_league_id}/scoreboard;week={wk}')):
+            status[wk] = m['status']
             pair = []
-            for t in m.iter(y + 'team'):
-                tid = t.findtext('y:team_key', namespaces=ns).rsplit('.t.', 1)[-1]
+            for tid, pts in m['teams']:
                 if tid not in abv:
                     raise Unsupported(f'Yahoo team {tid} has no team here (pull_yahoo.py sync)')
-                pts = t.findtext('y:team_points/y:total', namespaces=ns)
-                pair.append((abv[tid], float(pts) if pts not in (None, '') else None))
+                pair.append((abv[tid], pts))
             rows.append(pair)
         games[wk] = rows
     return games, status
