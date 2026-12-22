@@ -12,9 +12,10 @@ category (FPTS), so that is its chance of winning the week.
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from itertools import combinations
 from statistics import mean
 
-from fantasy_database import FantasyTeam, FantasyTeamPlayer, Player
+from fantasy_database import FantasyTeam, FantasyTeamPlayer, MatchupResult, Player
 from player_stats import (league_player_stats, week_schedule, player_week_games, best_starters, team_week_totals,
                           calculate_team_totals, AVAILABILITY,
                           average_week_totals, category_win_chances, category_margins, week_win_chance, small_sample_floor, STAT_SUFFIXES, default_stat_type)
@@ -615,7 +616,66 @@ def get_pickup_candidates(league, week_start=None, week_end=None, opponent_abv=N
     }
 
 
-STAGE_TIEBREAK = 0.01   # of a week won per expected category
+STAGE_TIEBREAK = 0.01   # of P(cut) per expected category over the stage: categories only break near-ties
+STAGE_DRAWS = 20000     # simulated stages behind a P(cut); every path is scored on the same draws
+
+
+class StageCut:
+    """P(my team is cut) at the end of a guillotine stage: the `cut` worst records go, a record being weeks won (a
+    tied week half), category points breaking a tie, then a coin. `records`: {team: (weeks won, category points)} so
+    far this stage, every team alive. `weeks`: per remaining week (pairs, chances): `pairs` the matchups known (mine),
+    the other teams paired at random each draw; `chances[(a, b)]` = [P(a wins the category)] for every two rivals who
+    can meet. Each category is its own draw (category_win_chances, as week_win_chance). The rivals' weeks are drawn
+    once; a path only redraws mine (`__call__`), on the same uniforms, so two paths differ by their chances alone."""
+
+    def __init__(self, records, weeks, me, cut, n_categories, draws=STAGE_DRAWS, seed=0):
+        import numpy as np
+        rng = np.random.default_rng(seed)
+        teams = sorted(records)
+        ix = {t: i for i, t in enumerate(teams)}
+        self.me, self.cut, self.n = ix[me], cut, n_categories
+        rows = np.arange(draws)
+        self.wins = np.tile(np.array([float(records[t][0]) for t in teams]), (draws, 1))
+        self.points = np.tile(np.array([float(records[t][1]) for t in teams]), (draws, 1))
+        self.weeks = []    # (my opponent per draw, -1 = none; my uniforms)
+        for pairs, chances in weeks:
+            matches = [(np.full(draws, ix[a]), np.full(draws, ix[b])) for a, b in pairs]
+            rest = np.array([ix[t] for t in teams if not any(t in p for p in pairs)])
+            if len(rest) > 1:
+                order = rest[np.argsort(rng.random((draws, len(rest))), axis=1)]
+                matches += [(order[:, k], order[:, k + 1]) for k in range(0, len(rest) - 1, 2)]
+            p = np.full((len(teams), len(teams), self.n), 0.5)
+            for (a, b), c in chances.items():
+                p[ix[a], ix[b]], p[ix[b], ix[a]] = c, 1 - np.asarray(c)
+            partner = np.full(draws, -1)
+            for a, b in matches:
+                partner = np.where(a == self.me, b, np.where(b == self.me, a, partner))
+                theirs = (a != self.me) & (b != self.me)
+                cats = (rng.random((draws, self.n)) < p[a, b]).sum(1)
+                won = (cats > self.n / 2) + 0.5 * (cats == self.n / 2)
+                r, a, b = rows[theirs], a[theirs], b[theirs]
+                self.wins[r, a] += won[theirs]
+                self.wins[r, b] += 1 - won[theirs]
+                self.points[r, a] += cats[theirs]
+                self.points[r, b] += self.n - cats[theirs]
+            self.weeks.append((partner, rng.random((draws, self.n))))
+        self.coin = rng.random(self.wins.shape) * 1e-3
+
+    def __call__(self, mine):
+        """P(cut) for my category chances in each remaining week ([P(I win the category)], the weeks in order)."""
+        import numpy as np
+        wins, points = self.wins.copy(), self.points.copy()
+        for (partner, uniform), chances in zip(self.weeks, mine):
+            cats = (uniform < np.asarray(chances)).sum(1)
+            won = (cats > self.n / 2) + 0.5 * (cats == self.n / 2)
+            on = partner >= 0
+            wins[on, self.me] += won[on]
+            points[on, self.me] += cats[on]
+            wins[np.flatnonzero(on), partner[on]] += 1 - won[on]
+            points[np.flatnonzero(on), partner[on]] += self.n - cats[on]
+        points = points + self.coin
+        below = (wins < wins[:, [self.me]]) | ((wins == wins[:, [self.me]]) & (points < points[:, [self.me]]))
+        return float((below.sum(1) < self.cut).mean())
 
 
 def faab_wins(league, info):
@@ -634,9 +694,10 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
     """The claims for the rest of the current guillotine stage, week by week. Each week has
     `claims_left` claims (the current week: what the platform says is left; later weeks: `claims_per_week`), the
     roster carries over, and every week is judged against that
-    week's scheduled opponent (the league average where its roster isn't in). A path is worth what the stage is decided on: where
-    a week is one win or loss (`scoring.matchup`), the expected weeks won, categories breaking near-ties; else the expected
-    categories won. A beam search keeps the `beam` best rosters by that, so a pickup that only pays off a
+    week's scheduled opponent (the league average where its roster isn't in). A path is ranked by what the stage is
+    decided on, P(we are cut) (StageCut: the stage's records so far, `matchup_results`; every alive team's week; the
+    roster held after the path's last claim), less STAGE_TIEBREAK per expected category over the stage. A beam search
+    keeps the `beam` best rosters by that, so a pickup that only pays off a
     week later (a 4-game week next, a better matchup) still shows. The stage's weeks only: the
     pool of eliminated teams' players and next stage's opponents aren't known yet.
     Per week: the claim(s), the week's expected categories before and after, and `alternatives`
@@ -653,7 +714,7 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
     import keepers
     undroppable = keepers.undroppable(league)   # flags + the calculated keep rule (keepers.py)
     owned0 = list(roster)    # the current week's played games belong to today's roster, not to a path's claims
-    built, ranks = {}, {}    # the alternatives pass below repeats the beam pass's weeks and its first rank_moves
+    built, ranks, held = {}, {}, {}    # the alternatives pass below repeats the beam pass's weeks and its first rank_moves
 
     def week_of(w):
         key = (w['start'], w['end'])
@@ -668,71 +729,108 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
             ranks[key] = rank_moves(week, r, theirs, suffix, candidates, keep, owned0, windows, ghosts)
         return ranks[key]
 
-    def worth(chances):
-        expected = sum(chances.values())
-        return week_win_chance(chances.values()) + STAGE_TIEBREAK * expected if league.one_win_a_week else expected
-
-    n_claims = {w['start']: claims_left(league, w['start']) for w in weeks}
-    states = [(0.0, roster, undroppable, [])]    # (summed worth, roster, keep, plan so far)
+    for w in weeks:
+        if not any(p in week_of(w).stats for p in roster):
+            return {'error': f"No players on your team ({league.my_team}) in this league yet"}
+    against = [week_of(w).opponent(w['opponent'] or None, suffix) for w in weeks]
+    # every alive team's record this stage and its weeks (Week.team, as Week.opponent builds the opponent); my opponents
+    alive = {t.id: t for t in FantasyTeam.select().where((FantasyTeam.league == league.id) & FantasyTeam.eliminated_stage.is_null())}
+    records = {t.abv: [0.0, 0.0] for t in alive.values()}
+    if league.my_team not in records:
+        return {'error': f"Your team ({league.my_team}) is not alive in this league"}
+    for r in MatchupResult.select().where((MatchupResult.league == league.id) & (MatchupResult.week >= info['first_week'])
+                                          & (MatchupResult.week <= info['last_week'])):
+        if r.team_id in alive:
+            records[alive[r.team_id].abv][0] += r.w + r.t / 2
+            records[alive[r.team_id].abv][1] += r.score or 0
+    order = lambda chances: [chances[c] for c in league.categories]
+    stage_weeks = []
     for w in weeks:
         week = week_of(w)
-        if not any(p in week.stats for p in roster):
-            return {'error': f"No players on your team ({league.my_team}) in this league yet"}
+        sides = {t.abv: week.team(_roster(t), suffix, canon=t.platform_team_id or False).totals
+                 for t in alive.values() if t.abv != league.my_team and any(p in week.stats for p in _roster(t))}
+        stage_weeks.append(([(league.my_team, w['opponent'])] if w['opponent'] in sides else [],
+                            {(a, b): order(category_win_chances(sides[a], sides[b], league)) for a, b in combinations(sorted(sides), 2)}))
+    # each_category standings count categories, not weeks: no P(cut) there, the stage ranks by expected categories
+    cut = (StageCut(records, stage_weeks, league.my_team, info['eliminated'] or info['teams'] - 1, len(league.categories))
+           if league.is_points or league.one_win_a_week else None)
+
+    def held_chances(i, r):
+        """My chances in week i with roster `r` (no claim that week)."""
+        key = (i, tuple(sorted(r)))
+        if key not in held:
+            mine = week_of(weeks[i]).team(r, suffix, owned0).totals
+            held[key] = category_win_chances(mine, against[i][1] or mine, league)
+        return held[key]
+
+    def score(done, chances, r):
+        """(rank key, P(cut)) of a path: `done` its chances in the weeks before, `chances` the next week's, `r` held after."""
+        path = done + [chances] + [held_chances(i, r) for i in range(len(done) + 1, len(weeks))]
+        expected = sum(sum(c.values()) for c in path)
+        if cut is None:
+            return -expected, None
+        p = cut([order(c) for c in path])
+        return p - STAGE_TIEBREAK * expected, p
+
+    n_claims = {w['start']: claims_left(league, w['start']) for w in weeks}
+    states = [((0.0, 0.0), roster, undroppable, [], [])]    # ((rank key, P(cut)), roster, keep, plan so far, chances per week)
+    for w, (label, theirs) in zip(weeks, against):
+        week = week_of(w)
         pool = week.free_agents(suffix)
-        label, theirs = week.opponent(w['opponent'] or None, suffix)
         grown = []
-        for total, state_roster, keep, plan in states:
+        for _s, state_roster, keep, plan, done in states:
             theirs_now = theirs or week.team(state_roster, suffix, owned0).totals
             _, _, chances0 = _value(week.team(state_roster, suffix, owned0).totals, theirs_now, league)
-            options = [(worth(chances0), state_roster, keep, [], chances0)]       # no claim
-            frontier = [(state_roster, keep, [], worth(chances0), {}, [])]    # + the claims' windows and dropped players
+            options = [(state_roster, keep, [], chances0)]       # no claim
+            frontier = [(state_roster, keep, [], None, {}, [])]    # + the claims' windows and dropped players
             for _ in range(n_claims[w['start']]):
                 nxt = []
                 for r, k, made, _e, win, ghosts in frontier:
                     ranked, _ = ranked_moves(week, r, theirs_now, [c for c in pool if c not in r], k, win, ghosts)
-                    for m in sorted(ranked, key=lambda m: -worth(m.chances))[:beam]:
+                    for m in ranked:
                         r2 = [p for p in r if p != m.drop] + [m.add]
-                        e = worth(m.chances)
                         daily = league.daily_lineups
-                        nxt.append((r2, k | {m.add}, made + [m], e,
+                        nxt.append((r2, k | {m.add}, made + [m], score(done, m.chances, r2)[0],
                                     _claim_windows(win, m.add, m.drop, m.day) if daily else win,
                                     ghosts + ([m.drop] if daily and m.drop else [])))
-                nxt.sort(key=lambda t: -t[3])
-                for r2, k2, made, e, _w, _g in nxt[:beam]:
-                    options.append((e, r2, k2, made, made[-1].chances))
+                nxt.sort(key=lambda t: t[3])
+                for r2, k2, made, _e, _w, _g in nxt[:beam]:
+                    options.append((r2, k2, made, made[-1].chances))
                 frontier = nxt[:beam]
-            for e, r2, k2, made, chances in options:
-                grown.append((total + e, r2, k2, plan + [{
+            for r2, k2, made, chances in options:
+                grown.append((score(done, chances, r2), r2, k2, plan + [{
                     'week': w['week'], 'start': w['start'], 'end': w['end'], 'opponent': label,
                     'before': round(sum(chances0.values()), 2), 'after': round(sum(chances.values()), 2),
                     'win_before': round(week_win_chance(chances0.values()), 3), 'win_after': round(week_win_chance(chances.values()), 3),
                     'claims': [{'add': m.add, 'drop': m.drop, 'day': m.day.isoformat(), 'gain': round(m.gain, 3),
                                 'games': sum(1 for d in week.add_games(m.add) if d >= m.day)} for m in made],
-                    'alternatives': []}]))
-        # one state per distinct roster, the best total
+                    'alternatives': []}], done + [chances]))
+        # one state per distinct roster, the best rank
         best = {}
         for t in grown:
             key = tuple(sorted(t[1]))
-            if key not in best or t[0] > best[key][0]:
+            if key not in best or t[0][0] < best[key][0][0]:
                 best[key] = t
-        states = sorted(best.values(), key=lambda t: -t[0])[:beam]
+        states = sorted(best.values(), key=lambda t: t[0][0])[:beam]
         roster = states[0][1]
-    total, final, _, plan = states[0]
-    # the next-best claims for each week of the chosen path
+    (_, cut_chance), final, _, plan, done = states[0]
+    # the next-best claims for each week of the chosen path, by the P(cut) of the path with that claim instead
     path = list(get_all_my_team_players(league))
-    for step, w in zip(plan, weeks):
+    for i, (step, w) in enumerate(zip(plan, weeks)):
         if not n_claims[w['start']]:
             continue    # no claim left this week: nothing to bid on
         week = week_of(w)
-        label, theirs = week.opponent(w['opponent'] or None, suffix)
-        theirs = theirs or week.team(path, suffix, owned0).totals
+        theirs = against[i][1] or week.team(path, suffix, owned0).totals
         ranked, _ = ranked_moves(week, path, theirs, [c for c in week.free_agents(suffix) if c not in path], undroppable)
         chosen = {c['add'] for c in step['claims']}
+        others = sorted((m for m in ranked if m.add not in chosen),
+                        key=lambda m: score(done[:i], m.chances, [p for p in path if p != m.drop] + [m.add])[0])
         step['alternatives'] = [{'add': m.add, 'drop': m.drop, 'day': m.day.isoformat(), 'gain': round(m.gain, 3)}
-                                for m in sorted(ranked, key=lambda m: -worth(m.chances)) if m.add not in chosen][:alternatives]
+                                for m in others[:alternatives]]
         for c in step['claims']:
             path = [p for p in path if p != c['drop']] + [c['add']]
     return {'stage': info['stage'], 'timeframe': timeframe, 'claims_per_week': league.claims_per_week,
+            'cut_chance': None if cut_chance is None else round(cut_chance, 3),
             'expected_total': round(sum(w['after'] for w in plan), 2), 'expected_wins': round(sum(w['win_after'] for w in plan), 2),
             'faab_wins': faab_wins(league, info), 'weeks': plan, 'final_roster': final}
 
@@ -754,6 +852,7 @@ def main(league=None, timeframe=None, moves=False, plan=False):
             print(result['error'])
             return
         print(f"{config.name}: stage {result['stage']} plan ({timeframe}), "
+              + (f"P(cut) {result['cut_chance']:.1%}, " if result['cut_chance'] is not None else '') +
               f"{result['expected_wins']} weeks won, {result['expected_total']} categories over {len(result['weeks'])} weeks"
               + (" | FAAB wins this stage {used} of {limit}".format(**result['faab_wins']) if result['faab_wins'] else ''))
         for w in result['weeks']:

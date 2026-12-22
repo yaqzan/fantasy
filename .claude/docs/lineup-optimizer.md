@@ -10,7 +10,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 |---|---|
 | Week model (schedule, opponent, free agents, remaining games, claim days) | `lineup_optimizer.py` `Week` |
 | Rank pickups (one `Move` per candidate: best drop + day) / greedy claims | `rank_moves` / `best_moves` |
-| Guillotine stage plan | `plan_stage` (`/api/stage-plan`) |
+| Guillotine stage plan, ranked by P(cut) | `plan_stage` + `StageCut` (`/api/stage-plan`; leagues.md "Stage plan") |
 | `/api/analyze` payload, `/api/pickups` payload | `get_matchup`, `get_pickup_candidates` (routes in `backend/app.py`) |
 | Platform's own played lineups (canon) | `canon.py` (shape, provider registry, TTL cache, back-off, concurrent day loop) + providers `fantrax_canon.py`, `yahoo_canon.py`; used by `Week.team(canon=)`. A new platform = one module with `PLATFORM`, `fetch_day`, optional `period_totals`, `canon.register(...)` |
 | Played games, live pro-rating, tipped games | `week_actuals.py` (`WeekActuals`, `game_left`); slates from `daily_leaders.slate` |
@@ -50,7 +50,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 ## Sim audit (2026-12-21): what was measured
 - **Weekly noise is right.** Points: a team's 7-day score swings 214 FPTS around its own mean, but 113 once the league-wide week effect is out too (weeks 2-8, 10 active teams); the season sim uses about 146. Don't raise `NOISE_X` off the 214. Categories: real SD of one side's weekly score 1.6 (9-cat), 1.8 (11-cat) vs 1.6 assumed.
 - **Flat `AVAILABILITY` .86 is a little low** (about .91 measured for an untagged player's later games). Using .91 moves win and cut chances by 1 point or less and swaps only marginal pickups, so it stays.
-- **Fixed from it (2026-12-21):** a Yahoo-Out player with no ESPN date gets the absence table's chances while at most one game has been missed (55% of 24+ minute players on a first night Out played the next game, 75/136; 66-68% the ones after), longer is out all week; a day-to-day tag counts for a later week only when he has no game before it; `plan_stage` ranks by weeks won (not yet P(cut), ticketed); the plan's win chance allows for both sides ("Week plan").
+- **Fixed from it (2026-12-21):** a Yahoo-Out player with no ESPN date gets the absence table's chances while at most one game has been missed (55% of 24+ minute players on a first night Out played the next game, 75/136; 66-68% the ones after), longer is out all week; a day-to-day tag counts for a later week only when he has no game before it; `plan_stage` ranked by weeks won (P(cut) since 2026-12-22, leagues.md "Stage plan"; `StageCut` draws each category on its own, so its week is narrower than the 1.6 measured above); the plan's win chance allows for both sides ("Week plan").
 
 ## Page cache (`page_cache.py`, owner 2026-12-08)
 

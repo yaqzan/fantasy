@@ -207,13 +207,24 @@ stats) is shared by all leagues.
 - **Stage plan** (`plan_stage`, `/api/stage-plan`, `python lineup_optimizer.py <league> proj false true`): guillotine
   leagues only. The claims for each remaining week of the current stage: beam search (4 rosters) over `rank_moves`,
   each week judged against its scheduled opponent, the roster carrying over, so a claim that pays next week's
-  4-game slate shows. A path is worth expected weeks won where `scoring.matchup` is `most_categories` (the cut is on
-  W-L; categories only break near-ties, `STAGE_TIEBREAK`), else expected categories; `expected_wins` and `faab_wins`
-  (used of `faab_per_stage`) are in the payload. Not P(cut) yet: rivals' records are stored ("Records") but not read here (ticketed). Claims per week = `claims_left` (the current week: what Fantrax says is left, so a used claim
-  plans no add and lists no alternatives this week; later weeks: `claims_per_week`). Shows 5 next-best claims per week (the blind auction can be lost); an alternative can beat the
-  chosen claim's single-week gain when the chosen one wins on the following weeks. Not modelled: FAAB bids, the
+  4-game slate shows. A path is ranked by **P(we are cut)** (`StageCut`, payload `cut_chance`), less `STAGE_TIEBREAK`
+  (0.01) per expected category over the stage (categories only break near-ties). P(cut): this stage's records so far
+  ("Records": `w + t/2`, `score` summed, stage weeks only), every alive team's week (`Week.team`, as the opponent is
+  built), my scheduled opponents; the other teams are paired at random each draw (only my pairings are stored), each
+  category its own draw (`category_win_chances`, as `week_win_chance`), the bottom `per_stage` on wins then category
+  points are cut (final stage: all but the top, i.e. P(not winning)); 20,000 draws, the rivals' drawn once, so paths differ by my chances alone. P(cut) covers `most_categories` and points leagues only: an `each_category` guillotine (standings count categories, not weeks) ranks by expected categories and reports `cut_chance: null`. The roster after a path's
+  last claim is held for the stage's later weeks. Every ranked claim is scored (a top-N by the week alone dropped
+  claims that pay the week after). `expected_wins` and `faab_wins`
+  (used of `faab_per_stage`) are in the payload. Claims per week = `claims_left` (the current week: what Fantrax says is left, so a used claim
+  plans no add and lists no alternatives this week; later weeks: `claims_per_week`). Shows 5 next-best claims per week (the blind auction can be lost),
+  by the P(cut) of the path with that claim instead. Checked 2026-12-22 against the private stage sim on the same rosters
+  and availability: the same claim order (Kendall tau 0.98 on the sim's availability, 0.93 on the app's; the swaps were
+  pairs under half a point apart); `StageCut` reads about 1-10 points higher, widest at the tail (each category drawn on its own: a narrower week
+  than the sim's SD 1.6). The sim's season-style
+  availability (`availability.rates` per player + back-to-backs, as `season_odds`) reorders claims more than the
+  objective does: an open choice, not switched. Not modelled: FAAB bids, the
   next stage's pool before the cut (whose players a cut will release; once a team is eliminated here its players are
-  free agents, so the plan sees them), waiver processing time. ~4 s.
+  free agents, so the plan sees them), waiver processing time, the rivals' real pairings. ~25 s (was ~13).
 - **Team Standings** (Standings tab) is a power ranking, not the league's real standings. `view=per_game`: one
   game each of every team's `best_starters`. `view=week`: the current fantasy week through
   `player_week_games`. Injured players are left out unless `healthy_only=false`. Ranked by the sum
@@ -285,7 +296,8 @@ stats) is shared by all leagues.
   eliminate each one here after a cut; `pull_fantrax.py rosters` skips eliminated teams so a sync never gives them
   players back, and `pull_fantrax.py schedule` stores a cut team as no opponent for weeks after its cut stage (the field is the opponent; earlier weeks keep it) (2026-12-08: four cut Guillotine teams were never eliminated and stayed ranked). Eliminated teams drop out of the League standings
   and of the league-average opponent; Standings marks the bottom `per_stage` rows. The red rows are
-  still the power ranking's guess: the real records are stored ("Records") but the Standings tab doesn't read them yet. **Valuation counts
+  still the power ranking's guess: the real records are stored ("Records") but the Standings tab doesn't read them yet
+  (the stage plan does: its P(cut), "Stage plan"). **Valuation counts
   teams alive** (`LeagueConfig.teams_alive` = `num_teams` less eliminated teams; ordinary leagues: `num_teams`): z-score
   pool, OVR, rest-of-season replacement, auction $ and Daily Leaders' scale (Daily Leaders and the player card share a 1-hour stats cache keyed on settings, so both lag an eliminate by up to an hour). Fewer
   teams = a shallower pool, so replacement rises and free agents' value / $ / ROS fall (2026-12-08, 10 of 14 alive: pool
