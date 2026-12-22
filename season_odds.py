@@ -2,9 +2,11 @@
 and what a trade does to them. The offer board (trade_board.py) ranks trades by it. Read-only.
 
 Strength = the app's weekly model (lineup_optimizer.Week, today's rosters, no claims) x the team's real/model ratio. The model
-assumes perfect lineups, so real scores run ~10% under it and an inactive manager far under (leagues.md "Courtside playoffs");
+assumes perfect lineups, so real scores run a little under it and an inactive manager far under (leagues.md "Courtside playoffs");
 the ratio (real FPTS per day over the finished weeks / model FPTS per day over the regular weeks left) is shrunk halfway to the
-league median. Each week is normal around that mean with the model's variance x NOISE_X^2, plus one per-season draw per team
+league median. A team holds only what the league allows (`held`): `roster.size` active spots plus the IL spots for
+players out that week, so a returning player costs a bench spot (the week under way is the platform's own roster).
+Each week is normal around that mean with the model's variance x NOISE_X^2, plus one per-season draw per team
 (TEAM_SD of its rate: injuries, trades, form). Standings ties go to points for. Playoffs: the top `playoffs.teams` seeds,
 best left against worst left each round (`playoffs.reseed`; else a fixed bracket), the top `playoffs.byes` seeds skipping
 round 1; one round per playoff week, so teams + byes must be 2^rounds.
@@ -19,6 +21,8 @@ import copy
 from datetime import date
 
 import numpy as np
+
+from player_stats import AVAILABILITY
 
 SHRINK, TEAM_SD, NOISE_X = 0.5, 0.05, 1.1
 SIMS = 40_000
@@ -106,11 +110,33 @@ class SeasonOdds:
         self.ratio = med + SHRINK * (raw - med)
         self.raw_ratio = raw
 
-    def team_week(self, w, abv, players):
-        """[mean, variance] of a roster's model FPTS in week w (the played part of a week under way is the platform's)."""
-        key = (w, abv, tuple(sorted(players)))
+    def held(self, w, players, size):
+        """`players` cut to what a team can hold in week w: `size` active spots, plus the league's IL spots for players
+        out all week (no return chance of 0.5 or better). Kept by projection x availability, whatever that week's
+        schedule: a manager does not cut a star for a two-game week. Without the limit every IL returner was extra depth
+        (2026-12-22: 16-man teams, so 2-for-1 trades and streaming spots read far too low)."""
+        week = self.wk[w]
+        worth = lambda p: (week.stats.get(p, {}).get('FPTS_projected') or 0.0) * (week.avail or {}).get(p, (AVAILABILITY,))[0]  # noqa: E731
+        out = lambda p: p in week.injured and max(week.returning.get(p, {}).values(), default=0.0) < 0.5  # noqa: E731
+        il, keep = self.lg.il_slots, []
+        for p in sorted(players, key=lambda p: (-worth(p), p)):
+            if il and out(p):
+                il -= 1
+            elif size > 0:
+                size -= 1
+            else:
+                continue
+            keep.append(p)
+        return keep
+
+    def team_week(self, w, abv, players, free=0):
+        """[mean, variance] of a roster's model FPTS in week w (the played part of a week under way is the platform's).
+        `free`: active spots kept empty (a trade's freed spots, streamed: trade_deltas)."""
+        key = (w, abv, tuple(sorted(players)), free)
         if key not in self._cache:
             canon = self.canon.get(abv, False) if sorted(players) == sorted(self.rosters.get(abv, [])) else False
+            if w not in self.so_far:
+                players = self.held(w, players, self.lg.roster_size - free)
             self._cache[key] = list(self.wk[w].team(players, '_projected', canon=canon).totals['FPTS'])
         return self._cache[key]
 
@@ -167,16 +193,19 @@ class SeasonOdds:
         return {'playoff': (seed_of < self.n_po).mean(axis=0), 'title': np.bincount(champ, minlength=n) / sims}
 
     def trade_deltas(self, me, partner, give, get, cut=(), spot_value=0.0):
-        """{week: {abv: delta}} for a trade: both rosters re-projected, plus `spot_value` model FPTS per 7 days for each roster
-        spot I gain (what streaming it earns, from the trade finder)."""
+        """{week: {abv: delta}} for a trade: both rosters re-projected, each cut to what it can hold (`held`). For each roster
+        spot I gain I do whichever is worth more that week: fill it with the next player the limit left out, or keep it empty
+        and stream it (`spot_value` model FPTS per 7 days, from the trade finder)."""
         mine = [p for p in self.rosters[me] if p not in give] + list(get)
         theirs = [p for p in self.rosters[partner] if p not in get and p not in cut] + list(give)
-        spots = len(give) - len(get)
+        spots = max(len(give) - len(get), 0)   # taking more players costs spots through the limit, not through spot_value
         out = {}
         for w in self.wk:
             if w in self.so_far:   # a trade lands after the week under way (and its played part is real)
                 continue
-            a =self.team_week(w, me, mine)[0] - self.mw[w][me][0] + spots * spot_value * self.weeks[w]['days'] / 7
+            filled = self.team_week(w, me, mine)[0]
+            streamed = self.team_week(w, me, mine, free=spots)[0] + spots * spot_value * self.weeks[w]['days'] / 7
+            a = max(filled, streamed) - self.mw[w][me][0]
             b = self.team_week(w, partner, theirs)[0] - self.mw[w][partner][0]
             out[w] = {me: a, partner: b}
         return out

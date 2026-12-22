@@ -245,7 +245,8 @@ stats) is shared by all leagues.
 - **Courtside playoffs are single-week rounds** (Yahoo settings, re-checked 2026-12-08): 8 of 14, reseeded, weeks 19/20/21
   (Mar 8-28), `has_multiweek_championship` 0. The two-week matchups are regular-season weeks 7 and 17 only.
   **The weekly model runs ~10% over real scores** (real/model FPTS per day, weeks 1-6, today's rosters, no claims: league
-  median 0.90, range 0.77-1.03; an inactive team 0.57): it assumes perfect lineups. Calibrate by team before simulating
+  median 0.90, range 0.77-1.03; an inactive team 0.57). Mostly depth no roster can play: held to the roster limit, as
+  `season_odds` does since 2026-12-22, the median is 0.97 (the rest: it assumes perfect lineups). Calibrate by team before simulating
   standings. Title odds, seed paths, trade sims (gitignored): `.horizon/courtside-standings-2026-12-08/`.
   **`Week.returning` is a one-week tool:** it drops any return game under `RETURN_MIN_CHANCE` (.5) and SLIP past +28 days is
   extrapolated, so a season-horizon sim must lift the cutoff (it zeroed March returners in the playoff weeks).
