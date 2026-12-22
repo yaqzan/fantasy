@@ -124,6 +124,9 @@ sent from a search keeps its row on the board.
   scaled so rostered players average 0.86; proven back-to-back resters (4+ second nights, sat 2/3+, other nights 70%+: LeBron,
   Embiid, George...) x0.79 on second nights. Validated on 2025-26 (Oct-Dec predicting Jan-Apr): Brier 0.2081 vs flat 0.2192; a
   league-wide b2b discount is worthless; detail in the module docstring. Season view only: the weekly pages keep the flat 0.86.
+  **No roster limit** (2026-12-22): every rostered player counts in every week, IL returners included, so depth is
+  overvalued and 2-for-1s and streaming spots undervalued. To compare bench holds or trades, cut every team to its active
+  spots first (best by projection x availability).
   Per trade: both rosters re-projected every week left, my freed spot at `claim_planner.STREAM_CAPTURE` (0.71) x
   the finder's `slot` / my real-model ratio (season_odds multiplies the model by it; capture is already real points). Measured,
   not assumed (owner asked whether "half" was justified; it was a guess): Courtside through Dec 20, every claim off the wire (a
