@@ -102,8 +102,11 @@ would be the chance of surviving the stage. Same payload as points plus `units: 
 - **Funnel recall** (`.horizon/trade-cats-t1/funnel_check.py`): stage B tests the partner with his room-cheapest cut, stage C
   with his best, so a deal he takes only with his best cut can be lost before C. T1: top 8 = exhaustive for two anchors;
   the third lost 4 of 8, all negative keys (never shown). T2 re-check (2026-12-22, WSOP, 6 of the board's 8 anchors, 2 for 1 only;
-  outputs `.horizon/trade-cats-t2/`, `run_funnel.sh`): **no shown 2-for-1 row lost**; 3 for 2 (most shown rows) unchecked. The one positive row (+0.0059) was kept;
-  every miss had a negative key (one anchor's true best, -0.039, lost; the funnel's best was -0.053).
+  outputs `.horizon/trade-cats-t2/`, `run_funnel.sh`): **no shown 2-for-1 row lost**. The one positive row (+0.0059) was kept;
+  every miss had a negative key (one anchor's true best, -0.039, lost; the funnel's best was -0.053). 3 for 2 (2026-12-22,
+  WSOP, the board's own arguments: scrubs kept, 10% bar, top 12; the two anchors holding 21 of the board's 27 shown 3-for-2
+  rows; `.horizon/trade-cats-recall3/funnel_check3.py`, outputs there): **no shown row lost**, the funnel's 12 = the
+  exhaustive 12 on both (~11,600 room-accepted each; funnel 6 s vs exhaustive 644-691 s). No width change.
 - **Timing**: one search 5-12 s; a cold CLI anchor 15-23 s (context 6-9 s); the board reuses a warm context (`CTX_TTL`).
   Board (CLI, 8 anchors x 2 sizes, cold): 71 s.
 - **Offer board**: no season odds (points/Yahoo only): rows rank by the engine's key (above), read `+0.025 wins/wk` (tooltip d cats/wk).
@@ -118,7 +121,7 @@ for the best"). One line per offer: Offer, ✕ (declined), partner as the manage
 name when Yahoo hides it; served live as `owners`), an activity tag (`manager_activity.py`: a lineup move = a player on
 the team two days running whose slot changed; Yahoo never moves slots itself, claims/trades alone don't count; last 14 days
 from Yahoo daily rosters, cached in `.cache/daily_rosters/<league>/`; `inactive` = no move, `sets n/14d` = 3 or fewer; built
-into the board payload as `activity`; owner 2026-12-09: an offer to a clocked-out manager goes unanswered; owner kept both levels; `Inactive n` button shows the hidden
+into the board payload as `activity`, Yahoo leagues only (None elsewhere: no tag); owner 2026-12-09: an offer to a clocked-out manager goes unanswered; owner kept both levels; `Inactive n` button shows the hidden
 offers to inactive managers, board and search, pending/accepted always shown), give → get, then `they see` (the partner's gain in the room's view:
 market.they / what they give, cut included (tooltip: get, give, cut), red under the 10% bar, on every row; owner 2026-12-08: show what they'd see, not only our numbers) and the
 title-odds CHANGES in points vs now: `you` (green/red, spot at measured capture), `them` (red when it feeds the partner); absolutes in the tooltips (owner read 11.1% as a gain when it was down from 14.0). Offers that don't raise my title odds

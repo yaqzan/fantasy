@@ -158,12 +158,13 @@ def build(league_id, log=print, want=None):
             note = f'no season odds: {e}'
             log(note)
             odds = None
-    try:   # who still sets lineups: an offer to a manager who stopped likely goes unanswered
-        import manager_activity
-        activity = manager_activity.activity(lg)
-    except (SystemExit, Exception) as e:   # a lapsed Yahoo login: the board still lands
-        activity = None
-        log(f'no manager activity: {e}')
+    activity = None   # who still sets lineups (Yahoo daily rosters only): an offer to a manager who stopped likely goes unanswered
+    if lg.platform == 'yahoo':
+        try:
+            import manager_activity
+            activity = manager_activity.activity(lg)
+        except (SystemExit, Exception) as e:   # a lapsed Yahoo login: the board still lands
+            log(f'no manager activity: {e}')
     out = []
     for t in rows:
         row = {'key': offer_key(t['partner'], t['give'], t['get']), 'partner': t['partner'], 'partner_name': t['partner_name'],
