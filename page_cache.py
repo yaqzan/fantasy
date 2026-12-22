@@ -70,25 +70,28 @@ def _table_times():
 
 
 def fingerprint(league):
-    """Everything outside the request that the matchup, pickups and week plan read, hashed (see the module note)."""
+    """(hash, settled): everything outside the request that the matchup, pickups and week plan read (see the module note).
+    Not settled: a write this same second would leave the hash unchanged, so nothing built now may be stored under it."""
     import daily_leaders
     import live_roster
     import role_minutes
     today = daily_leaders.nba_today()
+    tables, settled = _table_times()
     parts = {'today': today.isoformat(), 'roster': live_roster.version(league.id),
-             'tables': sorted((t, str(u)) for t, u in _table_times()[0].items()), 'rules': (league.name, league.settings),
+             'tables': sorted((t, str(u)) for t, u in tables.items()), 'rules': (league.name, league.settings),
              'sheet': sorted((str(k), v) for k, v in role_minutes.tonight_sheet(today).items()),
              # ESPN box-score corrections after a final (+30 min, +3 h, next morning) land in memory, not MySQL
              'rechecks': sorted((d.isoformat(), r.get('done')) for d, r in daily_leaders._rechecks.items())}
-    return hashlib.sha1(json.dumps(parts, default=str).encode('utf-8')).hexdigest()
+    return hashlib.sha1(json.dumps(parts, default=str).encode('utf-8')).hexdigest(), settled
 
 
 def serve(league, key, build, cacheable=None):
     """build() -> (jsonable body, HTTP status). A stored answer when it still holds, else build() (stored unless live,
-    an error, the inputs changed while it ran, or cacheable(body) is False: a degraded body lives only until the next call)."""
+    an error, the inputs changed while it ran or in the 2 s before, or cacheable(body) is False: a degraded body lives only
+    until the next call)."""
     if live():
         return build()
-    fp = fingerprint(league)
+    fp, settled = fingerprint(league)
     full = (league.id,) + tuple(key)
     with _lock:
         hit = _store.get(full)
@@ -97,7 +100,8 @@ def serve(league, key, build, cacheable=None):
     body, status = build()
     import canon
     degraded = canon.backed_off(league.platform, league.settings.get('platform_league_id'))   # played part / claims guessed
-    if status == 200 and not degraded and (cacheable is None or cacheable(body)) and fingerprint(league) == fp and not live():
+    if settled and status == 200 and not degraded and (cacheable is None or cacheable(body)) and \
+            fingerprint(league)[0] == fp and not live():
         with _lock:
             _store[full] = (fp, time.time(), (body, status))
             if len(_store) > MAX_ENTRIES:

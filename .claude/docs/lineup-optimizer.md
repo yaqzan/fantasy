@@ -65,7 +65,9 @@ pass doubled the plan's time) serve a stored response between the nightly stats 
   rotation poller and read by neither page (tonight reaches the model through the sheet); without them the cache lived ~10 min.
   `leagues` too: every league switch writes it (`is_active`), which threw away all three leagues' pages; the key holds the rules themselves.
   A new input outside MySQL must join the fingerprint. A body built while `canon.backed_off` (platform down: played part and
-  claims guessed) is not stored. Not covered: a platform's own stat corrections to canon lines, an opponent's claim until the
+  claims guessed) is not stored, nor one started within 2 s of a write (MySQL's stamps are whole seconds). `claim_planner`'s own 60 s
+  plan cache holds one plan per key and answers only for the same fingerprint (live: the same roster version), else `serve` would
+  store its old plan under the new fingerprint. Not covered: a platform's own stat corrections to canon lines, an opponent's claim until the
   hourly roster task writes it; for the plan, Yahoo's stored lineups (frozen days only) edited on Yahoo until something else
   changes.
 - **Key** = resolved week, opponent, timeframe and the what-if args (the plan: `after`'s week), so the page's and the warm-up's

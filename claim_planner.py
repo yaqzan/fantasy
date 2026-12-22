@@ -1154,7 +1154,7 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
     return {
         'end_roster': {'roster': end_active, 'il': end_il},
         'supported': True, 'week_start': inst.week_start, 'week_end': inst.week_end, 'today': inst.days[0],
-        'timeframe': timeframe, 'opponent': label, 'claims_left': inst.claims_left,
+        'opponent': label, 'claims_left': inst.claims_left,
         'claims_per_week': lg.claims_per_week,
         'now': {'win_chance': round(real['now'][1], 4), 'points': round(real['now'][0], 1)},
         'plan': {'win_chance': round(real['plan'][1], 4), 'points': round(real['plan'][0], 1),
@@ -1172,7 +1172,7 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
     }
 
 
-_plans = {}                 # (league, week_start, timeframe) -> (made at, payload)
+_plans = {}                 # (league, week_start, stat suffix, after) -> (made at, the data it was built on, payload)
 _plans_lock = threading.Lock()
 _key_locks = {}
 
@@ -1191,17 +1191,23 @@ def carried_bans(payload, lg):
 
 def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, after=None):
     """week_plan, cached PLAN_TTL seconds per (league, week, timeframe, after); concurrent callers for one key wait for the
-    first instead of each building a Week. `after`: (start, end, opponent) of the week before: this plan starts from the
+    first instead of each building a Week. A held plan answers only for the data it was built on (page_cache.fingerprint; just
+    the roster version while games are live). `after`: (start, end, opponent) of the week before: this plan starts from the
     roster that week's plan ends with (claims reset weekly and nothing carries over, so next week's plan continues from
     this week's end state), falling back to today's roster when that plan is not available."""
+    import page_cache
+    from lineup_optimizer import timeframe_suffix
     from live_roster import version
-    key = (lg.id, str(week_start), timeframe, str(after[0]) if after else None, version(lg.id))   # a roster refresh is a new plan
+    from player_stats import default_stat_type
+    # the suffix, not the request's raw timeframe: /api/plan is public, and every made-up string would hold a plan for good
+    key = (lg.id, str(week_start), timeframe_suffix(timeframe or default_stat_type(lg)), str(after[0]) if after else None)
+    data = version(lg.id) if page_cache.live() else page_cache.fingerprint(lg)
     with _plans_lock:
         lock = _key_locks.setdefault(key, threading.Lock())
     with lock:
         hit = _plans.get(key)
-        if hit and time.time() - hit[0] < PLAN_TTL:
-            return hit[1]
+        if hit and hit[1] == data and time.time() - hit[0] < PLAN_TTL:
+            return hit[2]
         roster_il, banned = None, None
         if after:
             before = cached_week_plan(lg, timeframe, *after)
@@ -1211,7 +1217,7 @@ def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponen
         result = week_plan(lg, timeframe, week_start, week_end, opponent, roster_il, banned)
         if roster_il:
             result['continues_from'] = after[0].isoformat() if hasattr(after[0], 'isoformat') else str(after[0])
-        _plans[key] = (time.time(), result)
+        _plans[key] = (time.time(), data, result)
         return result
 
 
