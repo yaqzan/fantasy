@@ -68,7 +68,8 @@ def refresh_cookie():
 def _refresh_cookie():
     """Re-save the Fantrax login from Firefox's cookie store (the browser that is logged in)."""
     import browser_cookie3
-    jar = browser_cookie3.firefox(domain_name='fantrax.com')
+    from pull_yahoo import firefox_cookie_file
+    jar = browser_cookie3.firefox(cookie_file=firefox_cookie_file(), domain_name='fantrax.com')
     cookies = [{'name': c.name, 'value': c.value, 'domain': c.domain, 'path': c.path} for c in jar]
     if not cookies:
         raise SystemExit('Firefox has no fantrax.com cookies; log in to fantrax.com in Firefox')

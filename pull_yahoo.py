@@ -39,6 +39,7 @@ Read-only on Yahoo's side.
 """
 import argparse
 import base64
+import configparser
 import json
 import os
 import pickle
@@ -122,11 +123,36 @@ _web = None
 _web_lock = threading.Lock()   # yahoo_canon fetches days on several threads
 
 
+def firefox_cookie_file():
+    """cookies.sqlite of the default Firefox profile, picked as browser_cookie3 picks it, but reading
+    profiles.ini by its BOM: Firefox sometimes writes it as UTF-16, which browser_cookie3 can't read.
+    None (browser_cookie3 searches by itself) without a %APPDATA% profiles.ini or a default profile."""
+    ini = os.path.join(os.getenv('APPDATA', ''), 'Mozilla', 'Firefox', 'profiles.ini')
+    if not os.path.exists(ini):
+        return None
+    with open(ini, 'rb') as f:
+        encoding = 'utf-16' if f.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig'
+    config = configparser.ConfigParser()
+    config.read(ini, encoding=encoding)
+    default = None
+    for name in config.sections():
+        if name.startswith('Install'):   # takes precedence over a profile's Default=1
+            default = config[name].get('Default')
+            break
+        if config[name].get('Default') == '1' and not default:
+            default = config[name].get('Path')
+    for name in config.sections():
+        if default and config[name].get('Path') == default:
+            folder = default if config[name].get('IsRelative') == '0' else os.path.join(os.path.dirname(ini), default)
+            return os.path.join(folder, 'cookies.sqlite')
+    return None
+
+
 def _firefox_cookies():
     """The owner's Yahoo login from Firefox, saved to COOKIE_FILE (a pickled list of dicts)."""
     import browser_cookie3
     cookies = [dict(name=c.name, value=c.value, domain=c.domain, path=c.path)
-               for c in browser_cookie3.firefox(domain_name='yahoo.com')]
+               for c in browser_cookie3.firefox(cookie_file=firefox_cookie_file(), domain_name='yahoo.com')]
     with open(COOKIE_FILE, 'wb') as f:
         pickle.dump(cookies, f)
     return cookies

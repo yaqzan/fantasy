@@ -29,8 +29,7 @@ matchups are skipped). Streamers (and their waiver clearing dates, the market ru
   about even for them (+4%): an even deal is refused, so the board requires a 10% win for the partner (judgement; agreed trades
   miss balance by +-13%, so it sits inside the noise). Script and data:
   `.horizon/courtside-standings-2026-12-08/trade_value_fit.py` (2025-26 game log `gamelog_2025-26.csv`, trades
-  `league_trades_raw.json`; old seasons' Yahoo data needs the in-app browser, `pull_yahoo`'s Firefox reader fails on a UTF-16
-  profiles.ini). A player with no games this season is worth 0 to them, and a partner's forced cut is near the line, ~0. Our side
+  `league_trades_raw.json`; old seasons' Yahoo data was read through the in-app browser). A player with no games this season is worth 0 to them, and a partner's forced cut is near the line, ~0. Our side
   stays on our projections. Preseason (`is_preseason`: the stats are last season's): 100 x exp(-(rank-1)/tau 35) on the mean of
   Yahoo's pre-draft rank (`.cache/yahoo_adp_<league>.json`) and today's projected FPTS/g rank (no trades to fit). A partner needs
   `market = value(what they get) - value(what they give) - value(the player they cut)` >= `min_market` x value(what they give)
