@@ -1,4 +1,5 @@
 from flask import Flask, Blueprint, g, jsonify, request, send_from_directory
+from werkzeug.security import safe_join
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 import sys
@@ -1131,7 +1132,10 @@ FRONTEND_BUILD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__
 @app.route('/', defaults={'path': ''})
 @app.route('/<path:path>')
 def serve_frontend(path):
-    if path and os.path.isfile(os.path.join(FRONTEND_BUILD, path)):
+    # safe_join before any filesystem call: on Windows an absolute or \\host\share path would replace the
+    # base folder in os.path.join, and isfile on it probes the disk (or signs in to a remote share).
+    full = safe_join(FRONTEND_BUILD, path) if path else None
+    if full and os.path.isfile(full):
         response = send_from_directory(FRONTEND_BUILD, path)
         if path.startswith('static/'):   # the build puts a content hash in these names: never ask again
             response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
