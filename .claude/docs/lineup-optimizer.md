@@ -18,6 +18,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 | Claims already used this week | `fantasy_team_helper.claims_left` (Yahoo only) |
 | Per-day minutes factor (week minutes clock + teammates out / back, ESPN return dates, tonight's sheet) | `role_minutes.factors` via `Week.minutes_factor(suffix)`; model in rotation.md "Role-aware minutes", clock in projections.md "Week minutes" |
 | Week plan (ILP: adds, drops, IL moves, claim days; Yahoo daily points leagues) | `claim_planner.py` (`week_plan`, `solve`, `score_judge`, `keep_values`), `/api/plan`; card `components/WeekPlan.js` |
+| Free agent form scan (terminal: last-3 / last-5 vs season, missing teammates + ESPN return dates, keep, claim day, my weakest) | `pickup_scan.py` |
 | Page | `frontend/src/components/LineupOptimizer.js`; API client `services/api.js` (`analyze`, `pickups`, `getPlan`) |
 | Crowded day: who to start (top of the Tonight tab on a conflict day; any daily-lineup league) | `start_day.py` (`status`, `lineups`), `/api/start-day[/status]`; `components/StartDay.js`, tab logic in `App.js` |
 | Terminal | `python lineup_optimizer.py <league> proj [moves] [plan]` ; `python claim_planner.py <league>` |

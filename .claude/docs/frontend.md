@@ -125,9 +125,9 @@ waits 1-3 s for the rebuild: the old list is not served meanwhile, so a write al
 ## Deploying a change
 
 `npm --prefix frontend run build` empties `frontend/build` first, so the live site 404s for the whole
-build (3+ minutes when the box is busy). For no downtime: `BUILD_PATH=build-next npm run build` in
-`frontend`, then swap `build-next` in for `build`. A build killed by a timeout leaves node children
-running on Windows; kill the tree (`taskkill /T`) before starting another.
+build (3+ minutes when the box is busy). Deploy with `ops\windows\build-frontend.ps1` instead: it builds into
+`build-next` and renames it in only on success; a failed run leaves the live build as it was. A build killed by a
+timeout leaves node children running on Windows; kill the tree (`taskkill /T`) before starting another.
 
 ## Phones
 

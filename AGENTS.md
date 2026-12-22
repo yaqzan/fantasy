@@ -12,7 +12,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 ## Commands
 
 - `C:\Development\server.ps1 start|status|logs -Service fantasy` - api + tunnel (`fantasy-api`, `fantasy-tunnel`)
-- `npm --prefix frontend run build` - deploy a frontend change (Flask serves `frontend/build`, live on reload; the site is down while it builds, no-downtime swap in `.claude/docs/frontend.md`)
+- `ops\windows\build-frontend.ps1` - deploy a frontend change (builds into `build-next`, swaps on success; Flask serves `frontend/build`, live on reload)
 - `py -3.11 -m pytest -q` - the tests (also workbench `run_gates`; never make `npm run build` a gate, it deploys)
 - `python init_db.py` - create/upgrade the database + tables (safe to re-run, additive only)
 - `python pull_api_data.py [--season 2025-26 --force]` - schedule, standings, rosters, stats, techs (in season it runs itself after each night; ESPN folds each final game in first: ops.md)
@@ -30,6 +30,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - `python pull_yahoo.py schedule --league <yahoo league number> [--apply]` - our weeks + opponents from Yahoo's scoreboards
 - `python pull_yahoo.py draft --league <n> [--apply] [--watch 20]` / `adp --league <n>` - draft order + live picks onto the board / Yahoo rank + ADP
 - `python lineup_optimizer.py [league] [timeframe] [moves]` - this week's matchup (and best pickups) in the terminal
+- `python pickup_scan.py [league]` - free agents by last-3 / last-5 form, who is out ahead of them and until when, beside my weakest spots (points leagues)
 - `python claim_planner.py [league] [timeframe]` - the week plan (ILP: adds, drops, IL moves; Yahoo daily points leagues)
 - `python lineup_alert.py [--league <id>] [--apply]` - pre-tip push when a benched/IL player with a game could start (task "Fantasy Lineup Alert", every 15 min: ops.md)
 - `ops\windows\install-tasks.ps1 -Controller C:\Development\server.ps1` - watchdog task; ELEVATED shell
@@ -56,6 +57,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
   (leagues.md "Rulebook"); gate features with `league.missing(...)`. Requests pick it with the `X-League` header. Never
   reintroduce league constants in `fantasy_config.py` (it holds NBA-wide settings only).
 
+Terms this app uses its own way (keep value, stakes, canon, week clock...) -> `.claude/docs/glossary.md`.
 Detail: leagues, categories, daily vs weekly lineups -> `.claude/docs/leagues.md`.
 Lineup Optimizer / Pickup Desk (file map, traps, nightly page cache; read before touching `lineup_optimizer.py`, `week_actuals.py` or `LineupOptimizer.js`) -> `.claude/docs/lineup-optimizer.md`.
 Projections (players, rookies, team wins, sources, backtests; the in-season Running Projection, week minutes, quick reads) -> `.claude/docs/projections.md`.
