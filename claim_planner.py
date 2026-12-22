@@ -49,6 +49,7 @@ class PlayerData:
     undroppable: bool = False
     out: bool = False
     il_ok: bool = False   # may sit in IL: Yahoo tags him O/INJ/Q/D/P (owner 2026-11-16: any tag is IL-eligible, not a violation)
+    il_until: Optional[int] = None   # il_ok only before this day: his first game at RETURN_MIN_CHANCE+ (Week.returning); None = all week
     game: list = field(default_factory=list)
     v: list = field(default_factory=list)
     doubt: float = 1.0
@@ -475,6 +476,8 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
         return PlayerData(team=team, fpts=fpts, zscore=float(s.get(f'Z-SCORE{suffix}', 0) or 0), elig=sorted(elig),
                           owned=owned, il=p in il, undroppable=owned and p in undroppable, out=out,
                           il_ok=(out or p in tagged) and p not in cleared, game=game, v=v,
+                          # Yahoo drops his tag once he is back: no IL from his first game he likely plays
+                          il_until=next((t for t, c in enumerate(back) if c >= lo.RETURN_MIN_CHANCE), None),
                           doubt=doubt, lk=lk, live_share=live_share, locked_start=locked_start, first_add=first_add, mf=mf,
                           back=back, fringe=fringe)
 
@@ -677,6 +680,8 @@ def _solve_one(inst: Instance, C, dstar, positions=False, time_limit=60, alias=N
                     lb = ub = 1.0 if d.il else 0.0
                 if p in healthy:
                     lb = ub = 1.0 if t < dstar[p] else 0.0
+                elif d.il_until is not None and t >= d.il_until and not (t == 0 and d.lk) and not frozen[t]:
+                    ub = 0.0   # back from injury: out of IL (a frozen day moves nobody: he leaves when it ends)
                 m.var(('i', p, t), lb, ub)
                 m.var(('g', p, t), 0.0, 1.0, integer=False, obj=-EPS_IL)
 

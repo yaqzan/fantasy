@@ -178,6 +178,12 @@ pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as i
   (long estimate): he stays parkable and the plan activates him on a later game. Replay (Courtside, next week 12-28, Anthony
   Edwards' real ESPN date 12-28 / chance .00 swapped into my IL): before, activated 12-28 plus a forced drop; after, kept in
   IL to 12-31, plan .571 -> .634 win.
+  **IL is per day (2026-12-22, every week, trade finder too, every Out player with a `Week.returning` entry):** he may sit in IL only before
+  his first game at `RETURN_MIN_CHANCE` or more (`PlayerData.il_until`); from that day the ILP gives him no IL slot (Yahoo
+  drops the tag once he is back), except today while his game is on and on frozen days (he leaves when the freeze ends).
+  No entry (no ESPN date, or no game at .5+) = the tag holds all week, as before. Replay (Courtside, next week 12-28, Edwards
+  swapped into my IL): before, Embiid activated 01-01 and parked in IL again 01-02; after, he stays active (.571 -> .528 win:
+  the old plan was illegal). Live week: same win chance and points; with `Week.returning` emptied the plan is identical.
 - **Each week is judged on its own (owner 2026-11-08):** claims reset every week with no carry-over, so a week's plan is the
   ILP for that week (+ the stakes-weighted keep value) and the page shows it with the NEXT week's plan under it
   (`after=previous`). Pick another week in the dropdown and the card shows that week + the one after.
@@ -233,7 +239,7 @@ pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as i
 - **Assumes an atomic IL swap** (one player out of IL, another in, one submit on Yahoo; by Yahoo rule, unverified):
   the payload warns whenever a day has both.
 - **Rolling:** only today's moves (`do_today`) are actionable; the plan is re-solved on each load (60 s result cache).
-  OUT = out all week unless ESPN dates his return (`Week.returning`; his Yahoo tag is assumed to stay O until activated, so planned adds while he sits in IL after the tag clears may be blocked), a healthy IL player stays healthy, the opponent makes no moves, claims land at once.
+  OUT = out all week unless ESPN dates his return (`Week.returning`; he leaves IL by his first likely game, above), a healthy IL player stays healthy, the opponent makes no moves, claims land at once.
 - **Win chance** = `score_judge`: each day's roster through `Week.team` (one day's `remaining`/`doubtful` at a time),
   then `category_win_chances` vs the opponent; "now" is the same judge on no moves (frozen days included, so it can
   read lower than `/api/analyze`'s chance, which ignores the freeze).
