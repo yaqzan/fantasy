@@ -1,6 +1,10 @@
-"""Each player's own chance of playing a team game, for the season view (season_odds: title odds and the trade board).
+"""Each player's own chance of playing a team game, on the scale of the flat player_stats.AVAILABILITY (0.86).
 
-The weekly model gives every healthy player player_stats.AVAILABILITY (0.86). Validated on 2025-26 (rates from Oct 21 - Dec 31
+Week view (lineup_optimizer.Week, untagged players): a finished absence of GAP+ team games (an injury he is back from) counts
+CLOSED_MISS of its games. Season view (season_odds: title odds and the trade board): every miss counts in full. The two differ on
+purpose, each measured on its own horizon: .claude/docs/lineup-optimizer.md "Own play rate" (week); the rest of this note (season).
+
+Season view, validated on 2025-26 (rates from Oct 21 - Dec 31
 predicting Jan 1 - Apr 12 per team game, Brier, each method scaled to the same mean): flat 0.2192, own rate shrunk with
 K = SHRINK_GAMES team games 0.2081 (K 10: 0.2085, 40: 0.2093). Dropping long absences (injuries) from the rate made it worse
 (0.2091-0.2127): injury-prone players keep missing. A league-wide back-to-back discount is worthless (second nights 0.774 vs
@@ -15,6 +19,8 @@ SHRINK_GAMES = 20     # prior weight in team games: (GP + K x mean) / (team game
 B2B_MIN = 4           # second nights seen before a player can be called a back-to-back rester
 B2B_FACTOR = 0.79     # a rester's second-night chance vs his other nights (0.52 / 0.66, measured)
 CAP = 0.99
+GAP = 5               # straight missed team games that make an absence long
+CLOSED_MISS = 0.15    # week view: what each game of a finished long absence counts
 
 
 def team_days(season_start):
@@ -32,8 +38,20 @@ def second_nights(days):
     return {(t, d) for t, ds in days.items() for d in ds if d - timedelta(days=1) in ds}
 
 
-def rates(today, base, league):
+def _counts(seen, closed_miss):
+    """The weight of each game in `seen` [(day, second night, played)]: `closed_miss` inside an absence of GAP+ games he is back from."""
+    out, run = [], 0
+    for *_, played in seen:
+        if played and run >= GAP:
+            out[-run:] = [closed_miss] * run
+        run = 0 if played else run + 1
+        out.append(1.0)
+    return out
+
+
+def rates(today, base, league, closed_miss=1.0):
     """{player: (chance he plays a team game, factor on a back-to-back second night)} for everyone with a game this season.
+    `closed_miss`: 1 = the season view, CLOSED_MISS = the week view.
     `base`: the weekly model's flat availability; a player's chance is base x his shrunk rate / the rostered players' rate,
     so the level stays the calibrated one and only the spread between players is added."""
     from fantasy_database import GameLine, Player, Team
@@ -41,16 +59,16 @@ def rates(today, base, league):
     from projections import season_label
     season = season_label()
     lines = list(GameLine.select(GameLine.player_id, GameLine.game_date, GameLine.team)
-                 .where((GameLine.season == season) & (GameLine.game_date < today)).order_by(GameLine.game_date))
+                 .where((GameLine.season == season) & (GameLine.game_date < today)).order_by(GameLine.game_date).tuples())
     if not lines:
         return {}
     alias = {'PHO': 'PHX', 'BRK': 'BKN', 'CHO': 'CHA'}   # `teams` (Basketball-Reference codes) -> the game log's
     name_of = {alias.get(t.abv, t.abv): TEAM_DICT.get(t.name, t.name) for t in Team.select(Team.name, Team.abv)}
-    days = team_days(lines[0].game_date)
+    days = team_days(lines[0][1])
     b2b = second_nights(days)
     played = defaultdict(list)
-    for r in lines:
-        played[r.player_id].append((r.game_date, name_of.get(r.team, r.team)))
+    for pid, day, team in lines:
+        played[pid].append((day, name_of.get(team, team)))
     raw = {}
     for pid, g in played.items():
         got = {d for d, _ in g}
@@ -69,15 +87,16 @@ def rates(today, base, league):
     from fantasy_database import FantasyTeam, FantasyTeamPlayer
     rostered = {r.player_name for r in FantasyTeamPlayer.select(FantasyTeamPlayer.player_name).join(
         FantasyTeam, on=(FantasyTeamPlayer.fantasy_team_id == FantasyTeam.id)).where(FantasyTeam.league == league.id)}
-    pool = [s for pid, s in raw.items() if names.get(pid) in rostered] or list(raw.values())
-    mean = sum(pl for s in pool for _, _, pl in s) / sum(len(s) for s in pool)
+    counts = {pid: _counts(s, closed_miss) for pid, s in raw.items()}
+    pool = [pid for pid in raw if names.get(pid) in rostered] or list(raw)
+    mean = sum(pl for pid in pool for _, _, pl in raw[pid]) / sum(sum(counts[pid]) for pid in pool)
     out = {}
     for pid, s in raw.items():
-        nb = [pl for _, b, pl in s if b]
-        nn = [pl for _, b, pl in s if not b]
+        nb = [pl for (_, b, pl), c in zip(s, counts[pid]) if b and c == 1]   # nights inside a cut absence were an injury, not rest
+        nn = [pl for (_, b, pl), c in zip(s, counts[pid]) if not b and c == 1]
         rester = len(nb) >= B2B_MIN and sum(nb) <= len(nb) / 3 and nn and sum(nn) / len(nn) >= 0.7
-        base_nights = nn if rester else [pl for _, _, pl in s]   # a rester's second nights are the factor's, not his rate's
-        own = (sum(base_nights) + SHRINK_GAMES * mean) / (len(base_nights) + SHRINK_GAMES)
+        nights = [(pl, c) for (_, b, pl), c in zip(s, counts[pid]) if not (rester and b)]   # a rester's second nights are the factor's, not his rate's
+        own = (sum(pl for pl, _ in nights) + SHRINK_GAMES * mean) / (sum(c for _, c in nights) + SHRINK_GAMES)
         if pid in names:
             out[names[pid]] = (min(CAP, base * own / mean), B2B_FACTOR if rester else 1.0)
     return out

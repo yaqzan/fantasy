@@ -131,7 +131,8 @@ stats) is shared by all leagues.
   10-player head-to-head category matchups from the top 150 by minutes, each player's season-to-date
   average): single-game noise alone was far too sure (it called 96% categories that won 83%, 4% ones
   that won 15%). Two fixes, both in `player_stats.py`: `AVAILABILITY` 0.86 (a healthy-looking player,
-  one who played in the last 7 days, played 85.5% of his team's games; a game counts that fraction, and
+  one who played in the last 7 days, played 85.5% of his team's games; the level each untagged player's own rate is scaled to,
+  lineup-optimizer.md "Own play rate"; a game counts that fraction, and
   in daily leagues a bench player covers an absent starter: `_lineup_chance`, by slot in positional leagues; today's games use 0.99, lineup-optimizer.md "Today is not 0.86",
   plus the variance of games played) and `SD_SCALE` 1.5 on the difference's SD (log-loss optimum
   k=0.6-0.7 for counting categories, 0.7-0.75 for FG%/FT%; it covers projection error, minutes swings and

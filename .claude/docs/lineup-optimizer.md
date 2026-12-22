@@ -49,8 +49,12 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 
 ## Sim audit (2026-12-21): what was measured
 - **Weekly noise is right.** Points: a team's 7-day score swings 214 FPTS around its own mean, but 113 once the league-wide week effect is out too (weeks 2-8, 10 active teams); the season sim uses about 146. Don't raise `NOISE_X` off the 214. Categories: real SD of one side's weekly score 1.6 (9-cat), 1.8 (11-cat) vs 1.6 assumed.
-- **Flat `AVAILABILITY` .86 is a little low** (about .91 measured for an untagged player's later games). Using .91 moves win and cut chances by 1 point or less and swaps only marginal pickups, so it stays.
-- **Availability backtest (2026-12-22, top 300, Nov 4 - Dec 21, `.horizon/availability-backtest-2026-12-22/`).** The per-player rate (`availability.rates`) beats flat .86 on untagged games: Brier .005 better [.002, .010], games per week .047 closer [.031, .064]; flat over-rates the least reliable fifth by ~10 points. On tagged players it is no better, on same-day day-to-day worse (.012). The back-to-back rest factor fired 4 times: unscored. Day-to-day players played ~.75 vs .5 assumed (both models). Switching is the owner's call ("Decide - use each player's own play rate for untagged players").
+- **Own play rate (owner 2026-12-22; `availability.rates`, `Week.use_rates`).** An untagged player plays each later game at his own rate: games played this season, shrunk with 20 team games to the rostered mean, scaled so that mean is 0.86. A finished absence of 5+ team games counts 0.15 a game (`GAP`, `CLOSED_MISS`): he is back from it. Tagged players (O/INJ/Q/D/P/DTD) stay on flat 0.86 x the tag's chance, where the own rate was no better. Tonight: regulars 0.99, under 20 minutes his own rate. No game this season yet = flat.
+  - **This season, real tags** (Nov 9 - Dec 20, untagged, n 3,319): Brier .1033 flat -> .0965 (-.0069 [-.0103,-.0040]); 20+ minutes -.0035 [-.0053,-.0019], under 20 -.0182.
+  - **Counting long absences in full is worse than flat** for a player who is back: 2023-25 Brier .1118 vs .1106 flat vs .1071 with them cut (57,854 games, 10+ min, played his team's last game); after a 5+ game absence .1513 / .1404 / .1332. Don't drop the cut. The season view (`season_odds`) counts them in full on purpose: over months the injury-prone do miss more (availability.py).
+  - **Past seasons don't earn a place** (owner asked): shrinking to his last 3 seasons instead of the league mean is worth .0003-.0004 in 2023-25 (.0008 in weeks 1-6) and nothing on this season's tags. A minutes-based prior is worth .0006, all of it under 16 minutes. K 20 and 0.15 were fit on 2016-22. `.horizon/play-rate-history-2026-12/`; the flat-vs-own test is `.horizon/availability-backtest-2026-12-22/`.
+  - **The planner:** the rate sits in `v` (`PlayerData.rate`); `Instance.cover` (0.86 x my healthy active players' mean rate over their games) sets how often a starter is missing for the bench's layer weights (`layer_coefs`), or the 10th man is overvalued.
+  - Still open: day-to-day players played ~.75 vs .5 assumed ("Calibrate Day-To-Day Play Chances"); the 0.86 level is a little low (untagged .884 played, .872 predicted).
 - **Fixed from it (2026-12-21):** a Yahoo-Out player with no ESPN date gets the absence table's chances while at most one game has been missed (55% of 24+ minute players on a first night Out played the next game, 75/136; 66-68% the ones after), longer is out all week; a day-to-day tag counts for a later week only when he has no game before it; `plan_stage` ranked by weeks won (P(cut) since 2026-12-22, leagues.md "Stage plan"; `StageCut` draws each category on its own, so its week is narrower than the 1.6 measured above); the plan's win chance allows for both sides ("Week plan").
 
 ## Page cache (`page_cache.py`, owner 2026-12-08)
@@ -108,11 +112,11 @@ pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as i
   unaddable league-wide for 3 days (`waiver_until`); re-adding my own drop is banned. IL takes any Yahoo-tagged player (O/INJ/Q/D/P: `PlayerData.il_ok`; owner 2026-11-16, Yahoo's rule changed: Embiid and Irving, both Q, in IL no longer blocked adds, the plan had dropped Egor to activate them), but an UNTAGGED
   healthy player may stay there: that **freezes** the lineup (Yahoo's stored lineup plays) and **blocks adds** (Yahoo
   help SLN6863) until he is activated, and activating needs an open active spot. Only starters score; the bench covers
-  absent starters (`_lineup_chance` layers, availability 0.86). A player in a game under way can't be dropped or moved today.
+  absent starters (`_lineup_chance` layers at `Instance.cover`, "Own play rate"). A player in a game under way can't be dropped or moved today.
 - **Objective = the judge's own day value, Abel-summed:** `sum_r w_r v_(r) = sum_{k=n}^{R} c_k S_k`, `c_k = w_{k-1} - w_k`,
-  `w_R := 0`, S_k = best k active players' v. For n = 9, R = 13: c = 0.2213 0.2788 0.1952 0.1002 0.0645 (sum 0.86).
+  `w_R := 0`, S_k = best k active players' v. For n = 9, R = 13: c = 0.2213 0.2788 0.1952 0.1002 0.0645 (sum 0.86; at cover 0.86).
   04's form (0.86 on the starters + dw on the bench) double-counted `w_n S_n` and dropped `w_13 S_13`: up to 216 FPTS/day off.
-  v carries no 0.86 (it lives in the weights) or it is counted twice. Plus each player's keep value on o[last day]
+  v carries no 0.86 (it lives in the weights) or it is counted twice; it does carry his own rate / 0.86. Plus each player's keep value on o[last day]
   (mine at the week's end); `model_fpts` and the judge exclude it, so "points" and win chance stay this week's.
 - **Keep value (2026-11-04, `keep_values`):** before it, a player with no games left looked worthless, so plans sold
   roster quality for one-game streams (Jalen Green, ROS rank 77, dropped on the week's last day: the old objective
@@ -205,16 +209,16 @@ pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as i
   only healthy C and count 12 men on a night that seats 8. 11 Courtside rosters, simulated with real slots: never worse on
   points + keep, mine +20 FPTS. A player whose game has tipped is held in his exact Yahoo slot
   (`held`, from the canon entry's `slot`), never reshuffled to make room. The trade finder (`solve` default) and the season view
-  (`Week.avail` set) still ignore positions.
+  (`Week.season_view`) still ignore positions.
 - **Today is not 0.86 (2026-12-21):** `TODAY_AVAILABILITY` 0.99 x his tag's chance on today's games (`today_layer_weights` in the
-  ILP, `lineup_chances` / `seat_chances` in the judge); later days keep 0.86. Untagged at tip, 20+ projected minutes: 4006 of 4039
+  ILP, `lineup_chances` / `seat_chances` in the judge); later days use his own play rate. Untagged at tip, 20+ projected minutes: 4006 of 4039
   played (2026-11-04..12-20); off ESPN's list the night before: 2781 of 2800. Under
-  `TODAY_MINUTES` 20 the flat 0.86 stands (`today_chance`: 16-20 minutes .897, 12-16 .754, 8-12 .569; coach's decisions, not tags). By days after an untagged game (24+ min): next day
+  `TODAY_MINUTES` 20 his own play rate stands (`today_chance`: 16-20 minutes .897, 12-16 .754, 8-12 .569; coach's decisions, not tags). By days after an untagged game (24+ min): next day
   .85, then .94 / .91 / .93 / .89. The flat rate started a 10th man behind nine healthy starters 64% of the time (now 9%), so
   the plan dropped Turner to add Dieng for a full night.
 - **Freeze by search over d*:** each healthy IL player's activation day d* in {today..last day, never} (today skipped
   while his game is on); one MILP per combination, the best objective wins. Activating on d* leaves him droppable,
-  which covers "drop him". Frozen days: stored starters at 0.86 each (today 0.99), no cover, no adds, no IL entries.
+  which covers "drop him". Frozen days: stored starters at their own play rate (today 0.99), no cover, no adds, no IL entries.
   Up to 60 combinations (`FULL_ENUM`) every one is tried (exact). More (2-3 healthy players or a 12-14 day week, up
   to 3375 combos, 127 s): every player on one common day D first (the freeze ends at max d*; activating earlier
   scores nothing on a frozen day), then coordinate descent one player at a time. **Hard budget 8 s** (`SOLVE_BUDGET`):

@@ -27,6 +27,7 @@ One line per term this app uses its own way. Rename a concept, edit its line.
 - **Contested**: waiver player well above the market; adding him takes a bid (`build_instance`)
 - **Doubtful**: any day-to-day tag, not just D; his next game only (`get_day_to_day_players`)
 - **Returning**: Out player likely back this week, chance per day (`returning_players`)
+- **Play rate**: share of his team's games a healthy player plays; week view cuts finished long absences, season view counts them (`availability.rates`)
 - **Scrub**: my player the keep rule doesn't protect; never offered in a trade (`trade_board.py`)
 
 ## Projection and minutes

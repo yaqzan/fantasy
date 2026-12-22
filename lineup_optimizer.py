@@ -17,7 +17,7 @@ from statistics import mean
 
 from fantasy_database import FantasyTeam, FantasyTeamPlayer, MatchupResult, Player
 from player_stats import (league_player_stats, week_schedule, player_week_games, best_starters, team_week_totals,
-                          calculate_team_totals, AVAILABILITY,
+                          calculate_team_totals, AVAILABILITY, TODAY_AVAILABILITY, today_chance,
                           average_week_totals, category_win_chances, category_margins, week_win_chance, small_sample_floor, STAT_SUFFIXES, default_stat_type)
 from week_actuals import week_actuals, lineup_of
 import canon as canon_mod
@@ -110,11 +110,9 @@ class Week:
         self.week_start, self.week_end = week_start, week_end
         self.stats = league_player_stats(league)
         self.schedule = week_schedule(week_start, week_end)
-        # the season view (season_odds) sets these: {player: (chance he plays a game, back-to-back second-night factor)}
-        # and {(NBA team, day)} second nights (availability.py); None = the flat AVAILABILITY of the weekly model
-        self.avail, self.b2b = None, set()
         self.injured = set(get_injured_players())
         self.doubtful = get_day_to_day_players()   # {name: chance he plays his next game}
+        tagged = self.injured | set(self.doubtful)
         self.doubtful = nba_rotation.tonight_doubtful(self.doubtful, daily_leaders.nba_today())   # a Confirmed starter is not doubtful
         if week_start > daily_leaders.nba_today():   # a day-to-day tag is about his next game: a later week's only when he has none before it
             before = week_schedule(daily_leaders.nba_today(), week_start - timedelta(days=1))
@@ -125,6 +123,9 @@ class Week:
         # Both are network calls, so they run side by side.
         from projections import norm_name
         today = self.today = daily_leaders.nba_today()
+        # own play rate for untagged players (owner 2026-12-22); a tag's chance stays on the flat AVAILABILITY
+        self.use_rates({p: r for p, r in availability.rates(today, AVAILABILITY, league, availability.CLOSED_MISS).items() if p not in tagged},
+                       availability.second_nights(availability.team_days(week_start - timedelta(days=1))))
         with ThreadPoolExecutor(max_workers=1) as pool:
             fetching = pool.submit(canon_mod.load, league, week_start, week_end, today, norm_name) if today >= week_start else None
             self.actual = week_actuals(week_start, week_end, today)
@@ -143,6 +144,17 @@ class Week:
             print(f'returning players: {e}')
             self.returning = {}
         self.opponent_now = None   # {category: total so far} of the opponent Week.opponent last returned
+
+    def use_rates(self, rates, b2b, season=False):
+        """Each player's own chance to play (availability.rates; a player not in it plays at the flat AVAILABILITY) and the
+        {(NBA team, day)} second nights. `season`: season_odds' view (no tonight rule, no seats by position)."""
+        self.avail, self.season_view = rates, season
+        self.avail_scale = availability.day_scale([p for p in rates if p in self.stats], lambda p: self.stats[p]['TEAM'],
+                                                  self.schedule, rates, b2b, AVAILABILITY)
+        if not season:   # tonight's absences are tagged by now: a regular plays at TODAY_AVAILABILITY, whatever his rate
+            for p, days in self.avail_scale.items():
+                if today_chance(self.stats[p]) == TODAY_AVAILABILITY:
+                    days.pop(self.today, None)
 
     def minutes_factor(self, suffix):
         """{player: {day: factor}}: each remaining game's expected minutes (teammates out or back, ESPN return dates,
@@ -240,9 +252,8 @@ class Week:
                                                   availability=AVAILABILITY, variance=True, day_weights=self.day_weights,
                                                   tipped=self.actual.tipped if self.actual else (), locked=locked, taken=taken,
                                                   windows=windows, doubtful=self.doubtful, minutes_factor=mf, effective=eff, sit=sit,
-                                                  play_chance=self.returning, today=None if self.avail else self.today, seats=not self.avail, held=held,
-                                                  avail_scale=availability.day_scale(players, lambda p: self.stats[p]['TEAM'], self.remaining,
-                                                                                     self.avail, self.b2b, AVAILABILITY) if self.avail else None)
+                                                  play_chance=self.returning, today=None if self.season_view else self.today, seats=not self.season_view,
+                                                  held=held, avail_scale=self.avail_scale)
         totals = team_week_totals(players, self.stats, eff if mf else games, wins, league.categories, suffix, game_var, carried,
                                   games_played=games if mf else None)
         # what Yahoo's "games played x/y" total counts: every scheduled game that fits the slots, no availability or injury discount

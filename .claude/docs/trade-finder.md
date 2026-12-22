@@ -156,10 +156,10 @@ sent from a search keeps its row on the board.
   Yahoo today): 40k seasons from Yahoo's scoreboards (record, points for,
   schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded
   or fixed (`playoffs.reseed`), `playoffs.byes` top seeds skipping round 1, one round per playoff week. Every player at his own availability (`availability.py`, passed to the week model as
-  `Week.avail`/`Week.b2b` -> `player_week_games(avail_scale=)`), not the flat 0.86: his games-played rate shrunk with 20 team games,
+  `Week.use_rates(season=True)` -> `player_week_games(avail_scale=)`), not the flat 0.86: his games-played rate shrunk with 20 team games,
   scaled so rostered players average 0.86; proven back-to-back resters (4+ second nights, sat 2/3+, other nights 70%+: LeBron,
   Embiid, George...) x0.79 on second nights. Validated on 2025-26 (Oct-Dec predicting Jan-Apr): Brier 0.2081 vs flat 0.2192; a
-  league-wide b2b discount is worthless; detail in the module docstring. Season view only: the weekly pages keep the flat 0.86.
+  league-wide b2b discount is worthless; detail in the module docstring. The weekly pages use another version (long absences cut): lineup-optimizer.md "Own play rate".
   **Roster limit** (`SeasonOdds.held`, 2026-12-22; don't remove): each future week a team holds `roster.size` players plus
   IL spots for those out all week, best by projection x availability. Without it IL returners were free depth: Courtside's
   median real/model ratio went .89 -> .97 with it,

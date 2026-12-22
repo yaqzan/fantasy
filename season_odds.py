@@ -96,7 +96,7 @@ class SeasonOdds:
             week = lo.Week(lg, date.fromisoformat(info['start']), date.fromisoformat(info['end']))
             if date.fromisoformat(info['start']) > today:
                 week.doubtful = {}   # a day-to-day tag says nothing about a later week
-            week.avail, week.b2b = avail, b2b
+            week.use_rates(avail, b2b, season=True)
             self.wk[w] = week
             log(f'  model week {w}')
         self.rosters = {t.abv: lo._roster(t) for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)}

@@ -117,7 +117,7 @@ class Ctx:
         self.N, self.avail = inst.N, inst.avail
         # layer weights c_k of the planner's objective for a normal day (every day has the league's 9 slots)
         self.c = np.zeros(self.N)
-        for k, ck in cp.layer_coefs(inst.n_slots[0], self.N, self.avail).items():
+        for k, ck in cp.layer_coefs(inst.n_slots[0], self.N, self.avail, cover=inst.cover).items():
             self.c[k - 1] = ck
         self.me = lg.my_team
         self.adds_used = team_adds_used(lg)

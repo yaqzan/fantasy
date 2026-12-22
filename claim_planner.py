@@ -38,7 +38,8 @@ FULL_ENUM = 60      # activation-day combinations up to which solve tries every 
 @dataclass
 class PlayerData:
     """One player: my roster + IL + candidate free agents. v[t] = expected FPTS if he STARTS on day t (FPTS x his
-    doubtful factor on his next game x his chance back if OUT (Week.returning); 0 with no open game or OUT all week); the availability (0.86, today 0.99) lives in the layer weights.
+    doubtful factor on his next game x his chance back if OUT (Week.returning); 0 with no open game or OUT all week); the flat availability (0.86, today 0.99) lives in the layer weights,
+    his own play rate over it (`rate`) in v.
     lk: his team's day-0 game is under way (no drop / IL move today). first_add: first day index a claim can land."""
     team: str = ''
     fpts: float = 0.0
@@ -63,13 +64,15 @@ class PlayerData:
     back: list = field(default_factory=list)   # OUT and expected back (Week.returning): per day his chance to play; [] = none
 
     fringe: float = 1.0   # today only: his chance to play today / TODAY_AVAILABILITY (player_stats.today_chance; under 1 = a low-minutes player)
+    rate: list = field(default_factory=list)   # per day: his own play rate / the flat availability (Week.avail_scale); [] = 1.0
 
     def f(self, t):
         return self.mf[t] if self.mf else 1.0
 
     def plays(self, t):
-        """His chance to play day t if his team plays: 1 healthy, 0 OUT for the week, Week.returning's chance when back."""
-        known = self.fringe if t == 0 else 1.0
+        """His chance to play day t if his team plays, over the layer weights' availability: 1 healthy (x his own `rate`), 0 OUT
+        for the week, Week.returning's chance when back."""
+        known = (self.fringe if t == 0 else 1.0) * (self.rate[t] if self.rate else 1.0)
         if not self.out:
             return known
         return self.back[t] * known if self.back else 0.0
@@ -95,6 +98,7 @@ class Instance:
     N: int = 13
     K: int = 3
     avail: float = 0.86
+    cover: float = 0.86   # the chance a better player plays, for the bench's layer weights: avail x my healthy active players' mean own rate over their games
     today_weights: list = field(default_factory=list)   # day 0 is today: lineup weight per rank (today_layer_weights); [] = the flat model
     my_carried: float = 0.0
     live_const: float = 0.0
@@ -464,10 +468,12 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
         ret = week.returning.get(p) if out else None
         back = [ret.get(d, 0.0) for d in days] if ret else []
         fringe = today_chance(s) / TODAY_AVAILABILITY if days and days[0] == today else 1.0
+        own = week.avail_scale.get(p)
+        rate = [own.get(d, 1.0) for d in days] if own else []
         for t, d in enumerate(days):
             open_game = d in week.remaining.get(team, {}) and (team, d) not in tipped
             game.append(bool(open_game))
-            plays = ((back[t] if back else 0.0) if out else 1.0) * (fringe if t == 0 else 1.0)   # PlayerData.plays
+            plays = ((back[t] if back else 0.0) if out else 1.0) * (fringe if t == 0 else 1.0) * (rate[t] if rate else 1.0)   # PlayerData.plays
             val = fpts * (doubt if d == nxt else 1.0) * (mf[t] if mf else 1.0) * plays if open_game else 0.0
             v.append(max(val, 0.0))
         lk = bool(days) and (team, days[0]) in tipped
@@ -479,7 +485,7 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
                           # Yahoo drops his tag once he is back: no IL from his first game he likely plays
                           il_until=next((t for t, c in enumerate(back) if c >= lo.RETURN_MIN_CHANCE), None),
                           doubt=doubt, lk=lk, live_share=live_share, locked_start=locked_start, first_add=first_add, mf=mf,
-                          back=back, fringe=fringe)
+                          back=back, fringe=fringe, rate=rate)
 
     players = {p: pdata(p, True) for p in owned_all}
     for p in (stored[0] if stored else {}):
@@ -519,6 +525,9 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
                     healthy_in_il=sorted(p for p in il if p in players and not players[p].il_ok),
                     claims_left=C, N=lg.roster_size, K=lg.il_slots, avail=AVAILABILITY, my_carried=carried, live_const=live_const,
                     opp_mean=theirs['FPTS'][0], opp_var=theirs['FPTS'][1], notes=notes, contested=contested)
+    later = range(1 if days and days[0] == today else 0, T)   # today has its own weights
+    own = [d.rate[t] if d.rate else 1.0 for d in players.values() if d.owned and not d.il and not d.out for t in later if d.game[t]]
+    inst.cover = AVAILABILITY * sum(own) / len(own) if own else AVAILABILITY
     if days and days[0] == today:
         inst.today_weights = today_layer_weights(inst)
     select_pool(inst)
@@ -541,14 +550,16 @@ def today_layer_weights(inst):
     return [a * c / p for c, p in zip(lineup_chances(plays, n), plays)]
 
 
-def layer_coefs(n, R, avail, weights=None):
-    """{k: c_k} for k = 1..R, c_k = w_{k-1} - w_k with w_r = _lineup_chance(r, n, avail) and w_R := 0.
+def layer_coefs(n, R, avail, weights=None, cover=None):
+    """{k: c_k} for k = 1..R, c_k = w_{k-1} - w_k with w_r = avail x P(fewer than n of r better players play, each at `cover`,
+    default avail; at avail that is _lineup_chance(r, n, avail)) and w_R := 0.
     sum_r w_r v_(r) (r < R, v sorted descending, zeros allowed) == sum_k c_k * (sum of the top k).
     `weights`: w_0..w_{R-1} to use instead (today_layer_weights)."""
     from player_stats import _lineup_chance
     if n <= 0:
         return {}
-    w = list(weights or [_lineup_chance(r, n, avail) for r in range(R)]) + [0.0]
+    cover = cover or avail
+    w = list(weights or [_lineup_chance(r, n, cover) * avail / cover for r in range(R)]) + [0.0]
     return {k: w[k - 1] - w[k] for k in range(1, R + 1) if abs(w[k - 1] - w[k]) > 1e-15}
 
 
@@ -757,7 +768,7 @@ def _solve_one(inst: Instance, C, dstar, positions=False, time_limit=60, alias=N
         if ik:
             m.row(ik, ub=K)
 
-    # --- objective: day values (frozen: Yahoo's stored starters at 0.86 each, today 0.99; open: the corrected layers)
+    # --- objective: day values (frozen: Yahoo's stored starters at 0.86 x own rate each, today 0.99; open: the corrected layers)
     R = N
     for t in range(T):
         live = [p for p in pl if P[p].v[t] > 0]
@@ -768,7 +779,7 @@ def _solve_one(inst: Instance, C, dstar, positions=False, time_limit=60, alias=N
                         m.add_obj(k, (inst.today_weights[0] if t == 0 and inst.today_weights else a_) * P[p].v[t] * c)
             continue
         n = inst.n_slots[t]
-        for k, ck in layer_coefs(n, R, a_, inst.today_weights if t == 0 else None).items():
+        for k, ck in layer_coefs(n, R, a_, inst.today_weights if t == 0 else None, inst.cover).items():
             if k == R:
                 for p in live:
                     for key, c in act(p, t):
@@ -904,7 +915,7 @@ def solve(inst: Instance, positions=False, budget=SOLVE_BUDGET, full_limit=FULL_
 
 def score_judge(inst: Instance, plan: Plan, week, rules=True):
     """Re-score a plan with Week.team, day by day (week.remaining / doubtful narrowed to one day per call, restored
-    after). Frozen days (rules=True) pass Yahoo's stored starters only: Week.team then scores each at 0.86 (today 0.99), no cover.
+    after). Frozen days (rules=True) pass Yahoo's stored starters only: Week.team then scores each at his own play rate (today 0.99), no cover.
     Returns {fpts, var, sd, p_win, per_day}; p_win is category_win_chances against the opponent's week."""
     from player_stats import category_win_chances
     suffix = inst.suffix
@@ -964,7 +975,7 @@ ASSUMPTIONS = [
     'A dropped player cannot be added by anyone for {drop_days} days.',
     'IL takes only OUT players. A healthy player left in IL freezes the lineup and blocks adds until he is activated, '
     'and activating him needs an open active spot.',
-    'Only starters who fit a slot score; the bench covers absent starters (each player plays 86% of his games; today 99% unless tagged).',
+    'Only starters who fit a slot score; the bench covers absent starters (each player at his own play rate; today 99% unless tagged).',
     'OUT means out all week unless ESPN gives a return date (then he plays from it, at its odds, and stays OUT for IL rules) or he has missed at most one game.',
     'Claims land at once. The win chances count {capture:.0%} of what the claims promise (what claims really gave this season) and '
     'give the opponent the pickups he usually makes.',

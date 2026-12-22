@@ -461,7 +461,7 @@ ANY_SLOT = frozenset(SLOT_TYPES)
 # Game day: by then absences are tagged. Untagged players with 20+ projected minutes played 4006 of 4039 games
 # (2026-11-04..12-20, rotation_picks status at tip x game_lines); off ESPN's list the night before: 2781 of 2800.
 TODAY_AVAILABILITY = 0.99
-TODAY_MINUTES = 20    # below it the flat AVAILABILITY stands: 16-20 usual minutes played .897, 12-16 .754 (coach's decisions, not tags)
+TODAY_MINUTES = 20    # below it his own play rate stands (Week.use_rates): 16-20 usual minutes played .897, 12-16 .754 (coach's decisions, not tags)
 SD_SCALE = 1.5
 
 
@@ -577,8 +577,7 @@ def player_week_games(roster, player_stats, schedule, league, last_n_games='', u
     lineups only (weekly leagues start healthy players). A listed player plays only the days listed with a chance above 0, each scaled by it, like a doubtful game; an
     unlisted day is 0. A game under way (locked) is a fact and is not scaled.
 
-    `avail_scale` {player: {day: factor}}: his own chance of playing that game / `availability` (availability.day_scale;
-    the season view only). Absent = 1.0.
+    `avail_scale` {player: {day: factor}}: his own chance of playing that game / `availability` (Week.avail_scale). Absent = 1.0.
 
     `today`: the day whose absences are already known (daily lineups, `availability` < 1): an untagged player plays at
     today_chance and a tagged one at that x his own chance, so a bench player behind healthy starters is worth
