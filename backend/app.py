@@ -13,7 +13,7 @@ import json
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fantasy_database import (DB, Player, Team, FantasyTeam, FantasyTeamPlayer,
-                              PlayerProjection, ProjectionAdjustment)
+                              PlayerProjection, ProjectionAdjustment, MatchupResult)
 from projections import season_label
 from player_stats import (draft_window, league_player_stats, calculate_auction_values, calculate_team_totals, week_schedule,
                           team_games, player_week_games, best_starters, small_sample_floor, auction_value_at,
@@ -670,7 +670,10 @@ def get_team_standings():
     players who fit the league's slots (best_starters), schedule-free. Points leagues have one
     category, so the rank sum is the rank by projected points. view=week: this fantasy week's projection,
     only games NBA teams actually play, daily-lineup leagues counting the best `active` players of
-    each day (bench players fill empty days) and weekly-lineup leagues their starters' games."""
+    each day (bench players fill empty days) and weekly-lineup leagues their starters' games.
+    record: the team's real head-to-head W-L-T (matchup_results), in a guillotine league the current
+    stage's only. cut: a guillotine stage's bottom `eliminated` on that record (wins + ties/2, then
+    FPTS / category points, then this ranking)."""
     league = current_league()
     suffix = STAT_SUFFIXES.get(request.args.get('stat_type') or default_stat_type(league), '_projected')
     healthy_only = request.args.get('healthy_only', 'true').lower() == 'true'
@@ -717,10 +720,33 @@ def get_team_standings():
                    'total_rank_sum': sum(category_rankings[c][tid] for c in league.categories)}
                   for tid, data in team_totals.items()]
     teams_data.sort(key=lambda x: x['total_rank_sum'])
+
+    stage = league.stage_info()
+    results = MatchupResult.select().where(MatchupResult.league == league.id)
+    if stage and stage.get('stage'):   # records reset each guillotine stage
+        results = results.where(MatchupResult.week.between(stage['first_week'], stage['last_week']))
+    records = {t.id: {'w': 0, 'l': 0, 't': 0} for t in teams}
+    scores = dict.fromkeys(records, 0.0)
+    for r in results:
+        if r.team_id in records:
+            for k in ('w', 'l', 't'):
+                records[r.team_id][k] += getattr(r, k)
+            scores[r.team_id] += r.score or 0
+
+    def standing(i):   # worst first; a full tie goes against the lower-ranked team
+        tid = teams_data[i]['team']['id']
+        return records[tid]['w'] + records[tid]['t'] / 2, scores[tid], -i
+
+    n_cut = stage.get('eliminated', 0) if stage else 0
+    cut = set(sorted(range(len(teams_data)), key=standing)[:n_cut])
+    for i, row in enumerate(teams_data):
+        row['record'] = records[row['team']['id']]
+        row['cut'] = i in cut
+
     meta = category_meta(league.categories)
     return jsonify({'teams': teams_data, 'categories': [m['key'] for m in meta],
                     'category_names': {m['key']: m['label'] for m in meta}, 'category_meta': meta,
-                    'active_slots': league.active_slots, 'view': view, 'stage': league.stage_info(),
+                    'active_slots': league.active_slots, 'view': view, 'stage': stage,
                     'playoffs': league.settings['playoffs'],
                     'week_start': week_start.isoformat() if week_start else None,
                     'week_end': week_end.isoformat() if week_end else None})

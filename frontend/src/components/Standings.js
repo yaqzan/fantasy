@@ -109,10 +109,9 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
   const listed = new Set(ranked.map(r => r.team.id));
   const out = teams.filter(t => !listed.has(t.id));   // eliminated (guillotine) teams: left out of the ranking
   const stage = data?.stage;
-  const choppedFrom = !sortKey && stage?.stage && stage.eliminated ? n - stage.eliminated : Infinity;
   const playoffTeams = !sortKey ? data?.playoffs?.teams || 0 : 0;
   const mine = (t) => t.abbreviation === config?.MY_TEAM_ABV;
-  const cols = categories.length + 1;
+  const cols = categories.length + 2;
 
   const teamCell = (t, rank, sub, extra = '') => (
     <td className={`sticky left-0 z-[1] px-2 py-1.5 w-[10.5rem] min-w-[10.5rem] max-w-[10.5rem] sm:w-60 sm:min-w-[15rem] sm:max-w-[15rem] ${mine(t) ? 'bg-row-mine' : 'bg-gray-800'} ${extra}`}>
@@ -166,7 +165,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
           {' '}{points ? 'Ranked by fantasy points.' : 'Ranked by the sum of category ranks.'} Roster strength, not the real standings.
           {playoffTeams > 0 && <> Top {playoffTeams} make the playoffs{data.playoffs.first_week ? ` (week ${data.playoffs.first_week} on)` : ''} (<span className="text-green-400">green line</span>).</>}
           {stage?.stage && (stage.eliminated
-            ? !sortKey && <> Stage {stage.stage} of {stage.stages} (weeks {stage.first_week}-{stage.last_week}) cuts the bottom {stage.eliminated} by stage record (<span className="text-red-400">red</span>, if it went by this ranking).</>
+            ? !sortKey && <> Stage {stage.stage} of {stage.stages} (weeks {stage.first_week}-{stage.last_week}) cuts the bottom {stage.eliminated} by stage record (<span className="text-red-400">red</span>).</>
             : <> Stage {stage.stage} of {stage.stages}: the final.</>)}
         </p>
       )}
@@ -181,6 +180,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
                 <th className="sticky left-0 z-[2] bg-gray-800 px-2 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-400">
                   {sortKey ? <button onClick={() => setSortKey(null)} className="text-nba-orange">Overall &larr;</button> : 'Team'}
                 </th>
+                <th className="px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap text-gray-400">W-L-T</th>
                 {categories.map(c => (
                   <th key={c} className="px-1 py-2 text-center">
                     <button onClick={() => setSortKey(sortKey === c ? null : c)} title={`Rank by ${data.category_names?.[c] || c}`}
@@ -194,12 +194,15 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
             <tbody className="divide-y divide-gray-700/70">
               {rows.map((r, i) => {
                 const t = r.team;
-                const chopped = i >= choppedFrom;
+                const chopped = !sortKey && r.cut;
                 return (
                   <React.Fragment key={t.id}>
                     <tr onClick={() => toggle(t.id)}
                         className={`cursor-pointer hover:bg-gray-700/40 ${mine(t) ? 'bg-row-mine' : ''} ${chopped ? 'bg-red-900/20' : ''} ${i === playoffTeams - 1 ? 'border-b-2 border-b-green-500' : ''}`}>
                       {teamCell(t, sortKey ? r.category_rankings[sortKey] : i + 1, subLine(t, r), chopped ? 'border-l-4 border-red-500' : '')}
+                      <td className="px-2 py-1.5 text-center text-xs sm:text-sm tabular-nums whitespace-nowrap text-gray-200">
+                        {r.record ? `${r.record.w}-${r.record.l}-${r.record.t}` : '-'}
+                      </td>
                       {categories.map(c => {
                         const rank = r.category_rankings[c];
                         return (
@@ -223,7 +226,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
                 <React.Fragment key={t.id}>
                   <tr onClick={() => toggle(t.id)} className="cursor-pointer opacity-50 hover:opacity-80">
                     {teamCell(t, null, t.eliminated_stage ? `Out after stage ${t.eliminated_stage}` : 'Not ranked')}
-                    <td colSpan={categories.length} />
+                    <td colSpan={categories.length + 1} />
                   </tr>
                   {rosterRow(t)}
                 </React.Fragment>

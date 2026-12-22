@@ -229,7 +229,7 @@ stats) is shared by all leagues.
   game each of every team's `best_starters`. `view=week`: the current fantasy week through
   `player_week_games`. Injured players are left out unless `healthy_only=false`. Ranked by the sum
   of category ranks, which in a points league is the rank by projected points. `playoffs.teams`
-  draws the cut line.
+  draws the cut line. Its W-L-T column is the real record ("Records"; guillotine: the current stage).
 - **Records** (`matchup_results`, 2026-12-22): every finished week's head-to-head result per team, as the platform
   records it: `w`/`l`/`t` is the matchup result (the unit both platforms' standings count in our leagues: points and
   most-categories), `score`/`opp_score` the FPTS or category points. Sum a span for a record. Yahoo: `scoreboard;week=N`
@@ -295,9 +295,9 @@ stats) is shared by all leagues.
   undoes it minus players another team took since. **Fantrax keeps listing cut teams** (and lets them bid):
   eliminate each one here after a cut; `pull_fantrax.py rosters` skips eliminated teams so a sync never gives them
   players back, and `pull_fantrax.py schedule` stores a cut team as no opponent for weeks after its cut stage (the field is the opponent; earlier weeks keep it) (2026-12-08: four cut Guillotine teams were never eliminated and stayed ranked). Eliminated teams drop out of the League standings
-  and of the league-average opponent; Standings marks the bottom `per_stage` rows. The red rows are
-  still the power ranking's guess: the real records are stored ("Records") but the Standings tab doesn't read them yet
-  (the stage plan does: its P(cut), "Stage plan"). **Valuation counts
+  and of the league-average opponent; Standings marks the bottom `per_stage` rows by the real stage record
+  ("Records": wins + ties/2, then the stage's FPTS / category points, then the power ranking; the stage plan reads the
+  same records for its P(cut), "Stage plan"). **Valuation counts
   teams alive** (`LeagueConfig.teams_alive` = `num_teams` less eliminated teams; ordinary leagues: `num_teams`): z-score
   pool, OVR, rest-of-season replacement, auction $ and Daily Leaders' scale (Daily Leaders and the player card share a 1-hour stats cache keyed on settings, so both lag an eliminate by up to an hour). Fewer
   teams = a shallower pool, so replacement rises and free agents' value / $ / ROS fall (2026-12-08, 10 of 14 alive: pool
