@@ -110,3 +110,24 @@ def test_projection_prices_count_projected_games():
     calculate_auction_values(stats, league, value_key='VALUE_proj', out_key='A')
     assert stats['full']['A'] - 1 == 2 * (stats['half']['A'] - 1)
     assert sum(stats[p]['A'] for p in ('full', 'half', 'low')) == 88
+
+
+def test_no_room_tonight_for_a_tenth_man():
+    """2026-12-21: with nine healthy starters seated, the plan still added a tenth man for tonight."""
+    lg = league(POSITIONS_POINTS)
+    stats = players([('PG',), ('SG',), ('G',), ('SF',), ('PF',), ('F',), ('C',), ('G',), ('F',), ('F',)])
+    for i, p in enumerate(stats):
+        stats[p].update({'Z-SCORE': 90.0 - i, 'MIN_projected': 30.0})
+    stats['p9']['Z-SCORE'] = 80.5   # better than the only C, but he can't play C
+    tonight = {'Team': {WEEK[0]: 0.5}}
+
+    def games(**kw):
+        return player_week_games(list(stats), stats, tonight, lg, availability=0.86, seats=True, **kw)[0]
+    assert games(today=WEEK[0])['p6'] > 0.98        # the C keeps his slot
+    assert games()['p9'] > 0.6                      # a later day: absences not known yet
+    # the C's game is under way: his slot is not open to another C, and nobody is reshuffled into it
+    stats['p9'].update({'Positions': ('C',), 'Reach': frozenset(slot_reach(('C',)))})
+    held = {WEEK[0]: ['C', 'UTIL', 'UTIL']}
+    got = player_week_games(['p9'], stats, tonight, lg, availability=0.86, seats=True, today=WEEK[0], held=held,
+                            taken={WEEK[0]: 3})[0]
+    assert got['p9'] == 0

@@ -3,11 +3,12 @@ Player statistics calculation.
 Builds player_stats dictionary from fantasy_database data.
 """
 from datetime import date, timedelta
+from functools import lru_cache
 from statistics import NormalDist, mean, pstdev
 from peewee import fn
 from fantasy_database import Player, Game
 from fantasy_config import API_ATTRIBUTES
-from leagues import CATEGORY_CATALOG, slot_reach
+from leagues import CATEGORY_CATALOG, SLOT_TYPES, slot_reach
 
 
 TIME_PERIODS = ['', '_3', '_5', '_10']
@@ -444,7 +445,17 @@ def best_starters(league, roster, player_stats, last_n_games=''):
 # new injuries), and with that, single-game noise alone still made the model far too sure (it called 96%
 # categories that won 83%). A difference's SD is scaled up 1.5x (log-loss optimum 1.4-1.55 per category).
 AVAILABILITY = 0.86
+ANY_SLOT = frozenset(SLOT_TYPES)
+# Game day: by then absences are tagged. Untagged players with 20+ projected minutes played 4006 of 4039 games
+# (2026-11-04..12-20, rotation_picks status at tip x game_lines); off ESPN's list the night before: 2781 of 2800.
+TODAY_AVAILABILITY = 0.99
+TODAY_MINUTES = 20    # below it the flat AVAILABILITY stands: 16-20 usual minutes played .897, 12-16 .754 (coach's decisions, not tags)
 SD_SCALE = 1.5
+
+
+def today_chance(stats, availability=AVAILABILITY):
+    """An untagged player's chance to play a game today: TODAY_AVAILABILITY for a regular, `availability` below TODAY_MINUTES."""
+    return TODAY_AVAILABILITY if (stats.get('MIN_projected') or 0) >= TODAY_MINUTES else availability
 
 
 def _lineup_chance(rank, slots, availability):
@@ -461,10 +472,60 @@ def _lineup_chance(rank, slots, availability):
     return availability * min(cdf, 1.0)
 
 
+def lineup_chances(plays, slots):
+    """_lineup_chance with each player's own chance to play: `plays` best first -> [his chance x P(fewer than `slots` of
+    the better players play)]."""
+    count = [1.0] + [0.0] * (slots - 1)    # P(k of the better players play), k < slots
+    out = []
+    for p in plays:
+        out.append(p * min(sum(count), 1.0))
+        count = [count[k] * (1 - p) + (count[k - 1] * p if k else 0.0) for k in range(slots)]
+    return out
+
+
+@lru_cache(maxsize=None)
+def _slot_masks(n):
+    """For each of n slots, the bitset (over all 2^n sets of filled slots) of the sets that leave it open."""
+    return tuple(sum(1 << m for m in range(1 << n) if not m >> i & 1) for i in range(n))
+
+
+@lru_cache(maxsize=200_000)
+def _seat(filled, reach, slots):
+    """`filled` (bitset of the slot sets the seated players can occupy) after seating one more player; 0 = no room."""
+    out = 0
+    for i, open_sets in enumerate(_slot_masks(len(slots))):
+        if slots[i] in reach:
+            out |= (filled & open_sets) << (1 << i)
+    return out
+
+
+def seat_chances(plays, reaches, slots, seated=()):
+    """lineup_chances with positional slots: `plays` / `reaches` (frozenset of slots each can fill) best first -> [chance
+    he plays and gets a slot] when each night's lineup is fill_slots over whoever plays. Exact. `seated`: reaches of
+    players already holding a slot (games under way)."""
+    slots, start = tuple(slots), 1
+    for reach in seated:
+        start = _seat(start, reach, slots) or start
+    states, out = {start: 1.0}, []
+    for p, reach in zip(plays, reaches):
+        nxt, got = {}, 0.0
+        for filled, prob in states.items():
+            after = _seat(filled, reach, slots)
+            if after:
+                got += prob
+                nxt[after] = nxt.get(after, 0.0) + prob * p
+                nxt[filled] = nxt.get(filled, 0.0) + prob * (1 - p)
+            else:
+                nxt[filled] = nxt.get(filled, 0.0) + prob
+        states = nxt
+        out.append(p * got)
+    return out
+
+
 def player_week_games(roster, player_stats, schedule, league, last_n_games='', unavailable=(),
                       availability=1.0, variance=False, day_weights=None, tipped=(), locked=(), taken=None,
                       windows=None, doubtful=None, minutes_factor=None, effective=None, sit=(), play_chance=None,
-                      avail_scale=None):
+                      avail_scale=None, today=None, seats=False, held=None):
     """Games and expected wins each rostered player contributes over the week.
 
     Daily lineups: each day only the players whose team plays and who make that day's lineup count
@@ -474,7 +535,7 @@ def player_week_games(roster, player_stats, schedule, league, last_n_games='', u
 
     `availability` < 1: each healthy player plays a team game with that chance, so a game counts
     fractionally (daily lineups: his chance of being available and above the cut, a bench player
-    covering for absent starters; positions are ignored then). With `variance`, also returns
+    covering for absent starters; by position only with `seats`). With `variance`, also returns
     {player: variance of his games} (sum of p(1-p) over days) for team_week_totals.
 
     `day_weights` {(NBA team, day): share of that game still to play}: a week already under way passes
@@ -506,6 +567,14 @@ def player_week_games(roster, player_stats, schedule, league, last_n_games='', u
 
     `avail_scale` {player: {day: factor}}: his own chance of playing that game / `availability` (availability.day_scale;
     the season view only). Absent = 1.0.
+
+    `today`: the day whose absences are already known (daily lineups, `availability` < 1): an untagged player plays at
+    today_chance and a tagged one at that x his own chance, so a bench player behind healthy starters is worth
+    next to nothing that day (the flat 0.86 started a 10th man 64% of the time: 2026-12-21).
+
+    `seats`: with `availability` < 1, a league with positional slots seats each night's lineup by position (seat_chances);
+    False = by rank alone (the season view). `held` {day: [slot of each `taken` spot, None = unknown]}: those slots are
+    locked as they are (Yahoo); without it a locked player is reseated freely.
     """
     doubtful = doubtful or {}
     pc = play_chance or {}
@@ -557,6 +626,8 @@ def player_week_games(roster, player_stats, schedule, league, last_n_games='', u
                 continue
             by_day.setdefault(day, []).append((p, p_win, weight(team, day) * c, live))
     slots = league.slots
+    positional = seats and any(s != 'UTIL' for s in slots)
+    reach_of = lambda p: frozenset(player_stats[p].get('Reach') or slot_reach(player_stats[p].get('Positions') or ()))  # noqa: E731
     taken = taken or {}
     score = {p: player_stats[p].get(f'Z-SCORE{last_n_games}', 0) or 0 for p in players} if mf else {}
     for day, entries in by_day.items():
@@ -582,10 +653,23 @@ def player_week_games(roster, player_stats, schedule, league, last_n_games='', u
                 wins[p] += playing[p][0] * playing[p][1] * f
                 eff[p] += playing[p][1] * f * fac(p, day)
             continue
-        for rank, (p, p_win, w) in enumerate(entries):
-            chance = _lineup_chance(rank, n_slots, availability) * w
-            if next_game.get(p) == day:
-                chance *= doubtful[p]
+        doubt = [doubtful[p] if next_game.get(p) == day else 1.0 for p, _, _ in entries]
+        if positional:
+            own = [(today_chance(player_stats[p], availability) if day == today else availability) * w * f
+                   for (p, _, w), f in zip(entries, doubt)]
+            if held is not None:
+                seated = [frozenset([s]) if s in slots else ANY_SLOT for s in held.get(day, ())]
+            else:
+                seated = [reach_of(p) for p, d in locked if d == day and p in player_stats]
+            seated += [ANY_SLOT] * (taken.get(day, 0) - len(seated))   # a slot held by someone we can't name
+            seated.sort(key=len)    # the fixed slots first
+            chances = seat_chances(own, [reach_of(p) for p, _, _ in entries], slots, seated)
+        elif day == today:
+            chances = lineup_chances([today_chance(player_stats[p], availability) * w * f for (p, _, w), f in zip(entries, doubt)], n_slots)
+        else:
+            chances = [_lineup_chance(rank, n_slots, availability) * w * f
+                       for rank, ((_, _, w), f) in enumerate(zip(entries, doubt))]
+        for (p, p_win, _), chance in zip(entries, chances):
             games[p] += chance
             wins[p] += chance * p_win
             eff[p] += chance * fac(p, day)

@@ -11,8 +11,9 @@ platform's answer into this one shape, and nothing outside this file names a pla
 
 A provider (fantrax_canon, yahoo_canon) exposes `PLATFORM` and `fetch_day(league, day, today, norm_name) -> {team id:
 {norm name: player entry}}` (called on several threads, one per day; use `cached`), and optionally `period_totals(league, last, norm_name)`.
-A player entry is present only for a player-day the platform counted AND the player played.
-`stats` uses our stat names; 'FPTS' = the platform's own points for the player-day (points leagues).
+A player entry is present only for a player-day the platform counted AND the player played. A provider that also knows the
+starters with no line yet returns them as {'name', 'waiting': True}: they go to Canon.waiting, never into `lines` (Yahoo only).
+`slot` (optional) = the league slot he held. `stats` uses our stat names; 'FPTS' = the platform's own points for the player-day (points leagues).
 Shared here: the TTL cache, the back-off after a failure, and the concurrent day loop.
 """
 import threading
@@ -34,6 +35,7 @@ class Canon:
     def __init__(self, source=None):
         self.source = source
         self.lines = {}     # {team id: {day: {norm name: {'name', 'stats'}}}}
+        self.waiting = {}   # {team id: {day: {norm name: slot}}}, in a counted slot without a line: no game, or not on the court yet
         self.totals = {}    # {team id: {category: the platform's period total}}
 
 
@@ -89,7 +91,8 @@ def load(league, week_start, week_end, today, norm_name):
         got = list(pool.map(lambda d: mod.fetch_day(league, d, today, norm_name), days))
         for d, teams in zip(days, got):
             for team_id, players in teams.items():
-                canon.lines.setdefault(team_id, {})[d] = players
+                canon.lines.setdefault(team_id, {})[d] = {nn: e for nn, e in players.items() if not e.get('waiting')}
+                canon.waiting.setdefault(team_id, {})[d] = {nn: e.get('slot') for nn, e in players.items() if e.get('waiting')}
         if days and hasattr(mod, 'period_totals'):
             canon.totals = mod.period_totals(league, min(today, week_end), norm_name)
     except (Exception, SystemExit) as e:   # the pull_* modules raise SystemExit on a login/page error

@@ -38,7 +38,7 @@ FULL_ENUM = 60      # activation-day combinations up to which solve tries every 
 @dataclass
 class PlayerData:
     """One player: my roster + IL + candidate free agents. v[t] = expected FPTS if he STARTS on day t (FPTS x his
-    doubtful factor on his next game x his chance back if OUT (Week.returning); 0 with no open game or OUT all week); the 0.86 availability lives in the layer weights.
+    doubtful factor on his next game x his chance back if OUT (Week.returning); 0 with no open game or OUT all week); the availability (0.86, today 0.99) lives in the layer weights.
     lk: his team's day-0 game is under way (no drop / IL move today). first_add: first day index a claim can land."""
     team: str = ''
     fpts: float = 0.0
@@ -61,14 +61,17 @@ class PlayerData:
     keep: float = 0.0   # FPTS of holding him past this week (keep_values): earned if he is mine at the week's end
     back: list = field(default_factory=list)   # OUT and expected back (Week.returning): per day his chance to play; [] = none
 
+    fringe: float = 1.0   # today only: his chance to play today / TODAY_AVAILABILITY (player_stats.today_chance; under 1 = a low-minutes player)
+
     def f(self, t):
         return self.mf[t] if self.mf else 1.0
 
     def plays(self, t):
         """His chance to play day t if his team plays: 1 healthy, 0 OUT for the week, Week.returning's chance when back."""
+        known = self.fringe if t == 0 else 1.0
         if not self.out:
-            return 1.0
-        return self.back[t] if self.back else 0.0
+            return known
+        return self.back[t] * known if self.back else 0.0
 
 
 @dataclass
@@ -91,6 +94,7 @@ class Instance:
     N: int = 13
     K: int = 3
     avail: float = 0.86
+    today_weights: list = field(default_factory=list)   # day 0 is today: lineup weight per rank (today_layer_weights); [] = the flat model
     my_carried: float = 0.0
     live_const: float = 0.0
     opp_mean: float = 0.0
@@ -311,7 +315,7 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
     from fantasy_team_helper import claims_left
     from leagues import slot_reach
     from projections import norm_name
-    from player_stats import AVAILABILITY
+    from player_stats import AVAILABILITY, TODAY_AVAILABILITY, today_chance
     notes = []
     start = week.start_day
     days = []
@@ -345,6 +349,8 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
     counted_today = set()
     if lines is not None and days and days[0] in lines:
         counted_today = {mine_nn.get(nn, lines[days[0]][nn]['name']) for nn in lines[days[0]]}
+        if days[0] == today:
+            counted_today |= set(week.waiting_starters(week.my_canon, owned_all))
     elif week.actual:
         notes.append('no canon for today: taken/locked from the best-fit guess (week_actuals.lineup_of)')
         from week_actuals import lineup_of
@@ -439,10 +445,11 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
         mf = [mfp.get(d, 1.0) for d in days] if mfp else []
         ret = week.returning.get(p) if out else None
         back = [ret.get(d, 0.0) for d in days] if ret else []
+        fringe = today_chance(s) / TODAY_AVAILABILITY if days and days[0] == today else 1.0
         for t, d in enumerate(days):
             open_game = d in week.remaining.get(team, {}) and (team, d) not in tipped
             game.append(bool(open_game))
-            plays = (back[t] if back else 0.0) if out else 1.0   # PlayerData.plays
+            plays = ((back[t] if back else 0.0) if out else 1.0) * (fringe if t == 0 else 1.0)   # PlayerData.plays
             val = fpts * (doubt if d == nxt else 1.0) * (mf[t] if mf else 1.0) * plays if open_game else 0.0
             v.append(max(val, 0.0))
         lk = bool(days) and (team, days[0]) in tipped
@@ -452,7 +459,7 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
                           owned=owned, il=p in il, undroppable=owned and p in undroppable, out=out,
                           il_ok=(out or p in tagged) and p not in cleared, game=game, v=v,
                           doubt=doubt, lk=lk, live_share=live_share, locked_start=locked_start, first_add=first_add, mf=mf,
-                          back=back)
+                          back=back, fringe=fringe)
 
     players = {p: pdata(p, True) for p in owned_all}
     for p in (stored[0] if stored else {}):
@@ -492,19 +499,36 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
                     healthy_in_il=sorted(p for p in il if p in players and not players[p].il_ok),
                     claims_left=C, N=lg.roster_size, K=3, avail=AVAILABILITY, my_carried=carried, live_const=live_const,
                     opp_mean=theirs['FPTS'][0], opp_var=theirs['FPTS'][1], notes=notes, contested=contested)
+    if days and days[0] == today:
+        inst.today_weights = today_layer_weights(inst)
     select_pool(inst)
     return inst, label
 
 
 # ---------------------------------------------------------------- the MILP
 
-def layer_coefs(n, R, avail):
+def today_layer_weights(inst):
+    """Day 0 = today, absences known: w_r = TODAY_AVAILABILITY x P(fewer than n_0 of my r best active players play), each at
+    his own chance (his tag; the judge's rule, player_stats.lineup_chances). v[0] already carries a player's own tag. Ranks
+    past my roster count as healthy players."""
+    from player_stats import TODAY_AVAILABILITY as a, lineup_chances
+    n = inst.n_slots[0]
+    if n <= 0:
+        return []
+    mine = [(d.fpts * d.f(0), d.v[0]) for d in inst.players.values() if d.owned and not d.il and d.v[0] > 0]
+    plays = [a * v / full for full, v in sorted(mine, reverse=True)][:inst.N]
+    plays += [a] * (inst.N - len(plays))
+    return [a * c / p for c, p in zip(lineup_chances(plays, n), plays)]
+
+
+def layer_coefs(n, R, avail, weights=None):
     """{k: c_k} for k = 1..R, c_k = w_{k-1} - w_k with w_r = _lineup_chance(r, n, avail) and w_R := 0.
-    sum_r w_r v_(r) (r < R, v sorted descending, zeros allowed) == sum_k c_k * (sum of the top k)."""
+    sum_r w_r v_(r) (r < R, v sorted descending, zeros allowed) == sum_k c_k * (sum of the top k).
+    `weights`: w_0..w_{R-1} to use instead (today_layer_weights)."""
     from player_stats import _lineup_chance
     if n <= 0:
         return {}
-    w = [_lineup_chance(r, n, avail) for r in range(R)] + [0.0]
+    w = list(weights or [_lineup_chance(r, n, avail) for r in range(R)]) + [0.0]
     return {k: w[k - 1] - w[k] for k in range(1, R + 1) if abs(w[k - 1] - w[k]) > 1e-15}
 
 
@@ -711,7 +735,7 @@ def _solve_one(inst: Instance, C, dstar, positions=False, time_limit=60, alias=N
         if ik:
             m.row(ik, ub=K)
 
-    # --- objective: day values (frozen: Yahoo's stored starters at 0.86 each; open: the corrected layers)
+    # --- objective: day values (frozen: Yahoo's stored starters at 0.86 each, today 0.99; open: the corrected layers)
     R = N
     for t in range(T):
         live = [p for p in pl if P[p].v[t] > 0]
@@ -719,10 +743,10 @@ def _solve_one(inst: Instance, C, dstar, positions=False, time_limit=60, alias=N
             for p in inst.stored_lineup[t] if t < len(inst.stored_lineup) else {}:
                 if p in P and has(('o', p, t)) and P[p].v[t] > 0:
                     for k, c in act(p, t):
-                        m.add_obj(k, a_ * P[p].v[t] * c)
+                        m.add_obj(k, (inst.today_weights[0] if t == 0 and inst.today_weights else a_) * P[p].v[t] * c)
             continue
         n = inst.n_slots[t]
-        for k, ck in layer_coefs(n, R, a_).items():
+        for k, ck in layer_coefs(n, R, a_, inst.today_weights if t == 0 else None).items():
             if k == R:
                 for p in live:
                     for key, c in act(p, t):
@@ -858,7 +882,7 @@ def solve(inst: Instance, positions=False, budget=SOLVE_BUDGET, full_limit=FULL_
 
 def score_judge(inst: Instance, plan: Plan, week, rules=True):
     """Re-score a plan with Week.team, day by day (week.remaining / doubtful narrowed to one day per call, restored
-    after). Frozen days (rules=True) pass Yahoo's stored starters only: Week.team then scores each at 0.86, no cover.
+    after). Frozen days (rules=True) pass Yahoo's stored starters only: Week.team then scores each at 0.86 (today 0.99), no cover.
     Returns {fpts, var, sd, p_win, per_day}; p_win is category_win_chances against the opponent's week."""
     from player_stats import category_win_chances
     suffix = inst.suffix
@@ -918,8 +942,8 @@ ASSUMPTIONS = [
     'A dropped player cannot be added by anyone for {drop_days} days.',
     'IL takes only OUT players. A healthy player left in IL freezes the lineup and blocks adds until he is activated, '
     'and activating him needs an open active spot.',
-    'Only starters score; the bench covers absent starters (each player plays 86% of his games).',
-    'OUT means out all week unless ESPN gives a return date (then he plays from it, at its odds, and stays OUT for IL rules); positions are ignored, as in the rest of the Pickup Desk.',
+    'Only starters who fit a slot score; the bench covers absent starters (each player plays 86% of his games; today 99% unless tagged).',
+    'OUT means out all week unless ESPN gives a return date (then he plays from it, at its odds, and stays OUT for IL rules).',
     'Claims land at once and the opponent makes no moves.',
 ]
 
@@ -1053,7 +1077,7 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
     inst, label = build_instance(lg, week, suffix, opponent, roster_il, clear_returned=True)
     if not inst.days:
         return {'supported': False, 'reason': 'No days left in this week.'}
-    plan = solve(inst)
+    plan = solve(inst, positions=any(s != 'UTIL' for s in inst.slots))
     judged = score_judge(inst, plan, week)
     stake = None
     if stakes:
@@ -1065,7 +1089,7 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
         if stake and any(abs(r - 1) > 0.05 for r in stake['ratios']):
             weights = tuple(w * r for w, r in zip(KEEP_WEEK_WEIGHTS, stake['ratios']))
             inst, label = build_instance(lg, week, suffix, opponent, roster_il, keep_weights=weights, clear_returned=True)
-            plan = solve(inst)
+            plan = solve(inst, positions=any(s != 'UTIL' for s in inst.slots))
             judged = score_judge(inst, plan, week)
     none = score_judge(inst, Plan(), week)
     import daily_leaders

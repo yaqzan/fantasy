@@ -21,13 +21,15 @@ def _parse(root, norm_name):
     for team in root.iter(f"{{{py.NS['y']}}}team"):
         players = {}
         for p in team.findall('y:roster/y:players/y:player', py.NS):
-            if py._text(p, 'y:selected_position/y:position') in NOT_COUNTED:
+            slot = py._text(p, 'y:selected_position/y:position')
+            if slot in NOT_COUNTED:
                 continue
-            if all(py._text(s, 'y:value') in ('', '-') for s in p.findall('y:player_stats/y:stats/y:stat', py.NS)):
-                continue    # a starter whose team had no game (or who has not played yet): all stats '-'; canon lists player-days played
             name = py._text(p, 'y:name/y:full')
+            if all(py._text(s, 'y:value') in ('', '-') for s in p.findall('y:player_stats/y:stats/y:stat', py.NS)):
+                players[norm_name(name)] = {'name': name, 'waiting': True, 'slot': slot.upper()}   # a starter with no line: no game, or not on the court yet
+                continue
             points = py._text(p, 'y:player_points/y:total')
-            players[norm_name(name)] = {'name': name, 'stats': {'FPTS': float(points) if points else 0.0}}
+            players[norm_name(name)] = {'name': name, 'slot': slot.upper(), 'stats': {'FPTS': float(points) if points else 0.0}}
         out[py._text(team, 'y:team_id')] = players
     return out
 

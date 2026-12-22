@@ -118,7 +118,7 @@ class Week:
         # None = no provider / unreachable: the played part falls back to the best-fit guess (week_actuals.carried).
         # Both are network calls, so they run side by side.
         from projections import norm_name
-        today = daily_leaders.nba_today()
+        today = self.today = daily_leaders.nba_today()
         with ThreadPoolExecutor(max_workers=1) as pool:
             fetching = pool.submit(canon_mod.load, league, week_start, week_end, today, norm_name) if today >= week_start else None
             self.actual = week_actuals(week_start, week_end, today)
@@ -186,6 +186,14 @@ class Week:
         """A player whose team's game is under way is locked in his slot: no claim can drop him that day."""
         return not (self.actual and (self.stats.get(name, {}).get('TEAM'), day) in self.actual.tipped)
 
+    def waiting_starters(self, key, names):
+        """Those of `names` whom the platform has in a starting slot of team `key` today, whose game has tipped (or ended), and
+        who have no line: their slot is locked. Raynaud, 2026-12-21: C read as open for his first minutes, so the plan filled it."""
+        from projections import norm_name
+        waiting = self.canon.waiting.get(key, {}).get(self.today, ()) if self.canon and self.actual else ()
+        started = lambda team: (team, self.today) in self.actual.tipped or self.actual.left.get((team, self.today)) == 0  # noqa: E731
+        return [p for p in names if norm_name(p) in waiting and p in self.stats and started(self.stats[p]['TEAM'])] if waiting else []
+
     def team(self, players, suffix, owned=None, windows=None, canon=None, sit=()):
         """Side for a roster. Weekly-lineup leagues count their best healthy starters' games.
         `owned`: who the played games belong to (default `players`). A what-if roster passes today's: a
@@ -198,7 +206,7 @@ class Week:
         owned = [p for p in (owned if owned is not None else players) if p in self.stats]
         if not league.daily_lineups:
             players = list(best_starters(league, [p for p in players if p not in self.injured], self.stats, suffix))
-        carried, locked, taken = None, (), None
+        carried, locked, taken, held = None, (), None, None
         key = self.my_canon if canon is None else canon
         lines = self.canon.lines.get(key) if (self.canon and key) else None
         if self.actual and lines is not None:
@@ -208,6 +216,11 @@ class Week:
                 mine = {norm_name(p): p for p in owned}
                 locked = {(mine[nn], day) for day, got in lines.items() for nn in got if nn in mine}
                 taken = {day: len(got) for day, got in lines.items()}
+                held = {day: [fx.get('slot') for fx in got.values()] for day, got in lines.items()}
+                for p in self.waiting_starters(key, owned):   # locked in his slot with no line yet: it is not open
+                    held.setdefault(self.today, []).append(self.canon.waiting[key][self.today][norm_name(p)])
+                    locked.add((p, self.today))
+                    taken[self.today] = taken.get(self.today, 0) + 1
         elif self.actual:
             starters = None if league.daily_lineups else set(best_starters(league, owned, self.stats, suffix))
             carried = self.actual.carried(owned, self.stats, league, suffix, starters)
@@ -221,7 +234,7 @@ class Week:
                                                   availability=AVAILABILITY, variance=True, day_weights=self.day_weights,
                                                   tipped=self.actual.tipped if self.actual else (), locked=locked, taken=taken,
                                                   windows=windows, doubtful=self.doubtful, minutes_factor=mf, effective=eff, sit=sit,
-                                                  play_chance=self.returning,
+                                                  play_chance=self.returning, today=None if self.avail else self.today, seats=not self.avail, held=held,
                                                   avail_scale=availability.day_scale(players, lambda p: self.stats[p]['TEAM'], self.remaining,
                                                                                      self.avail, self.b2b, AVAILABILITY) if self.avail else None)
         totals = team_week_totals(players, self.stats, eff if mf else games, wins, league.categories, suffix, game_var, carried,
