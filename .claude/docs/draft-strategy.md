@@ -77,6 +77,13 @@ Source: session "Fantasy auction draft bidding analysis"; target list `.archive/
 - Best pairs to win together (best 6 under $196 at market prices): STL+TS%, STL+NFT, A-TO+TS%,
   STL+3PM; worst real pairs BLK+PTS, REB+3PM, BLK+3PM. TF/TB/W pairs are cheap to win and carry
   nothing else. Tables: `out/pairs.txt`, `out/pair_builds.csv`.
+- **Don't punt in WSOP (punt sim 2026-12-22, `.horizon/punt-sim-2026-12-22/RESULTS.md`).** 40 paired seeds,
+  `recon.Season` weekly model, same budget, punted weights set to 0, vs the 15 real rosters. Balanced at $200:
+  7.41 categories a week, 81.5% of weeks won. Every punt loses: TB+TF -0.16 cats/wk (better in 4 of 40 seeds),
+  BLK+REB -0.36, PTS+NFT -0.35, 3PM+A-TO -0.57 (-6.4 pts week-win). Same at $80; a search maximising
+  matchup wins with no weights came out balanced. Conceding a correlated pair (3PM+A-TO, BLK+REB) drags its
+  partner down. PTS, TS%, STL, TB cost little to under-weight; W, TF, 3PM are the cheapest to win; TB, STL, REB
+  cost about two other categories per one won. In season, 3PM / W / PTS pickups add the most (TF can't be bought).
 
 ## 10 spots, 6 active, no positions
 - **The bench plays.** On an average day only ~4.6 of 10 rostered players have a game, so daily
