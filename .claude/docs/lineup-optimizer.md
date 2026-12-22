@@ -78,6 +78,9 @@ pass doubled the plan's time) serve a stored response between the nightly stats 
   the start-day badge (`/api/start-day/status`, cached the same way), pickups, the best two previews and both plan cards (`/plan`, then next week's `after=previous`) for every league with
   `my_team`, through the API. Measured: matchup 10.3 s cold -> 0.0 s
   cached; 3 leagues warm in ~30 s.
+- **Miss log**: `serve` prints `page cache req: <time> <page> <league> hit|miss|stale|live [build s]` per request into the API's
+  stdout (`C:\Development\.server\logs\fantasy-api-*.out.log`); `py -3.11 page_cache.py misses [log ...]` gives the cold share
+  per page and league. `warm-` rows are `warm()`'s own requests. To be read before anything re-warms after a sync.
 
 **Opening request** (`/api/fantasy`, 2026-12-14: the app waited 1-2 s for it on every open). `page_cache.players` keeps the player list at
 all hours, live nights included, because its key (`players_key`) covers every input: dates, table writes, league rules, the
@@ -169,7 +172,11 @@ pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as i
   starts after today a player whose ESPN return date is on or before its first day (and not already past: a passed date
   with him still Out is stale) is not IL-parkable on today's Yahoo tag (`Week.return_dates`, `build_instance(clear_returned=)`,
   week plan only: the trade finder keeps the tag; Paul Reed, back Dec 13, sat in IL for free through two weeks of plans).
-  Taken as certain: a date that slips makes the next-week card activate or drop him.
+  The date can slip (2026-12-22): the tag goes only when his chance to play the week's first game (`Week.returning`, role_minutes
+  SLIP) is `RETURN_MIN_CHANCE` (.5) or more, the line that counts that game in his value. A date on the first day itself is .40
+  (long estimate): he stays parkable and the plan activates him on a later game. Replay (Courtside, next week 12-28, Anthony
+  Edwards' real ESPN date 12-28 / chance .00 swapped into my IL): before, activated 12-28 plus a forced drop; after, kept in
+  IL to 12-31, plan .571 -> .634 win.
 - **Each week is judged on its own (owner 2026-11-08):** claims reset every week with no carry-over, so a week's plan is the
   ILP for that week (+ the stakes-weighted keep value) and the page shows it with the NEXT week's plan under it
   (`after=previous`). Pick another week in the dropdown and the card shows that week + the one after.

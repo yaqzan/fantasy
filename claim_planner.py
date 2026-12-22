@@ -335,12 +335,20 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
     tagged = lo._injury_statuses(owned_all)   # Yahoo's tag per player: any of O/INJ/Q/D/P keeps him IL-legal
     # A week that starts after today (a continued plan): a player ESPN expects back before its first day will have lost
     # Yahoo's tag by then, so he can't be parked in IL on today's tag (2026-12-10: Paul Reed, back Dec 13, sat in IL for
-    # free through the next two weeks' plans). He keeps his per-game return chance (Week.returning).
+    # free through the next two weeks' plans). He keeps his per-game return chance (Week.returning). The date can slip:
+    # the tag goes only when his chance to play the week's first game is RETURN_MIN_CHANCE or more, the same line that
+    # counts that game in his value (below it he stays IL-parkable instead of the card activating an injured player).
     import daily_leaders
     cleared = set()
     today = daily_leaders.nba_today()
+
+    def first_game_chance(p):
+        r = week.returning.get(p) or {}
+        first = min((d for d in r if d >= start), default=None)
+        return r.get(first, 0.0)
     if clear_returned and start > today:   # a date already passed with him still Out is stale: keep his tag
-        cleared = {p for p, d in (getattr(week, 'return_dates', None) or {}).items() if today <= d <= start}
+        cleared = {p for p, d in (getattr(week, 'return_dates', None) or {}).items()
+                   if today <= d <= start and first_game_chance(p) >= lo.RETURN_MIN_CHANCE}
     mfac = week.minutes_factor(suffix)   # role_minutes: each day's minutes factor, so v[t] (and the judge) see it
 
     # today's canon: who already played / is playing in a counted slot (Week.team's locked / taken)

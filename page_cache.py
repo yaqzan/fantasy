@@ -17,15 +17,21 @@ every league with a team set as mine, through the API itself (same code path). A
 
 `players()` is the app's opening request (/api/fantasy's player list, 1-2 s to build), cached at all hours, games on or not: it
 has no live part of its own, so an exact key (`players_key`) is enough. `keep_players_warm()` rebuilds it in the background.
+
+`serve` prints one line per request (the miss log); `py -3.11 page_cache.py misses [log ...]` counts them.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import re
+import sys
 import threading
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
+from statistics import median_low
 
 MAX_ENTRIES = 300                 # what-if previews pile up; oldest dropped
 # Written all day and read by neither page: the offer board's table; tonight's NBA lineups (every 10 min while a slate is on;
@@ -90,14 +96,20 @@ def serve(league, key, build, cacheable=None):
     an error, the inputs changed while it ran or in the 2 s before, or cacheable(body) is False: a degraded body lives only
     until the next call)."""
     if live():
-        return build()
+        t0 = time.time()
+        answer = build()
+        _log(league, key, 'live', time.time() - t0)
+        return answer
     fp, settled = fingerprint(league)
     full = (league.id,) + tuple(key)
     with _lock:
         hit = _store.get(full)
     if hit and hit[0] == fp:
+        _log(league, key, 'hit')
         return hit[2]
+    t0 = time.time()
     body, status = build()
+    _log(league, key, 'stale' if hit else 'miss', time.time() - t0)
     import canon
     degraded = canon.backed_off(league.platform, league.settings.get('platform_league_id'))   # played part / claims guessed
     if settled and status == 200 and not degraded and (cacheable is None or cacheable(body)) and \
@@ -108,6 +120,51 @@ def serve(league, key, build, cacheable=None):
                 for k in sorted(_store, key=lambda k: _store[k][1])[:len(_store) - MAX_ENTRIES]:
                     _store.pop(k, None)
     return body, status
+
+
+def _log(league, key, result, seconds=None):
+    """One miss-log line in the service's stdout. result: hit, miss (nothing stored), stale (stored, inputs changed) or live
+    (never cached). kind: the key's page, analyze split into matchup and preview (a what-if or moves=true); warm() asking
+    gets a `warm-` prefix, so its builds don't count as a visitor's."""
+    from flask import has_request_context, request
+    kind = key[0]
+    if kind == 'analyze':
+        kind = 'preview' if any(key[4:7]) else 'matchup'
+    if has_request_context() and request.headers.get('X-Warm'):
+        kind = 'warm-' + kind
+    took = '' if seconds is None else f' {seconds:.1f}s'
+    print(f'page cache req: {datetime.now():%Y-%m-%dT%H:%M:%S} {kind} {league.id} {result}{took}', flush=True)
+
+
+def misses(paths=()):
+    """Print the miss log per page and league: requests by result, the cold share (miss + stale of the cached requests)
+    and the median and longest cold build. No paths: every fantasy-api stdout log server.ps1 kept."""
+    paths = paths or sorted((Path(__file__).resolve().parent.parent / '.server' / 'logs').glob('fantasy-api-*.out.log'))
+    line = re.compile(r'page cache req: (\S+) (\S+) (\S+) (hit|miss|stale|live)(?: ([\d.]+)s)?\s*$')
+    rows, first, last = {}, None, None
+    for path in paths:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for text in f:
+                m = line.search(text)
+                if not m:
+                    continue
+                at, kind, league, result, seconds = m.groups()
+                first, last = min(first or at, at), max(last or at, at)
+                row = rows.setdefault((kind, league), {'hit': 0, 'miss': 0, 'stale': 0, 'live': 0, 'secs': []})
+                row[result] += 1
+                if result in ('miss', 'stale'):
+                    row['secs'].append(float(seconds))
+    if not rows:
+        print(f'no miss-log lines in {len(paths)} file(s)')
+        return
+    print(f'{first} to {last}')
+    print(f"{'page':<16}{'league':<16}{'hit':>6}{'miss':>6}{'stale':>6}{'live':>6}{'cold':>6}{'median':>8}{'max':>8}")
+    for (kind, league), r in sorted(rows.items()):
+        secs = sorted(r['secs'])
+        cached = r['hit'] + len(secs)
+        cold = f'{len(secs) / cached:.0%}' if cached else '-'
+        median, worst = (f'{median_low(secs):.1f}s', f'{secs[-1]:.1f}s') if secs else ('-', '-')
+        print(f"{kind:<16}{league:<16}{r['hit']:>6}{r['miss']:>6}{r['stale']:>6}{r['live']:>6}{cold:>6}{median:>8}{worst:>8}")
 
 
 PLAYERS_MAX_AGE = 15 * 60          # rebuilt at least this often: bounds what players_key can't see (role_minutes' season walk, the
@@ -177,7 +234,7 @@ def _get(path, league_id, params=()):
     import urllib.request
     port = os.getenv('FANTASY_PORT', '5001')
     url = f'http://127.0.0.1:{port}/api{path}' + ('?' + urllib.parse.urlencode(list(params)) if params else '')
-    req = urllib.request.Request(url, headers={'X-League': league_id})
+    req = urllib.request.Request(url, headers={'X-League': league_id, 'X-Warm': '1'})
     with urllib.request.urlopen(req, timeout=180) as r:
         return json.load(r)
 
@@ -233,3 +290,9 @@ def warm():
             except Exception as e:   # one league failing must not stop the rest
                 print(f'page cache: warm {lg.id}: {e}')
     threading.Thread(target=run, name='page-cache-warm', daemon=True).start()
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] != ['misses']:
+        sys.exit('usage: py -3.11 page_cache.py misses [log ...]')
+    misses(sys.argv[2:])
