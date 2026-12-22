@@ -71,12 +71,13 @@ def weeks_left(lg, first_start):
 # ---------------------------------------------------------------- rosters
 
 def team_rosters(lg):
-    """{abv: {'name', 'active': [players], 'il': [players]}} for every team in the league, from the DB (synced hourly)."""
+    """{abv: {'name', 'active': [players], 'il': [players]}} for every team still in the league (a guillotine's eliminated
+    teams hold no players), from the DB (synced hourly)."""
     from fantasy_database import FantasyTeam, FantasyTeamPlayer
     from fantasy_team_helper import league_team_ids
     ids = league_team_ids(lg)
     out = {}
-    for t in FantasyTeam.select().where(FantasyTeam.id.in_(ids)):
+    for t in FantasyTeam.select().where(FantasyTeam.id.in_(ids) & FantasyTeam.eliminated_stage.is_null()):
         if not t.abv:
             continue
         rows = list(FantasyTeamPlayer.select().where(FantasyTeamPlayer.fantasy_team_id == t.id))
@@ -277,6 +278,9 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
     bring me that player (the offer board's player search). What it does if they stream is shown. Returns the payload dict of /api/trades."""
     from player_stats import default_stat_type
     import lineup_optimizer as lo
+    if not lg.is_points:
+        import trade_finder_cats
+        return trade_finder_cats.find_trades(lg, give, keep, x, min_market, min_lineup, top, timeframe, want, bars)
     t0 = time.time()
     if lg.missing('trade_finder'):
         return {'supported': False, 'reason': lg.missing('trade_finder')}
@@ -407,6 +411,9 @@ def evaluate_trade(lg, partner, give, get, tau=MARKET_TAU, timeframe=None):
     offers the search no longer turns up. None when a player has left either roster or the league isn't supported."""
     from player_stats import default_stat_type
     import lineup_optimizer as lo
+    if not lg.is_points:
+        import trade_finder_cats
+        return trade_finder_cats.evaluate_trade(lg, partner, give, get, timeframe)
     if lg.missing('trade_finder'):
         return None
     ctx = context(lg, lo.timeframe_suffix(timeframe or default_stat_type(lg)))
