@@ -12,7 +12,7 @@ platform's answer into this one shape, and nothing outside this file names a pla
 A provider (fantrax_canon, yahoo_canon) exposes `PLATFORM` and `fetch_day(league, day, today, norm_name) -> {team id:
 {norm name: player entry}}` (called on several threads, one per day; use `cached`), and optionally `period_totals(league, last, norm_name)`.
 A player entry is present only for a player-day the platform counted AND the player played. A provider that also knows the
-starters with no line yet returns them as {'name', 'waiting': True}: they go to Canon.waiting, never into `lines` (Yahoo only).
+starters with no line yet returns them as {'name', 'waiting': True}: they go to Canon.waiting, never into `lines`.
 `slot` (optional) = the league slot he held. `stats` uses our stat names; 'FPTS' = the platform's own points for the player-day (points leagues).
 Shared here: the TTL cache, the back-off after a failure, and the concurrent day loop.
 """

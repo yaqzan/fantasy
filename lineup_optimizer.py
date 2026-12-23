@@ -237,7 +237,8 @@ class Week:
                 held = {day: [fx.get('slot') for fx in got.values()] for day, got in lines.items()}
                 for p in self.waiting_starters(key, owned):   # locked in his slot with no line yet: it is not open
                     held.setdefault(self.today, []).append(self.canon.waiting[key][self.today][norm_name(p)])
-                    locked.add((p, self.today))
+                    if p not in self.returning or self.returning[p].get(self.today, 0) > 0:   # ruled out tonight: he holds the slot, plays nothing
+                        locked.add((p, self.today))
                     taken[self.today] = taken.get(self.today, 0) + 1
         elif self.actual:
             starters = None if league.daily_lineups else set(best_starters(league, owned, self.stats, suffix))

@@ -35,7 +35,8 @@ def _stat_ids(reply):
 
 
 def _parse(reply, norm_name):
-    """{team id: {'players': {norm name: {'name', 'stats'}}, 'total': {category: value}}} for one response."""
+    """{team id: {'players': {norm name: {'name', 'stats'}, or {'name', 'waiting': True} for an ACTIVE-slot player with no line
+    (`scorerMap` lists him, `statsMap` does not)}, 'total': {category: value}}} for one response."""
     ids = _stat_ids(reply)
     names = {}
     for status in reply['scorerMap'].values():
@@ -53,6 +54,10 @@ def _parse(reply, norm_name):
                 total = stats
             elif pid in names:
                 players[norm_name(names[pid])] = {'name': names[pid], 'stats': stats}
+        for entries in reply['scorerMap'].get('ACTIVE', {}).get(team_id, {}).values():
+            for e in entries:
+                name = e['scorer']['name']
+                players.setdefault(norm_name(name), {'name': name, 'waiting': True})
         out[team_id] = {'players': players, 'total': total}
     return out
 
@@ -71,7 +76,7 @@ def _fetch(league_id, key, max_age, norm_name, **data):
 
 
 def fetch_day(league, day, today, norm_name):
-    """{team id: {norm name: {'name', 'stats'}}} of the active-slot players Fantrax counted on `day`."""
+    """{team id: {norm name: player entry}} (canon.py) of the active-slot players Fantrax has on `day`."""
     got = _fetch(league.platform_league_id, ('day', day), canon.ttl(day, today), norm_name, date=day.isoformat(), viewType='1')
     return {team_id: g['players'] for team_id, g in got.items()}
 
