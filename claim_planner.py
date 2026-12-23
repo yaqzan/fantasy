@@ -563,6 +563,11 @@ def layer_coefs(n, R, avail, weights=None, cover=None):
     return {k: w[k - 1] - w[k] for k in range(1, R + 1) if abs(w[k - 1] - w[k]) > 1e-15}
 
 
+# HiGHS runs only on these threads, which live as long as the process. scipy's Windows wheel corrupts the heap when a thread
+# that ran milp ends (HiGHS #3904: 0xC0000005 later, anywhere), so no request or pool thread may call it.
+_solver = ThreadPoolExecutor(max_workers=4, thread_name_prefix='milp')
+
+
 class _Model:
     """A tiny sparse MILP builder: named variables, rows, objective."""
 
@@ -600,9 +605,9 @@ class _Model:
                 v.append(x)
         A = coo_matrix((v, (r, c)), shape=(len(self.rows), n)).tocsr()
         cons = [LinearConstraint(A, np.array(self.rlb), np.array(self.rub))] if self.rows else []
-        return milp(c=-np.array(self.obj), constraints=cons, integrality=np.array(self.integ),
-                    bounds=Bounds(np.array(self.lb), np.array(self.ub)),
-                    options={'time_limit': time_limit, 'mip_rel_gap': 1e-9, 'disp': False})
+        return _solver.submit(milp, c=-np.array(self.obj), constraints=cons, integrality=np.array(self.integ),
+                              bounds=Bounds(np.array(self.lb), np.array(self.ub)),
+                              options={'time_limit': time_limit, 'mip_rel_gap': 1e-9, 'disp': False}).result()
 
 
 DOUBT_SEP = '\x00'   # '<name>\x00<day>': one copy of a doubtful free agent per next game (_split_doubtful)

@@ -374,6 +374,10 @@ def start_poller():
             except Exception as e:
                 print(f'daily leaders poller: {e}')
                 wake = time.time() + REFRESH_SECONDS
+            finally:   # reconnects next pass: a dropped connection otherwise fails every fold and the nightly board rebuild until a restart
+                from fantasy_database import DB
+                if not DB.is_closed():
+                    DB.close()
             time.sleep(max(MIN_SLEEP, min(MAX_SLEEP, wake - time.time())))
     _poller = threading.Thread(target=loop, name='daily-leaders-poller', daemon=True)
     _poller.start()

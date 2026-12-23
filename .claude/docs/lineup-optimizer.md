@@ -248,7 +248,8 @@ pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as i
   then `category_win_chances` vs the opponent; "now" is the same judge on no moves (frozen days included, so it can
   read lower than `/api/analyze`'s chance, which ignores the freeze).
 - **Cost:** one Week build + 7 Yahoo `team/.../roster;date=D` GETs (4 threads, cached 30 min in memory, one burst at a
-  time) + ~8 MILPs (~0.05 s each; live Courtside 2026-11-02: 1 MILP, 0.07 s, endpoint ~4.5 s cold). Keep values:
+  time) + ~8 MILPs (~0.05 s each, only on `claim_planner._solver`'s 4 permanent threads: a thread that ran HiGHS corrupts memory when
+  it ends, which crashed the API and the trade board builds until 2026-12-23; live Courtside 2026-11-02: 1 MILP, 0.07 s, endpoint ~4.5 s cold). Keep values:
   ~0.23 s (the Season role_minutes already built + one `injury_reports` read). The card fetches only after `/api/analyze` is in, so the Week's canon is warm.
 
 ## Start (top of Tonight; start_day.py, 2026-11-04)

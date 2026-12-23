@@ -208,8 +208,12 @@ _procs = {}
 
 def running(league_id, search=False):
     proc = _procs.get((league_id, search))
-    if proc is not None and proc.poll() is None:
-        return True
+    if proc is not None:
+        if proc.poll() is None:
+            return True
+        _procs.pop((league_id, search), None)   # two requests may get here at once
+        if proc.returncode:
+            print(f'trade board {league_id}: build died, exit {proc.returncode}', flush=True)
     lock = cache_path(league_id, 'search.lock' if search else 'lock')   # a run started by an earlier server process
     return os.path.exists(lock) and time.time() - os.path.getmtime(lock) < STALE_LOCK
 
@@ -371,7 +375,8 @@ def nightly():
         from leagues import list_leagues
         for lg in list_leagues():
             if lg.capabilities().get('trade_finder'):
-                start(lg.id)
+                if not start(lg.id):
+                    print(f'trade board nightly: {lg.id} not started, a build is running or died under {STALE_LOCK // 60} min ago', flush=True)
     except Exception as e:   # the board is a courtesy: never break the poller
         print(f'trade board nightly: {e}')
 
