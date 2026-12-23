@@ -321,6 +321,11 @@ stats) is shared by all leagues.
   short on money can set most mid-level bids; player-level numbers stay in gitignored `.horizon/`). Shown on the week plan's bid chip. **Not
   modelled:** the bid's cost in the plan's objective (no FPTS-per-$ rate to defend), losing bids, a rival with money who
   has never bid (ceiling 0).
+  **FAAB is the small lever** (chained plans + season sim, Courtside week 9, 2026-12-23; `.horizon/faab-streaming-2026-12-23/`): every
+  claim the plans make to the season's end is on an uncontested, free player, and those are worth +12 title / +13 playoff points over
+  no claims (range +9..+15 title on STREAM_CAPTURE's 90%). Weeks 19-21 carry most of the title part. Money adds about +0 title for a
+  29 FP/g player, +2..+4 for a 33+ one; holding it for the playoffs does not beat spending it when such a player is dropped.
+  $20+ claims this season: 33 FP/g in the 10 games before, 27.8 after (n=6).
 - **Schedule.** `[[week start, opponent abbreviation], ...]`; a week ends the day before the next
   starts (last week: 7 days). `LeagueConfig.weeks()` (in `to_dict()`) gives each week's start,
   end, `days` (Courtside weeks 7 and 17 are 14) and `playoffs` (from `playoffs.first_week`); every
