@@ -108,13 +108,32 @@ def record(state, sent, today):
     return {'last': today.isoformat(), 'players': players}
 
 
+def absence(left_team, back, upcoming):
+    """How long the teammate is gone, for the push. back: ESPN's return date (or the reported one over it), None if it
+    gives none. upcoming: his team's game dates after the alert's game, oldest first."""
+    if left_team:
+        return 'left team'
+    if not back:
+        return ''
+    if not upcoming or back > upcoming[-1]:
+        return 'out for season'
+    games = sum(d < back for d in upcoming)
+    if not games:
+        return f'may be back {upcoming[0]:%b} {upcoming[0].day}'
+    return f"out until {back:%b} {back.day}, {games} game{'s' if games > 1 else ''}"
+
+
 def message(sent, names):
-    """(title, body) per Pharos's push rules."""
+    """(title, body), the owner's wording (2026-12-23): the name heads the push, the numbers and the absence follow."""
+    name = names.get(sent[0]['player_id'], sent[0]['player_id'])
     def one(f):
         who = names.get(f['causes'][0], 'a teammate')
-        return f"{names.get(f['player_id'], f['player_id'])} ~{f['exp_fpts']:.0f} pts, {f['recent']:.0f} min without {who}"
-    title = 'Free agent has a bigger role' if len(sent) == 1 else f'{len(sent)} free agents have bigger roles'
-    return title, ' · '.join(one(f) for f in sent)
+        gone = f" ({f['absence']})" if f.get('absence') else ''
+        return f"~{f['exp_fpts']:.0f} pts, {f['recent']:.0f} min without {who}{gone}"
+    if len(sent) == 1:
+        return f'{name} heating up', one(sent[0])
+    return (f'{name} + {len(sent) - 1} heating up',
+            ' · '.join(f"{names.get(f['player_id'], f['player_id'])} {one(f)}" for f in sent))
 
 
 def _load_state():
@@ -184,7 +203,11 @@ def live(lg, today, rostered=None):
         return still_out(left, listed, None if left or nxt is None else model.p_out(pid, f['team'], nxt, 1, ctx))
     for f in found.values():
         f['causes'] = [q for q in f['causes'] if stays_out(q, f)]
-    found = sorted((f for f in found.values() if f['causes']), key=lambda f: -f['exp_fpts'])
+        if f['causes']:
+            q = f['causes'][0]
+            f['absence'] = absence(model.roster.get(q) != f['team'], (ctx['reports'].get(q) or {}).get('return_date'),
+                                   sorted(d for d in model.schedule(f['team']) if d > f['day']))
+    found =sorted((f for f in found.values() if f['causes']), key=lambda f: -f['exp_fpts'])
     return found, {pid: p.name for pid, p in players.items()}
 
 

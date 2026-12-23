@@ -14,6 +14,10 @@ amount; the bar is set by how often it fires. Points leagues with daily lineups 
 - **Bar**: estimate >= `BAR` 0.95 x the projection of the player ranked teams x starting slots (Courtside: 126th,
   ~31 FPTS/g). Raise BAR for fewer pushes.
 - **No spam**: one push a day, 3 names, the same player not again for 14 days, 8am-11pm only.
+- **Wording** (owner 2026-12-23): `<name> heating up` / `~31 pts, 39 min without <teammate> (out until Jan 4, 2 games)`.
+  ESPN's date (or the reported one) and the team's games missed before it; `may be back <next game>` when it falls on
+  or before the next game, else `left team`, `out for season`, or nothing without a date. This season 10 of 14 replayed
+  pushes were all `may be back`; dropping those would give 8 pushes, 1.1 a week (not done: owner not asked yet).
 
 ## Frequency
 
