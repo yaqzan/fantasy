@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from peewee import CharField, FloatField, DateTimeField, IntegerField, DateField, ForeignKeyField, CompositeKey, BooleanField, TextField
+from peewee import CharField, DoubleField, FloatField, DateTimeField, IntegerField, DateField, ForeignKeyField, CompositeKey, BooleanField, TextField
 from peewee import MySQLDatabase, Model
 from fileHelper import date_to_string
 from fantasy_config import DB_NAME, DB_CONFIGS
@@ -165,6 +165,7 @@ class FantasyTeam(BaseModel):
     adds_used = IntegerField(null=True)
     season_adds = IntegerField(null=True)   # pickups this season by the platform's count (Yahoo number_of_moves)
     adds_week = IntegerField(null=True)
+    pickup_rate = DoubleField(null=True)   # pickups a week to expect, recent weeks weighed more (waiver_bids.pickup_rates)
     # FAAB left and waiver priority (1 = first), from the platform's hourly sync; None = not synced / not shown.
     faab_balance = IntegerField(null=True)
     waiver_priority = IntegerField(null=True)

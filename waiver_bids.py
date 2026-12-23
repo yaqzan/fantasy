@@ -16,6 +16,8 @@ from datetime import date, timedelta
 from fantasy_database import FantasyTeam, GameLine, Player, WaiverBid
 from game_log import season_label
 
+RATE_HALF_LIFE = 2   # pickup rate: a week counts half as much this many weeks later
+RATE_PRIOR = 1       # weeks of the league's mean rate mixed in
 SIMILAR_FPG = 1.0   # a comparable player: FP/g at his claim no more than this above the target's now
 MIN_GAMES = 5       # games before a claim for its FP/g to count
 
@@ -36,6 +38,20 @@ def store(league, bids, match, apply):
             WaiverBid.create(league=league.id, team=b['team'],
                              team_name=b['team'].name if b['team'] else b.get('team_name', ''),
                              player=player.id if player else None, player_name=b['player'], bid=b['bid'], day=b['day'])
+
+
+def pickup_rates(team_ids, adds, weeks, today):
+    """{team id: pickups a week to expect} from this season's adds [(team id, day)] over the finished fantasy weeks
+    (LeagueConfig.weeks()): recent weeks weigh more, one week of the league's mean mixed in. {} before a week ends.
+    Predicting next week's pickups this beat the season average (lineup-optimizer.md "Pickup rates")."""
+    done = [(date.fromisoformat(w['start']), date.fromisoformat(w['end']), w['days']) for w in weeks
+            if date.fromisoformat(w['end']) < today]
+    if not done or not team_ids:
+        return {}
+    per_week = {t: [sum(1 for who, d in adds if who == t and s <= d <= e) * 7 / n for s, e, n in done] for t in team_ids}
+    mean = sum(sum(r) / len(r) for r in per_week.values()) / len(per_week)
+    w = [0.5 ** ((len(done) - 1 - k) / RATE_HALF_LIFE) for k in range(len(done))]
+    return {t: (sum(a * b for a, b in zip(w, r)) + RATE_PRIOR * mean) / (sum(w) + RATE_PRIOR) for t, r in per_week.items()}
 
 
 def _fpg_at(lines, weights, day):

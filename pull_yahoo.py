@@ -314,6 +314,20 @@ def parse_bids(root):
     return out
 
 
+def parse_adds(root):
+    """[(team_id, ET day)] for every successful pickup, free agent or waivers, in /league/<key>/transactions;type=add."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    out = []
+    for tx in root.iter(f"{{{NS['y']}}}transaction"):
+        if _text(tx, 'y:status') != 'successful':
+            continue
+        day = datetime.fromtimestamp(int(_text(tx, 'y:timestamp')), ZoneInfo('America/New_York')).date()
+        out += [(_text(p, 'y:transaction_data/y:destination_team_key').rsplit('.t.', 1)[-1], day)
+                for p in tx.findall('y:players/y:player', NS) if _text(p, 'y:transaction_data/y:type') == 'add']
+    return out
+
+
 def parse_scoreboard(root):
     """[{week, status, teams: [(team_id, points or None)], winner: team_id or None, tied}] per matchup from
     /league/<key>/scoreboard;week=N. status: preevent / midevent / postevent (final)."""
@@ -470,6 +484,7 @@ def sync_my_team(league, ttl=60):
 
 def sync(yahoo_league, apply):
     import waiver_bids
+    from daily_leaders import nba_today
     from fantasy_database import DB, FantasyTeam, FantasyTeamPlayer, LeaguePlayerFlag, Player
     from fantasy_team_helper import set_league_flags, league_team_ids
     from leagues import list_leagues, sync_rules
@@ -594,8 +609,14 @@ def sync(yahoo_league, apply):
             print(f'  flagged undroppable here but not on Yahoo (kept, yours): {", ".join(sorted(kept)[:10])}')
         changes += position_changes + undroppable_adds
     teams_by_yahoo = {t.platform_team_id: t for t in FantasyTeam.select().where(FantasyTeam.league == league.id)}
-    waiver_bids.store(league, [dict(b, team=teams_by_yahoo.get(b['team_id'])) for b in parse_bids(fetch(f'league/{key}/transactions;type=add'))],
-               ours, apply)
+    log = fetch(f'league/{key}/transactions;type=add')
+    waiver_bids.store(league, [dict(b, team=teams_by_yahoo.get(b['team_id'])) for b in parse_bids(log)], ours, apply)
+    rates = waiver_bids.pickup_rates([i for i in teams_by_yahoo if i], parse_adds(log), league.weeks(), nba_today())
+    for tid, team in teams_by_yahoo.items():
+        rate = round(rates[tid], 3) if tid in rates else None   # None before a week ends: never last season's
+        if apply and team.pickup_rate != rate:
+            team.pickup_rate = rate
+            team.save()
     sync_results(league, key, int(settings_root.findtext('.//y:current_week', namespaces=NS)), apply)
     if unmatched:
         print(f'  {len(unmatched)} Yahoo names with no NBA player here: {", ".join(sorted(unmatched)[:12])}'

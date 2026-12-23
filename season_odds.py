@@ -1,9 +1,10 @@
 """Season odds for a head-to-head points league (league_rules 'season_odds'): playoff and title chances for every team from where the season stands,
 and what a trade does to them. The offer board (trade_board.py) ranks trades by it. Read-only.
 
-Strength = the app's weekly model (lineup_optimizer.Week, today's rosters, no claims) x the team's real/model ratio. The model
-assumes perfect lineups, so real scores run a little under it and an inactive manager far under (leagues.md "Courtside playoffs");
-the ratio (real FPTS per day over the finished weeks / model FPTS per day over the regular weeks left) is shrunk halfway to the
+Strength = the app's weekly model (lineup_optimizer.Week, today's rosters, no claims) x the team's real/model ratio, plus what
+its own expected pickups add (claim_planner.expected_claims x CLAIM_FPTS). The model assumes perfect lineups, so real scores
+run a little under it and an inactive manager far under (leagues.md "Courtside playoffs"); the ratio (real FPTS per day over
+the finished weeks, less what its pickups added, / model FPTS per day over the regular weeks left) is shrunk halfway to the
 league median. A team holds only what the league allows (`held`): `roster.size` active spots plus the IL spots for
 players out that week, so a returning player costs a bench spot (the week under way is the platform's own roster).
 Each week is normal around that mean with the model's variance x NOISE_X^2, plus one per-season draw per team
@@ -55,6 +56,7 @@ def _scoreboards(lg, last_week):
 class SeasonOdds:
     def __init__(self, lg, log=print):
         import lineup_optimizer as lo
+        from claim_planner import CLAIM_FPTS, expected_claims
         from fantasy_database import FantasyTeam
         if lg.missing('season_odds'):
             raise Unsupported(lg.missing('season_odds'))
@@ -105,10 +107,18 @@ class SeasonOdds:
         self.mw = {w: {t: self.team_week(w, t, self.rosters[t]) for t in self.teams} for w in self.wk}
         reg = [w for w in self.future if w not in live] or self.future
         model_day = {t: np.mean([self.mw[w][t][0] / self.weeks[w]['days'] for w in reg]) for t in self.teams}
-        raw = np.array([np.mean(per_day[t]) / model_day[t] if per_day[t] and model_day[t] else 1.0 for t in self.teams])
+        # the finished weeks' scores include what their pickups added: take it out, or the pickups added below count twice
+        past = {t.abv: (t.season_adds or 0) - (0 if t.adds_week in done else t.adds_used or 0)   # not this week's
+                for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)}
+        days = max(sum(self.weeks[w]['days'] for w in done), 1)
+        raw = np.array([(np.mean(per_day[t]) - past[t] * CLAIM_FPTS / days) / model_day[t]
+                        if per_day[t] and model_day[t] else 1.0 for t in self.teams])
         med = float(np.median(raw))
         self.ratio = med + SHRINK * (raw - med)
         self.raw_ratio = raw
+        self.pickups = {w: {t: CLAIM_FPTS * expected_claims(lg, t, date.fromisoformat(self.weeks[w]['start']),
+                                                            date.fromisoformat(self.weeks[w]['end']), today)
+                            for t in self.teams} for w in self.wk}
 
     def held(self, w, players, size):
         """`players` cut to what a team can hold in week w: `size` active spots, plus the league's IL spots for players
@@ -158,13 +168,14 @@ class SeasonOdds:
         def score(w, who):
             mean = np.array([mw[w][t][0] for t in self.teams])
             sd = np.sqrt([max(mw[w][t][1], 0.0) for t in self.teams]) * NOISE_X
+            picked = np.array([self.pickups[w][t] for t in self.teams])   # actual FPTS already: no ratio on them
             if w in self.so_far:   # the played part is real; only the rest is projected
                 done = np.array([self.so_far[w][t] for t in self.teams])
                 rem = np.maximum(mean - done, 0.0)
-                mu = done[who] + rem[who] * r[who] * eff[rows, who]
+                mu = done[who] + rem[who] * r[who] * eff[rows, who] + picked[who]
                 s = sd[who] * np.sqrt(np.clip(rem[who] / np.maximum(mean[who], 1e-9), 0, 1))
             else:
-                mu, s = mean[who] * r[who] * eff[rows, who], sd[who]
+                mu, s = mean[who] * r[who] * eff[rows, who] + picked[who], sd[who]
             return mu + rng.normal(0, 1, sims) * s
 
         wins, pf = np.tile(self.W, (sims, 1)), np.tile(self.PF, (sims, 1))

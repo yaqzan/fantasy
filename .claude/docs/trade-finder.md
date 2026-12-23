@@ -152,10 +152,13 @@ sent from a search keeps its row on the board.
   are answered, refit the league bar from `sent_share` + status. ✕ on an Offered row is the only way to record a no; clicking
   Offered again (back to open) wipes it. The two rejections from before tracking (sent Dec 8) were backfilled (the Crash one at
   0.10, the bar it passed when sent; `sent_market.backfill` says how).
-- **Pickups in the season view (checked 2026-12-23):** no team claims in the simulated weeks. Streaming history enters
-  only through the real/model ratio (correlation .65 with season adds across 14 Courtside teams; teams with 15+ adds mean
-  .99, the rest .84), and `SHRINK` halves it, so dormant teams read stronger than they have played. `week_stakes`
-  (claim_planner) is lopsided: my later weeks get every claim at `STREAM_GAIN_PER_CLAIM`, the opponent none.
+- **Pickups in the season view (2026-12-23; lineup-optimizer.md "Pickup rates"):** every team, mine included, adds its
+  expected pickups x `CLAIM_FPTS` to each week left (actual FPTS, so no ratio or injury noise on them; `SeasonOdds.pickups`).
+  What the finished weeks' pickups added (`season_adds` less this week's `adds_used`, x 18, over those weeks' days) comes
+  out of their scores before the real/model ratio,
+  so they are not counted twice and `SHRINK` no longer flattens pickup habits. Finished weeks can't tell this from the old
+  way (next week's score against the league, RMSE 183.2 -> 181.1 shrunk, 142.3 -> 143.2 unshrunk); built on the owner's ask. Courtside that
+  day: title and playoff odds moved under 3 points for every team (mine .125 -> .138 title, .75 -> .78 playoffs; the median raw ratio reads .93).
 - **Ranking**: `season_odds.SeasonOdds` (`league.missing('season_odds')`: points, playoffs, platform scoreboards, so
   Yahoo today): 40k seasons from Yahoo's scoreboards (record, points for,
   schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded

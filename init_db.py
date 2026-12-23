@@ -9,7 +9,7 @@ or overwritten. An install from before leagues existed (teams with no league, a 
 import json
 import os
 
-from peewee import MySQLDatabase, IntegerField, CharField, TextField, BooleanField, DateField, DateTimeField, FloatField
+from peewee import MySQLDatabase, IntegerField, CharField, TextField, BooleanField, DateField, DateTimeField, DoubleField, FloatField
 
 from fantasy_config import DB_NAME, DB_CONFIGS
 
@@ -57,6 +57,8 @@ def upgrade_schema(DB):
         ops.append(migrator.add_column('fantasy_teams', 'adds_week', IntegerField(null=True)))
     if 'season_adds' not in team_cols:
         ops.append(migrator.add_column('fantasy_teams', 'season_adds', IntegerField(null=True)))
+    if 'pickup_rate' not in team_cols:
+        ops.append(migrator.add_column('fantasy_teams', 'pickup_rate', DoubleField(null=True)))
     if 'rotation_picks' in DB.get_tables() and 'rate_pct' not in {c.name for c in DB.get_columns('rotation_picks')}:
         ops.append(migrator.add_column('rotation_picks', 'rate_pct', FloatField(null=True)))
     for col in ('opp_week', 'week_mif'):

@@ -103,9 +103,18 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
 
 **Shown win chance and points are what to expect** (`realistic`, owner 2026-12-21): the plan's IL moves and drops count
 in full, its claims' gain at `STREAM_CAPTURE` .71 (what claims really delivered of their promise), and the opponent gets
-`RIVAL_CLAIM_FPTS` 18 per pickup still expected of him (`rival_claims`: his season rate x days left, capped by the
-claims he has left; Yahoo `number_of_moves` -> `fantasy_teams.season_adds`). Moves are still chosen by the judge. The scoreboard above the card counts no rival
+`CLAIM_FPTS` 18 per pickup still expected of them ("Pickup rates" below). Moves are still chosen by the judge. The scoreboard above the card counts no rival
 pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as is"). Re-measure both: `.horizon/courtside-standings-2026-12-08/streaming_capture.py`.
+
+**Pickup rates (owner 2026-12-23: "project based on their history of streaming, ie who streams and how often").**
+`fantasy_teams.pickup_rate` = pickups a week to expect, from Yahoo's dated adds over finished fantasy weeks
+(`waiver_bids.pickup_rates`, written by the hourly `pull_yahoo.py sync`): weeks half as heavy 2 weeks on, one week of the
+league mean mixed in (so a team with none still reads ~0.4; 0 before a week finishes). `claim_planner.expected_claims`
+(rate x days left, at most the claims left) x `CLAIM_FPTS` 18 (net realised gain per claim over the rest of its week,
+177 claims: 18.1; per-team values too noisy to use) is used for the opponent this week, for **both** sides in the later
+weeks of the stakes (mine too: my history, not every claim), and in the season view (trade-finder.md).
+Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in sample): MSE season average 2.71, this 2.09
+(MAE 1.23 both). `.horizon/pickup-rate-2026-12-23/backtest.py`.
 
 - **Rules encoded (owner-confirmed):** adds cost the week's claims, drops and IL moves are free (but a drop gives up
   his keep value, below). A dropped player is
@@ -152,8 +161,8 @@ pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as i
   `week_plan` solves with the default keep weights, reads the stakes off that plan (`week_stakes`), and, when any ratio moves
   more than 5%, solves again with keep week k weighted `KEEP_WEEK_WEIGHTS[k] x r_k`. m = `win_slope` (normal density at the
   projected margin / (SD_SCALE x sd), dP(win)/dFPTS); this week's m0 from the judged plan; a keep week's from my plan's end
-  roster (Week.team, no claims) + `STREAM_GAIN_PER_CLAIM` 16 x its claims (the plans' own ~80 for 5) against its scheduled
-  opponent (a 2-week matchup's margin is both weeks). A week with no opponent in the schedule (Courtside's playoff weeks
+  roster (Week.team, no claims) + its expected pickups ("Pickup rates") against its scheduled
+  opponent's the same (a 2-week matchup's margin is both weeks); m0 uses this week's margin as the card shows it. A week with no opponent in the schedule (Courtside's playoff weeks
   19-21) keeps ratio 1: how to weight playoff weeks is the owner's call, not made. r_k = m_k / max(m0, m_coin / 4), clipped
   `STAKE_BOUNDS` (0.25, 4); m_coin = this week's slope at a coin flip over its REMAINING days, so in a decided week the boost
   tapers as the week runs out (a coin-flip next week: x4 on day 1, ~x1.5 on the last day; the backtest ran exactly this).
@@ -162,6 +171,9 @@ pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as i
   a second solve). Each week is still its own plan (claims reset, the next-week card
   continues from the end roster); the Nov 8 attempt that judged candidates on next week's P(win) (removed: it picked Hayes
   over Wagler on a figure next week's own plan erased) differs: this only reweights the keep value inside one ILP.
+  The backtest below gave only my side claims (16 FPTS each) and none to opponents; adding both sides' pickups
+  (2026-12-23) is **not** backtested for wins (its sim has no opponent streaming). That day's Courtside plan made the same
+  moves; later weeks' ratios fell (.82 -> .76, .69 -> .59).
   **Backtest** (`.horizon/opp-aware/driver/sim.py`, real 2023-26 game logs, 14 snake-drafted teams, round robin, opponents
   x1.15 so the baseline wins 59%, re-planned every morning, 588 paired 6-week trials): +1.22 wins per 100 weeks (CI
   +0.57..+1.90), FPTS +0.5; opponents spread x lognormal(0, 0.15) (inactive / strong managers, Courtside-like): +1.45 (CI

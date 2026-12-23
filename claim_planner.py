@@ -990,11 +990,9 @@ ASSUMPTIONS = [
 # ---------------------------------------------------------------- stakes: how much a point matters in each week
 
 STAKE_BOUNDS = (0.25, 4.0)     # r_k clipped here: a decided week hands its claims on, but never sells the season for one week
-# Share of a claim's projected gain that lands, and what another manager's claim really added (FPTS, net of his drop): Courtside
-# 2026-27 through Dec 20, 166 claims: .71 (90% .55-.87) and 18.5 (143 not mine). .horizon/courtside-standings-2026-12-08/streaming_capture.py
+# Share of a claim's projected gain that lands: Courtside 2026-27 through Dec 20, 166 claims: .71 (90% .55-.87). .horizon/courtside-standings-2026-12-08/streaming_capture.py
 STREAM_CAPTURE = 0.71
-RIVAL_CLAIM_FPTS = 18.0
-STREAM_GAIN_PER_CLAIM = 16.0   # FPTS a claim adds to a week's projection (the plans' own gain, ~80 for 5 claims, 2026-12-10)
+CLAIM_FPTS = 18.0   # what a pickup really adds (net of the drop) over the rest of its week, any team (177 claims, 2026-12-23: 18.1)
 
 
 def win_slope(lead, var):
@@ -1018,9 +1016,10 @@ def stake_ratios(m0, ms, bounds=STAKE_BOUNDS, m_coin=None):
     return [hi if m0 <= 0 else float(min(max(m / m0, lo), hi)) for m in ms]
 
 
-def week_stakes(lg, suffix, this_lead, this_var, roster, il, start):
+def week_stakes(lg, suffix, this_lead, this_var, roster, il, start, today):
     """The stakes of this week and the keep weeks. this_lead / this_var: the judged plan's margin over the opponent.
-    Each keep week: my roster's no-claims projection (Week.team) + STREAM_GAIN_PER_CLAIM x its claims, against its
+    Each keep week: both rosters' no-claims projections (Week.team) + CLAIM_FPTS x the pickups each side is expected to
+    make (expected_claims), against its
     scheduled opponent (Week.opponent), over the whole matchup (a 2-week matchup's margin is two weeks'). A week with
     no opponent (Courtside's playoff weeks have none in the schedule) keeps ratio 1: the default weights. `start`: this week's first day. Returns {'m0', 'weeks', 'ratios'}."""
     import lineup_optimizer as lo
@@ -1042,42 +1041,49 @@ def week_stakes(lg, suffix, this_lead, this_var, roster, il, start):
             out.append({'week_start': ws.isoformat(), 'opponent': opp})
             ms.append(None)
             continue
-        weeks_long = ((we - ws).days + 1) / 7
-        gain = STREAM_GAIN_PER_CLAIM * lg.claims_per_week * round(weeks_long)
-        lead, var = mine[0] + gain - theirs['FPTS'][0], mine[1] + theirs['FPTS'][1]
-        m = win_slope(lead, var)
+        points = mine[0] + CLAIM_FPTS * expected_claims(lg, lg.my_team, ws, we, today)
+        against = theirs['FPTS'][0] + CLAIM_FPTS * expected_claims(lg, opp, ws, we, today)
+        m = win_slope(points - against, mine[1] + theirs['FPTS'][1])
         ms.append(m)
-        p = category_win_chances({'FPTS': (mine[0] + gain, mine[1])}, {'FPTS': theirs['FPTS']}, lg)['FPTS']
+        p = category_win_chances({'FPTS': (points, mine[1])}, {'FPTS': (against, theirs['FPTS'][1])}, lg)['FPTS']
         out.append({'week_start': ws.isoformat(), 'week_end': we.isoformat(), 'opponent': label, 'abv': opp,
-                    'points': round(mine[0] + gain, 1), 'opponent_points': round(theirs['FPTS'][0], 1), 'win_chance': round(p, 4)})
+                    'points': round(points, 1), 'opponent_points': round(against, 1), 'win_chance': round(p, 4)})
     ratios = [1.0 if m is None else r for m, r in zip(ms, stake_ratios(m0, [m or 0.0 for m in ms], m_coin=m_coin))]
     for w, r in zip(out, ratios):
         w['ratio'] = round(r, 2)
     return {'m0': m0, 'weeks': out, 'ratios': ratios}
 
 
-def rival_claims(lg, abv, week_start, week_end, today):
-    """Pickups the opponent should still make this week: his season rate (platform count / weeks played) over the days left, at
-    most what his weekly limit leaves him. 0 when the platform gives no count."""
+def expected_claims(lg, abv, week_start, week_end, today):
+    """Pickups team `abv` should still make in this matchup: its own rate (fantasy_teams.pickup_rate) over the days left,
+    at most what the weekly limit leaves it. 0 with no rate (not synced, or no week finished yet)."""
     from fantasy_team_helper import claims_left, get_team_by_abv
     team = get_team_by_abv(lg, abv) if abv else None
-    if team is None or not team.season_adds:
-        return 0.0
-    played = max((today - date.fromisoformat(lg.schedule[0][0])).days / 7, 1.0)
     days = (week_end - max(week_start, today)).days + 1
-    return min(team.season_adds / played * days / 7, claims_left(lg, week_start, abv))
+    if team is None or not team.pickup_rate or days <= 0:
+        return 0.0
+    return min(team.pickup_rate * days / 7, claims_left(lg, week_start, abv))   # one limit a matchup, as the plan counts
 
 
 def realistic(lg, inst, none, no_claims, judged, rival):
     """{'now', 'plan': (points, win chance), 'opponent_points'}: what to expect rather than the best case. The plan's IL moves
-    and drops count in full, its claims at STREAM_CAPTURE; the opponent gets RIVAL_CLAIM_FPTS per claim he should still make."""
+    and drops count in full, its claims at STREAM_CAPTURE; the opponent gets CLAIM_FPTS per claim he should still make."""
     from player_stats import category_win_chances
-    theirs = inst.opp_mean + rival * RIVAL_CLAIM_FPTS
+    theirs = inst.opp_mean + rival * CLAIM_FPTS
 
     def side(points, var):
         return points, category_win_chances({'FPTS': (points, var)}, {'FPTS': (theirs, inst.opp_var)}, lg)['FPTS']
     points = no_claims['fpts'] + STREAM_CAPTURE * (judged['fpts'] - no_claims['fpts'])
     return {'now': side(none['fpts'], none['var']), 'plan': side(points, judged['var']), 'opponent_points': theirs}
+
+
+def _without_claims(inst, week, plan, judged):
+    """The judge on the best plan with no adds (`judged` itself when `plan` adds nobody)."""
+    if not any(m['type'] == 'add' for m in plan.moves):
+        return judged
+    idle = copy.copy(inst)
+    idle.claims_left = 0
+    return score_judge(idle, solve(idle, positions=any(s != 'UTIL' for s in inst.slots)), week)
 
 
 def unsupported_reason(lg, week_start, week_end):
@@ -1142,11 +1148,16 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
         return {'supported': False, 'reason': 'No days left in this week.'}
     plan = solve(inst, positions=any(s != 'UTIL' for s in inst.slots))
     judged = score_judge(inst, plan, week)
+    import daily_leaders
+    today = daily_leaders.nba_today()
+    rival = expected_claims(lg, opponent, week.week_start, week.week_end, today)
     stake = None
     if stakes:
         try:
-            stake = week_stakes(lg, suffix, judged['fpts'] - inst.opp_mean, judged['var'] + inst.opp_var,
-                                *end_state(*(roster_il or lo._active_roster(lg)), plan.moves), week.week_start)
+            # this week's margin as the card shows it (realistic): my claims partly land, the opponent makes theirs
+            lead = realistic(lg, inst, judged, _without_claims(inst, week, plan, judged), judged, rival)
+            stake = week_stakes(lg, suffix, lead['plan'][0] - lead['opponent_points'], judged['var'] + inst.opp_var,
+                                *end_state(*(roster_il or lo._active_roster(lg)), plan.moves), week.week_start, today)
         except Exception as e:   # never block the plan on it: the default weights stand
             inst.notes.append(f'stakes failed ({e}): default keep weights')
         if stake and any(abs(r - 1) > 0.05 for r in stake['ratios']):
@@ -1155,15 +1166,8 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
             plan = solve(inst, positions=any(s != 'UTIL' for s in inst.slots))
             judged = score_judge(inst, plan, week)
     none = score_judge(inst, Plan(), week)
-    no_claims = judged
-    if any(m['type'] == 'add' for m in plan.moves):
-        idle = copy.copy(inst)
-        idle.claims_left = 0
-        no_claims = score_judge(idle, solve(idle, positions=any(s != 'UTIL' for s in inst.slots)), week)
-    import daily_leaders
-    rival = rival_claims(lg, opponent, week.week_start, week.week_end, daily_leaders.nba_today())
-    real = realistic(lg, inst, none, no_claims, judged, rival)
-    today_iso = daily_leaders.nba_today().isoformat()   # a week not started yet has no "today": its first day is just a day
+    real = realistic(lg, inst, none, _without_claims(inst, week, plan, judged), judged, rival)
+    today_iso = today.isoformat()   # a week not started yet has no "today": its first day is just a day
     import waiver_bids
     bids = waiver_bids.prices(lg, [m['player'] for m in plan.moves if m['type'] == 'add' and m['player'] in inst.contested])
     days, n_add = [], 0
