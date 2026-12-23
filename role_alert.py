@@ -131,8 +131,8 @@ def message(sent, names):
         gone = f" ({f['absence']})" if f.get('absence') else ''
         return f"~{f['exp_fpts']:.0f} pts, {f['recent']:.0f} min without {who}{gone}"
     if len(sent) == 1:
-        return f'{name} heating up', one(sent[0])
-    return (f'{name} + {len(sent) - 1} heating up',
+        return f'{name} stepping up', one(sent[0])
+    return (f'{name} + {len(sent) - 1} stepping up',
             ' · '.join(f"{names.get(f['player_id'], f['player_id'])} {one(f)}" for f in sent))
 
 
