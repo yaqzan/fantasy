@@ -21,7 +21,7 @@ a switcher in the header moves between them. Mine runs at [fantasy.yaqzan.dev](h
 - Daily Leaders: every stat line of the day, live from ESPN (refetched every 5 min while games are on, page open or not), ranked by the league's scoring, your players highlighted
 - Fantrax league sync via `fantrax_client.py`
 - Serves the built React frontend at `/` and `/fantasy/*`
-- Frontend and API on one origin; `FANTASY_CORS_ORIGINS` only for a split setup
+- Frontend and API on one origin; `FANTASY_CORS_ORIGINS` only for the dev server or a split setup
 
 ### Frontend (React)
 Five tabs (a bottom bar on phones): **Tonight** (who to start on a crowded day, tonight's minutes and pickups),
@@ -146,7 +146,8 @@ The backend is available at `http://127.0.0.1:5001` (health check at `/health`).
 2. `npm install`
 3. `npm start`
 
-The frontend is available at `http://localhost:3000`.
+The frontend is available at `http://localhost:3001`. Set `FANTASY_CORS_ORIGINS=http://localhost:3001` in
+`.env`, or the API refuses every POST, PUT and DELETE the dev server sends.
 
 ## API Endpoints
 
@@ -227,12 +228,12 @@ in `player_stats.load_player_stats` and an entry in `leagues.CATEGORY_CATALOG`.
    `fantasy_config.py` are correct.
 2. **NBA API timeouts/hangs**: upgrade `nba_api` first (`pip install --upgrade nba_api`) —
    `stats.nba.com` frequently rejects older clients outright rather than returning a clean error.
-3. **CORS errors** (split setup only): add the frontend's origin to `FANTASY_CORS_ORIGINS` in `.env`.
+3. **CORS errors** (the dev server or a split setup): add the frontend's origin to `FANTASY_CORS_ORIGINS` in `.env`.
 4. **Missing Dependencies**: `pip install -r requirements.txt` (root, for ingest scripts) and
    `pip install -r backend/requirements.txt` (for the API server), plus `npm install` in `frontend/`.
 
 ### Development Tips
-- Backend runs on port 5001, frontend on port 3000
+- Backend runs on port 5001, the dev server on port 3001
 - Check browser console and terminal for error messages
 - Use React Developer Tools for component debugging
 

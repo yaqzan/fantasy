@@ -32,10 +32,12 @@ from daily_leaders import NBA_TZ, lines_today
 
 app = Flask(__name__, static_folder=None)  # /static/* belongs to the React build (serve_frontend)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024   # the largest real write, League settings, is under 10 KB
+PORT = os.getenv('FANTASY_PORT', '5001')
+# Extra browser origins allowed to call the API (comma-separated, from .env); none by default.
+CORS_ORIGINS = [o.strip() for o in os.getenv("FANTASY_CORS_ORIGINS", "").split(",") if o.strip()]
 CORS(app, resources={
     r"/*": {
-        # Extra browser origins allowed to call the API (comma-separated, from .env).
-        "origins": [o.strip() for o in os.getenv("FANTASY_CORS_ORIGINS", "http://localhost:3001").split(",") if o.strip()],
+        "origins": CORS_ORIGINS,
         "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         "allow_headers": ["Content-Type", "X-League"]
     }
@@ -43,18 +45,29 @@ CORS(app, resources={
 
 
 PUBLIC_WRITES = {'/api/roster-sync', '/api/calculate-zscores', '/api/calculate-auction-values'}   # no stored change a visitor could abuse
+OWNER_HOSTS = (f'127.0.0.1:{PORT}', f'localhost:{PORT}')
+
+
+def _via_tunnel():
+    """Cloudflare stamps every request through the tunnel with Cf-* headers (X-Forwarded-For too)."""
+    return bool(request.headers.get('Cf-Ray') or request.headers.get('Cf-Connecting-Ip')
+                or request.headers.get('X-Forwarded-For')) or request.remote_addr not in ('127.0.0.1', '::1')
 
 
 @app.before_request
 def _public_site_is_read_only():
-    """The site is public with no login: a write that arrives through the tunnel (Cloudflare stamps every such request
-    with Cf-* headers; X-Forwarded-For too) is refused, except PUBLIC_WRITES. Edits are made on this machine at
-    http://127.0.0.1:5001. Every write is logged with the visitor's IP and body, refused or not."""
+    """The site is public with no login: a write that arrives through the tunnel is refused, except PUBLIC_WRITES from
+    the site's own pages. Edits are made on this machine at http://127.0.0.1:5001; Host and Origin are checked so that
+    another website open in a browser here cannot write as the owner (cross-site request, DNS rebinding). A script
+    sends no Origin. Every write is logged with the visitor's IP and body, refused or not."""
     if request.method in ('GET', 'HEAD', 'OPTIONS'):
         return None
-    via_tunnel = bool(request.headers.get('Cf-Ray') or request.headers.get('Cf-Connecting-Ip')
-                      or request.headers.get('X-Forwarded-For')) or request.remote_addr not in ('127.0.0.1', '::1')
-    allowed = not via_tunnel or request.path in PUBLIC_WRITES
+    origin = request.headers.get('Origin')
+    if _via_tunnel():
+        allowed = request.path in PUBLIC_WRITES and origin in (None, f'https://{request.host}', f'http://{request.host}')
+    else:
+        allowed = request.host in OWNER_HOSTS and (
+            origin is None or origin in [f'http://{h}' for h in OWNER_HOSTS] + CORS_ORIGINS)
     if request.path not in PUBLIC_WRITES or not allowed:
         who = request.headers.get('Cf-Connecting-Ip') or request.remote_addr
         body = '<unread>'
@@ -65,6 +78,17 @@ def _public_site_is_read_only():
     if not allowed:
         return jsonify({'error': 'This site is read-only for visitors.'}), 403
     return None
+
+
+@app.after_request
+def _security_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    response.headers['Content-Security-Policy'] = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+    if _via_tunnel():
+        response.headers['Strict-Transport-Security'] = 'max-age=31536000'
+    return response
 
 
 @app.route('/health', methods=['GET'])
@@ -1187,5 +1211,5 @@ def serve_frontend(path):
 if __name__ == '__main__':
     # Loopback by default; set FANTASY_HOST to expose it. Never combine FLASK_DEBUG=1 with a
     # non-loopback host: the Werkzeug debugger runs arbitrary code for anyone who can reach it.
-    app.run(host=os.getenv('FANTASY_HOST', '127.0.0.1'), port=int(os.getenv('FANTASY_PORT', '5001')),
+    app.run(host=os.getenv('FANTASY_HOST', '127.0.0.1'), port=int(PORT),
             debug=os.getenv('FLASK_DEBUG') == '1')

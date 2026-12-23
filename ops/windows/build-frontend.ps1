@@ -36,14 +36,17 @@ foreach ($dir in $next, $old) {
 }
 
 $savedBuildPath = $env:BUILD_PATH
+$savedSourcemap = $env:GENERATE_SOURCEMAP
 $code = 1   # stays 1 if npm cannot be started
 try {
     $env:BUILD_PATH = 'build-next'
+    $env:GENERATE_SOURCEMAP = 'false'
     npm.cmd --prefix $frontend run build
     $code = $LASTEXITCODE
 }
 finally {
     $env:BUILD_PATH = $savedBuildPath
+    $env:GENERATE_SOURCEMAP = $savedSourcemap
 }
 if ($code -ne 0) { Stop-Build "build failed (exit $code); the live build is unchanged" }
 if (-not (Test-Path (Join-Path $next 'index.html'))) { Stop-Build "no index.html in $next; the live build is unchanged" }

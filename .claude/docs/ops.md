@@ -10,7 +10,9 @@
   `~/.cloudflared/config.yml` names a tunnel).
 - **Public request limits** (`backend/app.py`; the read-only guard itself: AGENTS.md "Public and read-only"): bodies over 64 KB
   get 413 (`MAX_CONTENT_LENGTH`), and a refused write's log reads only the 2000 bytes it prints. `/api/plan` and `/api/analyze`
-  answer 400 to an unknown `timeframe` or `add`/`drop` name, since those go into cache keys.
+  answer 400 to an unknown `timeframe` or `add`/`drop` name, since those go into cache keys. A `PUBLIC_WRITES` call needs no `Origin`
+  or the site's own. `_security_headers` goes on every response (HSTS through the tunnel only; the CSP has no script/style/img/connect
+  rules: never browser-tested). No CORS origin unless `FANTASY_CORS_ORIGINS` lists one; the deployed build has no source map.
 - **Watchdog** task "Fantasy Watchdog", every 5 min, `ops/windows/watchdog.ps1` via the bundled
   `hidden_run.vbs`. With `-Controller` it calls `server.ps1 start -Service fantasy-api|fantasy-tunnel`;
   without, it starts `python backend\app.py` / cloudflared itself. Logs in `ops/windows/logs/`.

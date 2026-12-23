@@ -14,7 +14,7 @@ React application for NBA fantasy basketball player statistics and draft managem
    npm start
    ```
 
-The application will be available at `http://localhost:3000`
+The application will be available at `http://localhost:3001`
 
 ## Features
 
