@@ -64,6 +64,7 @@ Detail: leagues, categories, daily vs weekly lineups -> `.claude/docs/leagues.md
 Lineup Optimizer / Pickup Desk (file map, traps, nightly page cache; read before touching `lineup_optimizer.py`, `week_actuals.py` or `LineupOptimizer.js`) -> `.claude/docs/lineup-optimizer.md`.
 Projections (players, rookies, team wins, sources, backtests; the in-season Running Projection, week minutes, quick reads) -> `.claude/docs/projections.md`.
 Draft strategy: what the room pays for, price-tier returns, category pairs, anchor builds -> `.claude/docs/draft-strategy.md`.
+Silly season (Feb-April): where late breakouts come from, timing, how far to trust a hot stretch -> `.claude/docs/silly-season.md`.
 Frontend colour schemes (CSS variables behind the Tailwind classes), logo -> `.claude/docs/frontend.md`.
 Trade Finder + offer board (Trades tab: no-scrub x-for-(x-1) offers ranked by title odds, Yahoo points; by expected weekly wins, category leagues) -> `.claude/docs/trade-finder.md`.
 Injury return dates: `players.injured_return` (ISO day) + `injured_games_to_miss`, copied from ESPN's feed (`injury_reports`, snapshot every ~3 h by the rotation poller; `apply_to_players`). Status is Yahoo's `injury_status`. Details -> rotation.md "Return dates".
