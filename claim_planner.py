@@ -992,7 +992,9 @@ ASSUMPTIONS = [
 STAKE_BOUNDS = (0.25, 4.0)     # r_k clipped here: a decided week hands its claims on, but never sells the season for one week
 # Share of a claim's projected gain that lands: Courtside 2026-27 through Dec 20, 166 claims: .71 (90% .55-.87). .horizon/courtside-standings-2026-12-08/streaming_capture.py
 STREAM_CAPTURE = 0.71
-CLAIM_FPTS = 18.0   # what a pickup really adds (net of the drop) over the rest of its week, any team (177 claims, 2026-12-23: 18.1)
+CLAIM_FPTS = 18.0   # what a pickup really adds (net of the drop) over the rest of its week, per team's habits (177 claims: 18.1)
+# Mine, with every claim used: a plan promises ~80 for 5 and STREAM_CAPTURE of it lands (~57); 5+ claim weeks made 55 [25, 86].
+MY_CLAIM_FPTS = 16.0 * STREAM_CAPTURE
 
 
 def win_slope(lead, var):
@@ -1018,8 +1020,8 @@ def stake_ratios(m0, ms, bounds=STAKE_BOUNDS, m_coin=None):
 
 def week_stakes(lg, suffix, this_lead, this_var, roster, il, start, today):
     """The stakes of this week and the keep weeks. this_lead / this_var: the judged plan's margin over the opponent.
-    Each keep week: both rosters' no-claims projections (Week.team) + CLAIM_FPTS x the pickups each side is expected to
-    make (expected_claims), against its
+    Each keep week: both rosters' no-claims projections (Week.team) + what each side's pickups are expected to add
+    (pickup_points), against its
     scheduled opponent (Week.opponent), over the whole matchup (a 2-week matchup's margin is two weeks'). A week with
     no opponent (Courtside's playoff weeks have none in the schedule) keeps ratio 1: the default weights. `start`: this week's first day. Returns {'m0', 'weeks', 'ratios'}."""
     import lineup_optimizer as lo
@@ -1041,8 +1043,8 @@ def week_stakes(lg, suffix, this_lead, this_var, roster, il, start, today):
             out.append({'week_start': ws.isoformat(), 'opponent': opp})
             ms.append(None)
             continue
-        points = mine[0] + CLAIM_FPTS * expected_claims(lg, lg.my_team, ws, we, today)
-        against = theirs['FPTS'][0] + CLAIM_FPTS * expected_claims(lg, opp, ws, we, today)
+        points = mine[0] + pickup_points(lg, lg.my_team, ws, we, today)
+        against = theirs['FPTS'][0] + pickup_points(lg, opp, ws, we, today)
         m = win_slope(points - against, mine[1] + theirs['FPTS'][1])
         ms.append(m)
         p = category_win_chances({'FPTS': (points, mine[1])}, {'FPTS': (against, theirs['FPTS'][1])}, lg)['FPTS']
@@ -1055,14 +1057,26 @@ def week_stakes(lg, suffix, this_lead, this_var, roster, il, start, today):
 
 
 def expected_claims(lg, abv, week_start, week_end, today):
-    """Pickups team `abv` should still make in this matchup: its own rate (fantasy_teams.pickup_rate) over the days left,
-    at most what the weekly limit leaves it. 0 with no rate (not synced, or no week finished yet)."""
+    """Pickups team `abv` should still make in this matchup, at most what the weekly limit leaves it. Another team: its own
+    rate (fantasy_teams.pickup_rate) over the days left; 0 with no rate (not synced, or no week finished yet). Mine: every
+    claim, never my history (owner 2026-12-23: unused ones weren't needed or couldn't help; "I would use all 5 if it
+    meant Id win")."""
     from fantasy_team_helper import claims_left, get_team_by_abv
     team = get_team_by_abv(lg, abv) if abv else None
     days = (week_end - max(week_start, today)).days + 1
-    if team is None or not team.pickup_rate or days <= 0:
+    rate = lg.claims_per_week if abv == lg.my_team else team and team.pickup_rate
+    if team is None or not rate or days <= 0:
         return 0.0
-    return min(team.pickup_rate * days / 7, claims_left(lg, week_start, abv))   # one limit a matchup, as the plan counts
+    return min(rate * days / 7, claims_left(lg, week_start, abv))   # one limit a matchup, as the plan counts
+
+
+def claim_value(lg, abv):
+    """FPTS one of this team's pickups adds."""
+    return MY_CLAIM_FPTS if abv == lg.my_team else CLAIM_FPTS
+
+
+def pickup_points(lg, abv, week_start, week_end, today):
+    return claim_value(lg, abv) * expected_claims(lg, abv, week_start, week_end, today)
 
 
 def realistic(lg, inst, none, no_claims, judged, rival):

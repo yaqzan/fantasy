@@ -111,8 +111,12 @@ pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as i
 (`waiver_bids.pickup_rates`, written by the hourly `pull_yahoo.py sync`): weeks half as heavy 2 weeks on, one week of the
 league mean mixed in (so a team with none still reads ~0.4; 0 before a week finishes). `claim_planner.expected_claims`
 (rate x days left, at most the claims left) x `CLAIM_FPTS` 18 (net realised gain per claim over the rest of its week,
-177 claims: 18.1; per-team values too noisy to use) is used for the opponent this week, for **both** sides in the later
-weeks of the stakes (mine too: my history, not every claim), and in the season view (trade-finder.md).
+177 claims: 18.1; per-team values too noisy to use) is used for the opponent this week, for the opponent in the later
+weeks of the stakes, and for every other team in the season view (trade-finder.md).
+**Mine is never my history (owner 2026-12-23: "i basically underused them because either I didnt need to or it was hopeless
+but I would use all 5 if it meant Id win"):** every claim (at 5 a week over the days left, at most the claims left) at
+`MY_CLAIM_FPTS` = 16 x `STREAM_CAPTURE`, ~57 for a full week (team-weeks with 5+ claims made 55 [25, 86], n=9; not
+18 x 5 = 90, more than a plan even promises). Don't go back to my rate.
 Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in sample): MSE season average 2.71, this 2.09
 (MAE 1.23 both). `.horizon/pickup-rate-2026-12-23/backtest.py`.
 

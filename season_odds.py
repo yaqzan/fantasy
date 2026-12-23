@@ -2,7 +2,7 @@
 and what a trade does to them. The offer board (trade_board.py) ranks trades by it. Read-only.
 
 Strength = the app's weekly model (lineup_optimizer.Week, today's rosters, no claims) x the team's real/model ratio, plus what
-its own expected pickups add (claim_planner.expected_claims x CLAIM_FPTS). The model assumes perfect lineups, so real scores
+its expected pickups add (claim_planner.pickup_points: mine every claim, the others their own habits). The model assumes perfect lineups, so real scores
 run a little under it and an inactive manager far under (leagues.md "Courtside playoffs"); the ratio (real FPTS per day over
 the finished weeks, less what its pickups added, / model FPTS per day over the regular weeks left) is shrunk halfway to the
 league median. A team holds only what the league allows (`held`): `roster.size` active spots plus the IL spots for
@@ -56,7 +56,7 @@ def _scoreboards(lg, last_week):
 class SeasonOdds:
     def __init__(self, lg, log=print):
         import lineup_optimizer as lo
-        from claim_planner import CLAIM_FPTS, expected_claims
+        from claim_planner import claim_value, pickup_points
         from fantasy_database import FantasyTeam
         if lg.missing('season_odds'):
             raise Unsupported(lg.missing('season_odds'))
@@ -111,13 +111,13 @@ class SeasonOdds:
         past = {t.abv: (t.season_adds or 0) - (0 if t.adds_week in done else t.adds_used or 0)   # not this week's
                 for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)}
         days = max(sum(self.weeks[w]['days'] for w in done), 1)
-        raw = np.array([(np.mean(per_day[t]) - past[t] * CLAIM_FPTS / days) / model_day[t]
+        raw = np.array([(np.mean(per_day[t]) - past[t] * claim_value(lg, t) / days) / model_day[t]
                         if per_day[t] and model_day[t] else 1.0 for t in self.teams])
         med = float(np.median(raw))
         self.ratio = med + SHRINK * (raw - med)
         self.raw_ratio = raw
-        self.pickups = {w: {t: CLAIM_FPTS * expected_claims(lg, t, date.fromisoformat(self.weeks[w]['start']),
-                                                            date.fromisoformat(self.weeks[w]['end']), today)
+        self.pickups = {w: {t: pickup_points(lg, t, date.fromisoformat(self.weeks[w]['start']),
+                                             date.fromisoformat(self.weeks[w]['end']), today)
                             for t in self.teams} for w in self.wk}
 
     def held(self, w, players, size):
