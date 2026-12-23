@@ -152,6 +152,10 @@ sent from a search keeps its row on the board.
   are answered, refit the league bar from `sent_share` + status. ✕ on an Offered row is the only way to record a no; clicking
   Offered again (back to open) wipes it. The two rejections from before tracking (sent Dec 8) were backfilled (the Crash one at
   0.10, the bar it passed when sent; `sent_market.backfill` says how).
+- **Pickups in the season view (checked 2026-12-23):** no team claims in the simulated weeks. Streaming history enters
+  only through the real/model ratio (correlation .65 with season adds across 14 Courtside teams; teams with 15+ adds mean
+  .99, the rest .84), and `SHRINK` halves it, so dormant teams read stronger than they have played. `week_stakes`
+  (claim_planner) is lopsided: my later weeks get every claim at `STREAM_GAIN_PER_CLAIM`, the opponent none.
 - **Ranking**: `season_odds.SeasonOdds` (`league.missing('season_odds')`: points, playoffs, platform scoreboards, so
   Yahoo today): 40k seasons from Yahoo's scoreboards (record, points for,
   schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded
