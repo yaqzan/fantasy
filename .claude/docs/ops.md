@@ -28,6 +28,8 @@
   eligibility starts more of today's players (starters claim slots first, so only added starts are named), or sits in IL/IL+
   without an O/INJ tag. Once per finding per day (`.cache/lineup_alert.json`). Returns before any Yahoo call when nothing tips
   within the lead. Why (owner 2026-11-22): Courtside weeks 1-5 lost ~214 FPTS benched and ~157 FPTS scored from IL. Not on the watchdog.
+- **Role alert task** "Fantasy Role Alert", hourly, current user (`ops/windows/install-role-alert-task.ps1`):
+  `role_alert.py --apply --log ops/windows/logs/role_alert.log`; rule and bar in role-alert.md. Not on the watchdog.
 - **Roster-sync watchdog.** Both roster tasks catch up missed runs, run on battery and die after 10 min (installers set it). A
   good `--apply --log X` run touches `X.ok`; `watchdog.ps1` (every 5 min) pushes once via Pharos when a stamp is over 3 h old
   (a lapsed Firefox login, usually) and re-arms when it recovers (`X.ok.alerted` flag).

@@ -1,0 +1,34 @@
+# Role alert (`role_alert.py`)
+
+Owner (2026-12-23): year-round push when an injury opens minutes for a free agent who now projects to score a decent
+amount; the bar is set by how often it fires. Points leagues with daily lineups (category leagues not covered).
+
+- **Trigger** (after one game): free and not out; minutes 8+ above his earlier games for the team (overtime scaled to
+  48); a 22+ MPG teammate missed that game, had played one of the 3 before, and has left the team, or is listed Out
+  (ESPN) / tagged O, INJ, OFS (Yahoo) with p_out > .5 for the next game. A missed game with no listing is rest (62 of
+  67 such players played the next one), so a rest night, blowout or ordinary big night never fires. It fires after
+  the first game without him, not on the injury report itself.
+- **Estimate**: projected FPTS per minute x (earlier minutes + `KEEP` 0.45 x the jump). A one-game jump keeps about
+  43% over the next 5 games (11,719 such nights, 2019-20..2025-26 without 2020-21, 41-45% every season). Don't use
+  `role_minutes.HOLD` here: those rates are for 3-game averages and put the estimate ~10 FPTS too high.
+- **Bar**: estimate >= `BAR` 0.95 x the projection of the player ranked teams x starting slots (Courtside: 126th,
+  ~31 FPTS/g). Raise BAR for fewer pushes.
+- **No spam**: one push a day, 3 names, the same player not again for 14 days, 8am-11pm only.
+
+## Frequency
+
+| `BAR` | Past seasons: pushes a week | Held 85% of the starter line (next 5) | Next 5 FPTS/g | This season, live code (Nov 3 - Dec 23) |
+|---|---|---|---|---|
+| 0.85 | | | | 3.3 |
+| 0.90 | 2.9 | 53% | 26.0 | 2.9 |
+| **0.95** | **1.7** (1.4-2.6 by season) | **61%** | **27.8** | **1.9** |
+| 1.00 | 1.0 | 62% | 28.6 | |
+
+- Past seasons (2021-22..2025-26, `.horizon/role-alert/replay.py`, which also measures `KEEP`): season-to-date rate,
+  top 190 as rostered, no injury reports, so no "still out" filter.
+- This season (`replay_live.py`): the real code, each day's real Courtside rosters and ESPN report, Yahoo tags blanked
+  (no history). It uses today's projections, which know who broke out, so only its frequency is quoted.
+
+## Why one game
+
+Rivals claim fast (silly-season.md). Waiting for a second game gives a similar hit rate and reaches you a game later.

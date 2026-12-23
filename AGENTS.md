@@ -35,6 +35,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - `python pickup_scan.py [league]` - free agents by last-3 / last-5 form, who is out ahead of them and until when, beside my weakest spots (points leagues)
 - `python claim_planner.py [league] [timeframe]` - the week plan (ILP: adds, drops, IL moves; Yahoo daily points leagues)
 - `python lineup_alert.py [--league <id>] [--apply]` - pre-tip push when a benched/IL player with a game could start (task "Fantasy Lineup Alert", every 15 min: ops.md)
+- `python role_alert.py [--league <id>] [--apply]` - push when an absence turns a free agent into a starter (task "Fantasy Role Alert", hourly: role-alert.md)
 - `ops\windows\install-tasks.ps1 -Controller C:\Development\server.ps1` - watchdog task; ELEVATED shell
 
 ## Invariants
@@ -65,6 +66,7 @@ Lineup Optimizer / Pickup Desk (file map, traps, nightly page cache; read before
 Projections (players, rookies, team wins, sources, backtests; the in-season Running Projection, week minutes, quick reads) -> `.claude/docs/projections.md`.
 Draft strategy: what the room pays for, price-tier returns, category pairs, anchor builds -> `.claude/docs/draft-strategy.md`.
 Silly season (Feb-April): where late breakouts come from, timing, how far to trust a hot stretch -> `.claude/docs/silly-season.md`.
+Role alert (free agent with a bigger role): trigger, the bar and how often it fires -> `.claude/docs/role-alert.md`.
 Frontend colour schemes (CSS variables behind the Tailwind classes), logo -> `.claude/docs/frontend.md`.
 Trade Finder + offer board (Trades tab: no-scrub x-for-(x-1) offers ranked by title odds, Yahoo points; by expected weekly wins, category leagues) -> `.claude/docs/trade-finder.md`.
 Injury return dates: `players.injured_return` (ISO day) + `injured_games_to_miss`, copied from ESPN's feed (`injury_reports`, snapshot every ~3 h by the rotation poller; `apply_to_players`). Status is Yahoo's `injury_status`. Details -> rotation.md "Return dates".
