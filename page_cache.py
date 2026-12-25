@@ -1,11 +1,11 @@
 """Lineup Optimizer page cache. /api/analyze (the matchup and the what-if previews), /api/pickups, /api/plan (the week plan and
 next-week cards) and the Start tab's badge serve a stored response until something the answer depends on changes (`fingerprint`):
-the NBA date, every table's last write in MySQL (rosters, IL, flags, waivers, injuries, Yahoo statuses, lines, depth charts,
-stats, projections) bar SKIP_TABLES, this league's rules, my roster version (live_roster), tonight's NBA lineup sheet, and which
-games of today and yesterday have their final box score in.
+the NBA date, every shared table's last write in MySQL (injuries, Yahoo statuses, lines, depth charts, stats, projections) bar
+SKIP_TABLES, this league's own rows (rosters, IL, flags, waivers, bids, results) and rules, my roster version (live_roster),
+tonight's NBA lineup sheet, and which games of today and yesterday have tipped off or have their final box score in.
 
-Games in progress don't count (owner 2026-12-24: "keep the cache even during live games and it gets busted when a new game
-boxscore is added"): a page built mid-game holds that moment's score until the next final or other change.
+A game's live score doesn't count (owner 2026-12-24: "keep the cache even during live games and it gets busted when a new game
+boxscore is added"): a page built mid-game holds that moment's score until the next tip-off, final or other change.
 
 Refilled as the last step of whatever changed the data, never by a watcher: `after_pull` (pulls.py says who calls it).
 
@@ -33,9 +33,12 @@ MAX_ENTRIES = 300                 # what-if previews pile up; oldest dropped
 # the model reads tonight through the in-memory sheet below, past days as history) and the rotation prediction log.
 # `leagues`: every league switch writes it (is_active), so the league's own rules go into the key instead of its write time.
 SKIP_TABLES = ('trade_offers', 'nba_lineups', 'rotation_picks', 'leagues')
+# Every row belongs to one league: the key holds that league's rows, not the table's write time
+LEAGUE_TABLES = ('fantasy_teams', 'fantasy_team_players', 'league_player_flags', 'waiver_bids', 'matchup_results')
 SETTLE = 3                        # seconds from a pull's end to its rebuild, and between looks at a pull still writing
 _store = {}                       # key -> (fingerprint, epoch, (body, status))
 _building = weakref.WeakValueDictionary()   # key -> the lock its build holds
+_league_hash = {}                 # league id -> (LEAGUE_TABLES' last writes, hash of its rows)
 _lock = threading.Lock()
 serving = False                   # True in the API process (backend/app.py): a CLI run that loads box scores must not rebuild its pages
 _warmed_for = None                # the NBA date maybe_warm() last asked for
@@ -43,32 +46,59 @@ _pending, _warming = set(), False   # pulls that finished since the last rebuild
 
 
 def _table_times():
-    """({table: last write}, settled) of this database bar SKIP_TABLES. MySQL stamps writes to the second, so a write later in
-    the same second would not show: settled = nothing was written in the last 2 s."""
+    """({table: last write}, tables written in the last 2 s) of this database bar SKIP_TABLES. MySQL stamps writes to the
+    second, so a write later in the same second would not show."""
     from fantasy_database import DB
     rows = DB.execute_sql('SELECT TABLE_NAME, UPDATE_TIME, NOW() FROM information_schema.tables WHERE table_schema = DATABASE()').fetchall()
-    times = {t: u for t, u, _ in rows if t not in SKIP_TABLES}
-    return times, all(u is None or (now - u).total_seconds() >= 2 for t, u, now in rows if t in times)
+    return ({t: u for t, u, _ in rows if t not in SKIP_TABLES},
+            {t for t, u, now in rows if t not in SKIP_TABLES and u is not None and (now - u).total_seconds() < 2})
+
+
+def _league_rows(league, stamp, settled):
+    """Hash of this league's own rows in LEAGUE_TABLES, so a drop in one league leaves the others' pages alone. Read again
+    only when one of those tables was written (`stamp`)."""
+    from fantasy_database import DB
+    hit = _league_hash.get(league.id)
+    if hit and settled and hit[0] == stamp:
+        return hit[1]
+    rows = []
+    for table in LEAGUE_TABLES:
+        where = ('fantasy_team_id IN (SELECT id FROM fantasy_teams WHERE league_id = %s)' if table == 'fantasy_team_players'
+                 else 'league_id = %s')
+        rows.append(sorted(map(repr, DB.execute_sql(f'SELECT * FROM {table} WHERE {where}', (league.id,)).fetchall())))
+    value = hashlib.sha1(json.dumps(rows).encode('utf-8')).hexdigest()
+    if settled:
+        _league_hash[league.id] = (stamp, value)
+    return value
+
+
+def _stored_inputs(league):
+    """(what MySQL holds for this league's pages: every shared table's last write, the league's own rows, its rules; settled).
+    Not settled: a shared table was written this same second, so a later write in it would leave the key unchanged and
+    nothing built now may be stored under it."""
+    times, recent = _table_times()
+    own = {t: str(times.get(t)) for t in LEAGUE_TABLES}
+    return ({'tables': sorted((t, str(u)) for t, u in times.items() if t not in LEAGUE_TABLES),
+             'league': _league_rows(league, own, not recent & set(LEAGUE_TABLES)), 'rules': (league.name, league.settings)},
+            not recent - set(LEAGUE_TABLES))
 
 
 def fingerprint(league):
-    """(hash, settled): everything outside the request that the matchup, pickups and week plan read (see the module note).
-    Not settled: a write this same second would leave the hash unchanged, so nothing built now may be stored under it."""
+    """(hash, settled): everything outside the request that the matchup, pickups and week plan read (see the module note)."""
     import daily_leaders
     import live_roster
     import role_minutes
     today = daily_leaders.nba_today()
-    tables, settled = _table_times()
-    parts = {'today': today.isoformat(), 'roster': live_roster.version(league.id),
-             'tables': sorted((t, str(u)) for t, u in tables.items()), 'rules': (league.name, league.settings),
+    stored, settled = _stored_inputs(league)
+    parts = {**stored, 'today': today.isoformat(), 'roster': live_roster.version(league.id),
              'sheet': sorted((str(k), v) for k, v in role_minutes.tonight_sheet(today).items()),
-             'finals': daily_leaders.finals()}
+             'games': daily_leaders.game_marks()}
     return hashlib.sha1(json.dumps(parts, default=str).encode('utf-8')).hexdigest(), settled
 
 
 def serve(league, key, build, cacheable=None):
     """build() -> (jsonable body, HTTP status). A stored answer when it still holds, else build() (stored unless an error, the
-    inputs changed while it ran or in the 2 s before, or cacheable(body) is False: a degraded body lives only until the next
+    inputs changed while it ran, a shared table was written in the 2 s before, or cacheable(body) is False: a degraded body lives only until the next
     call). One build per answer at a time: a visitor who arrives during the after-pull rebuild waits for it."""
     full = (league.id,) + tuple(key)
     with _lock:
@@ -149,20 +179,20 @@ _players_locks = {}
 
 
 def players_key(league):
-    """(key, settled): everything /api/fantasy's player list is built from: the dates, every table's last write, this league's
-    rules, the rotation poller's state (nba_rotation, in memory) and the minutes surges (recomputed every 5 min)."""
+    """(key, settled): everything /api/fantasy's player list is built from: the dates, what MySQL holds for this league, the
+    rotation poller's state (nba_rotation, in memory) and the minutes surges (recomputed every 5 min)."""
     import nba_rotation
     import role_minutes
     from datetime import date
     from daily_leaders import nba_today
     today = nba_today()
-    tables, settled = _table_times()
+    stored, settled = _stored_inputs(league)
     try:
         surges = role_minutes.surges(today)
     except Exception:
         surges = {}
-    parts = {'today': (today.isoformat(), date.today().isoformat()), 'tables': sorted((t, str(u)) for t, u in tables.items()),
-             'rules': league.settings, 'rotation': (nba_rotation.get_state()['as_of'], bool(nba_rotation.current(today))),
+    parts = {**stored, 'today': (today.isoformat(), date.today().isoformat()),
+             'rotation': (nba_rotation.get_state()['as_of'], bool(nba_rotation.current(today))),
              'surges': sorted((pid, json.dumps(s, sort_keys=True, default=str)) for pid, s in surges.items())}
     return hashlib.sha1(json.dumps(parts, default=str).encode('utf-8')).hexdigest(), settled
 
@@ -262,7 +292,7 @@ def _rebuild():
                 continue
             waiting = None
             for _ in range(20):   # that pull may have written a moment ago: `serve` would store nothing yet
-                if _table_times()[1]:
+                if not _table_times()[1]:
                     break
                 time.sleep(0.5)
             print(f'page cache: rebuilding after {sources}', flush=True)

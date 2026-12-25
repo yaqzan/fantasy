@@ -1,5 +1,5 @@
-"""Rules (owner 2026-12-24): the Matchup pages stay cached through live games and are rebuilt when a game's final box score comes
-in; the rebuild runs right after a data pull, and never while another pull is still writing."""
+"""Rules (owner 2026-12-24): the Matchup pages stay cached through live games and are rebuilt when games tip off and when a
+game's final box score comes in; the rebuild runs right after a data pull, and never while another pull is still writing."""
 import time
 from types import SimpleNamespace
 
@@ -8,20 +8,32 @@ import page_cache
 import pulls
 
 
-def test_a_page_is_kept_through_a_live_game_until_its_box_score_is_final(monkeypatch):
+def test_a_page_is_kept_through_a_live_game_but_not_past_a_tip_off_or_a_final(monkeypatch):
     league = SimpleNamespace(id='x', name='x', settings={}, platform='yahoo')
     today = daily_leaders.nba_today()
-    slate = {'fetched': 0, 'scoreboard': [{'id': '1', 'state': 'in'}], 'games': {'1': {'pts': 10}}, 'final': set()}
+    early, late = '2099-01-01T00:00Z', '2099-01-01T03:00Z'   # two games at 7, one at 10
+    board = [{'id': '1', 'state': 'pre', 'start': early}, {'id': '2', 'state': 'pre', 'start': early}, {'id': '3', 'state': 'pre', 'start': late}]
+    slate = {'fetched': 0, 'scoreboard': board, 'games': {}, 'final': set()}
     monkeypatch.setattr(daily_leaders, '_days', {today: slate})
-    monkeypatch.setattr(page_cache, '_table_times', lambda: ({}, True))
+    monkeypatch.setattr(daily_leaders, '_tips', {})
+    monkeypatch.setattr(page_cache, '_stored_inputs', lambda league: ({}, True))
     monkeypatch.setattr(page_cache, '_store', {})
     built = []
-    page = lambda: page_cache.serve(league, ('plan',), lambda: (built.append(1) or len(built), 200))[0]  # noqa: E731
+
+    def page():
+        daily_leaders._tips[today] = daily_leaders._tipped(slate)   # what each fetch of the slate does
+        return page_cache.serve(league, ('plan',), lambda: (built.append(1) or len(built), 200))[0]
     assert page() == 1
-    slate['games']['1'] = {'pts': 30}   # the live score moves
-    assert page() == 1
-    slate['final'].add('1')
+    board[0]['state'] = 'in'
+    assert page() == 1                  # the other 7 pm game is still to tip: one rebuild for the pair
+    board[1]['state'] = 'in'
     assert page() == 2
+    slate['games']['1'] = {'pts': 30}   # the live score moves
+    assert page() == 2
+    slate['final'].add('1')
+    assert page() == 3
+    board[2]['state'] = 'in'            # 10 pm
+    assert page() == 4
 
 
 def test_the_rebuild_waits_for_a_pull_still_writing_and_is_not_lost(monkeypatch, tmp_path):
@@ -29,7 +41,7 @@ def test_the_rebuild_waits_for_a_pull_still_writing_and_is_not_lost(monkeypatch,
     monkeypatch.setattr(pulls, 'LOCKS', tmp_path)
     monkeypatch.setattr(page_cache, 'serving', True)
     monkeypatch.setattr(page_cache, 'SETTLE', 0.02)
-    monkeypatch.setattr(page_cache, '_table_times', lambda: ({}, True))
+    monkeypatch.setattr(page_cache, '_table_times', lambda: ({}, set()))
     monkeypatch.setattr(page_cache, 'warm', lambda: warmed.append(1))
     with pulls.writing('rotation'):
         page_cache.after_pull('yahoo')

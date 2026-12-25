@@ -40,7 +40,7 @@
   | Yahoo and Fantrax rosters | hourly, both at :07 (~10-40 s) | own process |
   | Nightly NBA stats | once the night is final, retried every 30 min | own process |
   | ESPN injuries / depth charts / tonight's lineups | every 3 h / 20 h / 10 min, and at server start | API, rotation poller (rebuilds only if one changed) |
-  | Final box scores and their corrections | as games end; +30 min, +3 h, 9 am ET | API, Daily Leaders poller |
+  | Tip-offs, final box scores, corrections | as games start and end; +30 min, +3 h, 9 am ET | API, Daily Leaders poller |
   | My roster | when a page opens (60 s throttle) | API |
   | `pull_api_data.py`, `pull_projections.py`, `import_projections.py` by hand | - | own process |
 
@@ -50,7 +50,8 @@
   ESPN every 5 min while games are on; **ESPN fold**: when ESPN calls a regular-season game final, its
   lines go into `game_lines` and those players' season / last-3 / last-5 / last-10 totals (Player `*_3` columns; the stats dropdown's Last 3 Games; `blka_nba_3` is seeded from L5 x 3/5 until the next NBA pull) are recomputed at
   once (`game_log.py`; same `apply_game_stats` as the NBA pull. 2026-04-10 sandbox: 321 folded
-  players equal the official totals, times blocked excepted, which is approximate between pulls).
+  players equal the official totals, times blocked excepted, which is approximate between pulls; 2026-12-23, 5 games replayed: 108 of 108 folded, 105
+  equal to the NBA pull, 3 off by one rebound, block or shot).
   A fold never builds on a gap: it skips a night if `game_lines` lacks an earlier game night, and a
   player whose stored GP doesn't match his stored games. And the **nightly stats refresh** (`nightly_stats.py`): once a
   night's regular-season games are all final it runs `pull_api_data.py --after-games <date>

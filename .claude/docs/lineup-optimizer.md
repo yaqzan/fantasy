@@ -62,23 +62,26 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 
 `/api/analyze` (matchup + what-if previews), `/api/pickups`, `/api/plan` (both plan cards) and the Start tab's badge serve a stored
 response until something it depends on changes, live games included.
-- **Valid** only while `fingerprint` matches: the NBA date, every MySQL table's `UPDATE_TIME` bar `SKIP_TABLES`, the league's rules, my
-  `live_roster` version, tonight's NBA sheet (`role_minutes.tonight_sheet`, in memory) and `daily_leaders.finals` (which games of today and
-  yesterday have a final box score, and corrections to them). `SKIP_TABLES` = `trade_offers`, `nba_lineups`, `rotation_picks`: rewritten every 10 min all day by the
+- **Valid** only while `fingerprint` matches: the NBA date, every shared MySQL table's `UPDATE_TIME` bar `SKIP_TABLES`, a hash of the league's own rows in
+  `LEAGUE_TABLES` (rosters, flags, waivers, bids, results: a move in one league rebuilds that league only, owner 2026-12-24; an injury status or box
+  score is shared, so all three), the league's rules, my `live_roster` version, tonight's NBA sheet (`role_minutes.tonight_sheet`, in memory) and `daily_leaders.game_marks`
+  (which games of today and yesterday have tipped off or have a final box score, and corrections). A new page input that reads another league's rows must join the key. `SKIP_TABLES` = `trade_offers`, `nba_lineups`, `rotation_picks`: rewritten every 10 min all day by the
   rotation poller and read by neither page (tonight reaches the model through the sheet); without them the cache lived ~10 min.
   `leagues` too: every league switch writes it (`is_active`), which threw away all three leagues' pages; the key holds the rules themselves.
 - **Live games don't bust it (owner 2026-12-24: "keep the cache even during live games and it gets busted when a new game boxscore is
-  added").** A page built mid-game holds that moment's score, and who had tipped off, until the next final, pull or roster change. Before, every request
-  from the first tip-off to the nightly refresh computed (5-21 s). A new final also drops the platform's day held by `canon` (up to 90 s old).
+  added"; "rebuild at each tip off").** Tip-offs and finals bust it, the score in between doesn't. Games due at one start time count as one tip-off, once all have
+  started or 15 min after it (`TIP_WAVE_SECONDS`). A tip closes only that game's players: their game that night no longer counts for a pickup and they can't be dropped until it is final; a 10 pm game stays
+  open (simulated on the Dec 25 slate). "Tipped" = ESPN shows it live, 10-16 min after the scheduled start (18 games, Dec 22-23). Before, every request
+  from the first tip-off to the nightly refresh computed (5-21 s). Both also drop the platform's day held by `canon` (up to 90 s old).
 - **Rebuild = the last step of the pull that changed the data, no watcher (owner 2026-12-24)**: `page_cache.after_pull(source)`, 3 s after
-  the pull ends (`serve` stores nothing built within 2 s of a write), one background pass at a time over every page of every league, ~45 s
+  the pull ends (`serve` stores nothing built within 2 s of a shared table's write), one background pass at a time over every page of every league, ~45 s
   for all three. Calls that land together share a pass. Nothing changed = all hits. Which pulls call it: ops.md "Data pulls".
 - **Overlapping pulls** (`pulls.py`): a pull holds an OS lock while it writes; a rebuild waits (3 s checks) until none is held. A killed pull's lock
   goes with its process. Yahoo and Fantrax, both at :07, cost one rebuild (2026-12-24).
   A new pull that writes what these pages read must run in `pulls.pull(name)` (own process) or `pulls.writing(name)` + `after_pull` (API process).
 - **One build per answer**: `serve` holds a lock per key, so a visitor during a rebuild waits for that build instead of running a second.
   A new input outside MySQL must join the fingerprint. A body built while `canon.backed_off` (platform down: played part and
-  claims guessed) is not stored, nor one started within 2 s of a write (MySQL's stamps are whole seconds). `claim_planner`'s own 60 s
+  claims guessed) is not stored, nor one started within 2 s of a shared table's write (MySQL's stamps are whole seconds). `claim_planner`'s own 60 s
   plan cache holds one plan per key and answers only for the same fingerprint, else `serve` would
   store its old plan under the new fingerprint; a plan built during a back-off is not held. `role_minutes.season()` re-reads Yahoo tags
   and rosters and checks for new game lines on every call, so a page built right after a tag change or a final carries it. Not covered: a platform's own stat corrections to canon lines, an opponent's claim until the
@@ -94,7 +97,7 @@ response until something it depends on changes, live games included.
 all hours, live nights included, because its key (`players_key`) covers every input: dates, table writes, league rules, the
 rotation poller's state, the minutes surges. **A new input to `app._players_json` goes into that key.** Config is built fresh each
 time. A thread rebuilds it within ~10 s of a change (`keep_players_warm`), and at least every 15 min (in-process caches that
-re-read MySQL on a timer). Nothing is stored within 2 s of a write (MySQL's stamps are whole seconds). The ETag hashes the
+re-read MySQL on a timer). Nothing is stored within 2 s of a shared table's write (MySQL's stamps are whole seconds). The ETag hashes the
 content, never the key.
 
 ## Week plan (claim_planner.py)

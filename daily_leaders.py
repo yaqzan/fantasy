@@ -35,6 +35,7 @@ NBA_TZ = ZoneInfo('America/New_York')  # an NBA "day" is an Eastern-time date
 _lock = threading.Lock()
 _days = {}    # date -> {'fetched': epoch, 'scoreboard': [...], 'games': {event id: parsed summary}}
 _cache = {}   # key -> (epoch, value), for _cached
+_tips = {}    # date -> _tipped() at the last fetch
 _dnp = {}     # event id -> [{espn id, name, team, reason}]: box-score players who didn't play (kept off the stat lines)
 
 
@@ -266,22 +267,40 @@ def slate(day, force=False, poll=False):
             new_finals = finished - (set(cur['final']) if cur else set())
             cur = {'fetched': time.time(), 'scoreboard': board, 'games': games, 'final': finished}
             _days[day] = cur
-            if new_finals and day in _polled_days():
-                _box_scores_in(day)
+            if day in _polled_days():
+                tips, before = _tipped(cur), _tips.get(day, [])
+                _tips[day] = tips
+                if new_finals or tips != before:
+                    _rebuild_pages(day, 'box scores' if new_finals else 'tip-off')
         return cur
 
 
-def _box_scores_in(day):
-    """Final box scores of today or last night were added or corrected: rebuild the cached Matchup pages on them."""
+TIP_WAVE_SECONDS = 15 * 60   # games due at one time tip minutes apart: they count together, at the latest this long after that time
+
+
+def _tipped(cur):
+    """[(scheduled start, games of it that have started)] of a slate, a start time listed once all its games have tipped (or
+    TIP_WAVE_SECONDS after it): one page rebuild per wave, not per game."""
+    waves = {}
+    for g in cur['scoreboard'] if cur else ():
+        waves.setdefault(g.get('start') or '', []).append(g['state'] != 'pre')
+    late = lambda start: start and time.time() - datetime.fromisoformat(start.replace('Z', '+00:00')).timestamp() > TIP_WAVE_SECONDS   # noqa: E731
+    return sorted((start, sum(on)) for start, on in waves.items() if any(on) and (all(on) or late(start)))
+
+
+def game_marks():
+    """[(day, waves tipped off, final box scores held, corrections to them)] of today and yesterday, for page_cache.fingerprint: a
+    tip-off closes that game's players to pickups, drops and lineups; the live score in between is left out."""
+    return [(d.isoformat(), _tips.get(d, []), sorted((_days.get(d) or {}).get('final', ())), _rechecks.get(d, {}).get('changed', 0))
+            for d in _polled_days()]
+
+
+def _rebuild_pages(day, why):
+    """Games of today or last night tipped off, went final or were corrected: rebuild the cached Matchup pages."""
     import canon
     import page_cache
-    canon.forget(day)   # the platform's points for the day, up to 90 s old
-    page_cache.after_pull('box scores')
-
-
-def finals():
-    """[(day, final games stored, box-score corrections)] of today and yesterday, for page_cache.fingerprint."""
-    return [(d.isoformat(), sorted((_days.get(d) or {}).get('final', ())), _rechecks.get(d, {}).get('changed', 0)) for d in _polled_days()]
+    canon.forget(day)   # the platform's lineups and points for the day, up to 90 s old
+    page_cache.after_pull(why)
 
 
 def lines_today():
@@ -327,7 +346,7 @@ def recheck(day, cur):
         except requests.RequestException as e:
             print(f'daily leaders: recheck {g["id"]}: {e}')
             if changed:
-                _box_scores_in(day)
+                _rebuild_pages(day, 'box score corrections')
             return time.time() + REFRESH_SECONDS   # same pass again soon; `done` unchanged
         if lines != cur['games'].get(g['id']):
             with _lock:
@@ -336,7 +355,7 @@ def recheck(day, cur):
             st['changed'] = st.get('changed', 0) + 1
     st['done'] += 1
     if changed:
-        _box_scores_in(day)
+        _rebuild_pages(day, 'box score corrections')
     print(f'daily leaders: {day} recheck {st["done"]}/{len(times)}: {changed} of {len(cur["final"])} box scores changed')
     return times[st['done']] if st['done'] < len(times) else None
 
@@ -359,7 +378,8 @@ def poll_once():
     page_cache.maybe_warm()   # once per NBA date and at server start
     today = nba_today()
     for day in [d for d in _days if d < today - timedelta(days=7)]:
-        _days.pop(day, None)  # browsed old dates don't pile up
+        _days.pop(day, None)
+        _tips.pop(day, None)  # browsed old dates don't pile up
     midnight = datetime.combine(today + timedelta(days=1), datetime.min.time(), NBA_TZ).timestamp() + 60
     return min([w for w in wake if w is not None] + [midnight])
 
