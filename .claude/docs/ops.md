@@ -13,8 +13,9 @@
   answer 400 to an unknown `timeframe` or `add`/`drop` name, since those go into cache keys. A `PUBLIC_WRITES` call needs no `Origin`
   or the site's own. `_security_headers` goes on every response (HSTS through the tunnel only; the CSP has no script/style/img/connect
   rules: never browser-tested). No CORS origin unless `FANTASY_CORS_ORIGINS` lists one; the deployed build has no source map.
-- **Watchdog** task "Fantasy Watchdog", every 5 min, `ops/windows/watchdog.ps1` via the bundled
-  `hidden_run.vbs`. With `-Controller` it calls `server.ps1 start -Service fantasy-api|fantasy-tunnel`;
+- **Watchdog**: on this machine the shared "Sites Watchdog" task (`C:\Development\Spore\ops\sites_watchdog.ps1`, every 5 min),
+  stale-roster push included. The repo's own `ops/windows/watchdog.ps1` (via the bundled `hidden_run.vbs`) is for anyone
+  running this app alone: don't register it here. With `-Controller` it calls `server.ps1 start -Service fantasy-api|fantasy-tunnel`;
   without, it starts `python backend\app.py` / cloudflared itself. Logs in `ops/windows/logs/`.
 - **Fantrax rosters task** "Fantasy Fantrax Rosters", hourly, current user (`ops/windows/install-fantrax-task.ps1`):
   `pull_fantrax.py rosters --apply` for every Fantrax league with a `platform_league_id`, log
@@ -31,7 +32,7 @@
 - **Role alert task** "Fantasy Role Alert", hourly, current user (`ops/windows/install-role-alert-task.ps1`):
   `role_alert.py --apply --log ops/windows/logs/role_alert.log`; rule and bar in role-alert.md. Not on the watchdog.
 - **Roster-sync watchdog.** Both roster tasks catch up missed runs, run on battery and die after 10 min (installers set it). A
-  good `--apply --log X` run touches `X.ok`; `watchdog.ps1` (every 5 min) pushes once via Pharos when a stamp is over 3 h old
+  good `--apply --log X` run touches `X.ok`; the watchdog (every 5 min) pushes once via Pharos when a stamp is over 3 h old
   (a lapsed Firefox login, usually) and re-arms when it recovers (`X.ok.alerted` flag).
   Live drafts: run `pull_yahoo.py draft --watch 20` by hand (or a one-off task) and kill it after; one ran 3 days past its draft until 2026-10-20.
 - **Data pulls, and the page rebuild each one ends with** (lineup-optimizer.md "Page cache"; `pulls.py` keeps overlaps to one rebuild):

@@ -36,7 +36,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - `python claim_planner.py [league] [timeframe]` - the week plan (ILP: adds, drops, IL moves; Yahoo daily points leagues)
 - `python lineup_alert.py [--league <id>] [--apply]` - pre-tip push when a benched/IL player with a game could start (task "Fantasy Lineup Alert", every 15 min: ops.md)
 - `python role_alert.py [--league <id>] [--apply]` - push when an absence turns a free agent into a starter (task "Fantasy Role Alert", hourly: role-alert.md)
-- `ops\windows\install-tasks.ps1 -Controller C:\Development\server.ps1` - watchdog task; ELEVATED shell
+- Restarts on this machine: the shared "Sites Watchdog" task (`C:\Development\Spore\ops\sites_watchdog.ps1`), see ops.md
 
 ## Invariants
 
