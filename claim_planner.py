@@ -1249,17 +1249,16 @@ def carried_bans(payload, lg):
 
 def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, after=None):
     """week_plan, cached PLAN_TTL seconds per (league, week, timeframe, after); concurrent callers for one key wait for the
-    first instead of each building a Week. A held plan answers only for the data it was built on (page_cache.fingerprint; just
-    the roster version while games are live). `after`: (start, end, opponent) of the week before: this plan starts from the
+    first instead of each building a Week. A held plan answers only for the data it was built on (page_cache.fingerprint).
+    `after`: (start, end, opponent) of the week before: this plan starts from the
     roster that week's plan ends with (claims reset weekly and nothing carries over, so next week's plan continues from
     this week's end state), falling back to today's roster when that plan is not available."""
     import page_cache
     from lineup_optimizer import timeframe_suffix
-    from live_roster import version
     from player_stats import default_stat_type
     # the suffix, not the request's raw timeframe: /api/plan is public, and every made-up string would hold a plan for good
     key = (lg.id, str(week_start), timeframe_suffix(timeframe or default_stat_type(lg)), str(after[0]) if after else None)
-    data = version(lg.id) if page_cache.live() else page_cache.fingerprint(lg)
+    data = page_cache.fingerprint(lg)
     with _plans_lock:
         lock = _key_locks.setdefault(key, threading.Lock())
     with lock:

@@ -64,7 +64,7 @@ def _candidates(week, roster, day):
 
 
 def status(league, day=None):
-    """`_status` through the 60-s cache and, between games, page_cache: every page load asks for it, the tab's badge reads it."""
+    """`_status` through the 60-s cache and page_cache: every page load asks for it, the tab's badge reads it."""
     import page_cache
     key = ('status', league.id, day)
     hit = _cache.get(key)

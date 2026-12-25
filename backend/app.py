@@ -816,11 +816,19 @@ def roster_sync():
     return jsonify({'version': live_roster.version(league.id), 'changes': changes, 'status': live_roster.status(league.id)})
 
 
+@fantasy_api.route('/cache/after-pull', methods=['POST'])
+def cache_after_pull():
+    """A pull in another process finished (pulls.pull): rebuild the cached pages. This machine only: not in PUBLIC_WRITES."""
+    import page_cache
+    page_cache.after_pull(str((request.get_json(silent=True) or {}).get('source') or 'a pull')[:40])
+    return jsonify({'ok': True}), 202
+
+
 @fantasy_api.route('/analyze')
 def analyze():
     """Lineup Optimizer: my week against the opponent (lineup_optimizer.get_matchup). add/drop
     (repeatable): a what-if roster (day: when the claim is made). moves=true: the best pickups for the week's claims.
-    Served from page_cache between the nightly stats refresh and tip-off."""
+    Served from page_cache."""
     import page_cache
     from lineup_optimizer import get_matchup
     league = current_league()
@@ -854,8 +862,8 @@ def analyze():
 @fantasy_api.route('/plan')
 def week_plan():
     """Pickup Desk week plan (claim_planner.py): every add, drop and IL move for the rest of the week, today's moves,
-    win chance now vs with the plan. Yahoo daily points leagues; elsewhere {supported: false, reason}. Cached 60 s, and
-    served from page_cache between the nightly stats refresh and tip-off (both plan cards are warmed)."""
+    win chance now vs with the plan. Yahoo daily points leagues; elsewhere {supported: false, reason}. Served
+    from page_cache."""
     import page_cache
     from claim_planner import cached_week_plan
     league = current_league()
@@ -946,7 +954,7 @@ def stage_plan():
 @fantasy_api.route('/start-day/status')
 def start_day_status():
     """The Start tab's badge: does the league have a crowded day (more healthy players with a game than active
-    slots), and which days of this week (start_day.status). Cached 60 s, between games by page_cache."""
+    slots), and which days of this week (start_day.status). Cached 60 s, then by page_cache."""
     import start_day
     return jsonify(start_day.status(current_league()))
 
@@ -1182,10 +1190,11 @@ app.register_blueprint(fantasy_api, url_prefix='/api')
 
 # Keep today's Daily Leaders current in the background (not under pytest: no network in tests).
 if 'pytest' not in sys.modules:
+    import page_cache
     from daily_leaders import start_poller
+    page_cache.serving = True
     start_poller()
     rotation.start_poller()
-    import page_cache
     page_cache.keep_players_warm(_players_json)
 
 # Serve the built React app (npm --prefix frontend run build). Unknown paths get index.html.

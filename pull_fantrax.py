@@ -35,9 +35,11 @@ import json
 import os
 import pickle
 import time
+from contextlib import nullcontext
 
 import requests
 
+import pulls
 from fantasy_database import DB, FantasyTeam, FantasyTeamPlayer, Player, PlayerSeason
 from leagues import list_leagues, sync_rules
 from projections import name_index, norm_name, season_label, store
@@ -681,12 +683,13 @@ if __name__ == '__main__':
         ids = [args.league] if args.league else [lg.platform_league_id for lg in list_leagues()
                                                  if lg.platform == 'fantrax' and lg.platform_league_id]
         all_ok = True
-        for league_id in ids:
-            try:
-                sync_rosters(league_id, args.apply)
-            except requests.RequestException as e:
-                all_ok = False
-                print(f"{time.strftime('%Y-%m-%d %H:%M')} {league_id}: Fantrax unreachable: {e}")
+        with pulls.pull('fantrax') if args.apply else nullcontext():
+            for league_id in ids:
+                try:
+                    sync_rosters(league_id, args.apply)
+                except requests.RequestException as e:
+                    all_ok = False
+                    print(f"{time.strftime('%Y-%m-%d %H:%M')} {league_id}: Fantrax unreachable: {e}")
         if args.apply and all_ok and args.log:   # the watchdog alerts when this stamp goes stale
             open(args.log + '.ok', 'w').close()
     elif args.what == 'trades':

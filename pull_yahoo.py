@@ -46,12 +46,15 @@ import os
 import pickle
 import threading
 import time
+from contextlib import nullcontext
 from datetime import date
 import xml.etree.ElementTree as ET
 from urllib.parse import urlencode
 
 import requests
 from dotenv import load_dotenv
+
+import pulls
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(ROOT, 'yahoo_token.json')
@@ -794,7 +797,8 @@ if __name__ == '__main__':
     elif not args.league:
         parser.error(f'{args.what} needs --league')
     elif args.what == 'sync':
-        sync(args.league, args.apply)
+        with pulls.pull('yahoo') if args.apply else nullcontext():
+            sync(args.league, args.apply)
         if args.apply and args.log:   # the watchdog alerts when this stamp goes stale
             open(args.log + '.ok', 'w').close()
     elif args.what == 'adp':

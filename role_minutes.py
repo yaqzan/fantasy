@@ -43,11 +43,10 @@ WEEK = '_week'           # ... on the week clock: MIN_week (inseason.week_minute
 FACTOR_MIN, FACTOR_MAX = 0.5, 2.0
 DELTA_CAP = 15.0         # minutes, either way
 MAX_MIN = 44.0
-REBUILD_EVERY = 15 * 60  # seconds: the season walk is rebuilt when game_lines change, checked at most this often
 FORECAST_GAMES = 4       # team games ahead a factor is served for; further out 1.0 (the 2023-26 walk scored k <= 4: rotation.md)
 
 _lock = threading.Lock()
-_cache = {'key': None, 'seasons': {}, 'checked': 0.0}
+_cache = {'key': None, 'seasons': {}}
 
 
 def load_model():
@@ -467,33 +466,28 @@ class Season:
 # ---------------------------------------------------------------- cache + public API
 
 def season(today=None):
-    """The cached Season for `today` (Eastern date), rebuilt when this season's game lines change (checked every
-    REBUILD_EVERY s); Yahoo tags and rosters re-read on every call. One per day: the poller asks for tomorrow after a
+    """The cached Season for `today` (Eastern date), rebuilt when this season's game lines change (checked
+    on every call, 2-4 ms: a page rebuilt right after a final must not store the season without it); Yahoo tags and rosters re-read on every call. One per day: the poller asks for tomorrow after a
     slate ends while web requests ask for today. None on error."""
     from fantasy_database import GameLine
     from projections import season_label
     from daily_leaders import nba_today
     from peewee import fn
     t = today or nba_today()
-    now = time.time()
     with _lock:
         seasons = _cache['seasons']
         try:
-            if t in seasons and now - _cache['checked'] < REBUILD_EVERY:
-                seasons[t].refresh_status()   # tags and rosters every call (a page cached on an old tag lives ~1 h)
-                return seasons[t]
             key = (GameLine.select(fn.COUNT(GameLine.player_id)).where(GameLine.season == season_label(t)).scalar(),
                    GameLine.select(fn.MAX(GameLine.game_date)).where(GameLine.season == season_label(t)).scalar())
             if _cache['key'] != key:
                 seasons.clear()
                 _cache['key'] = key
             if t in seasons:
-                seasons[t].refresh_status()
+                seasons[t].refresh_status()   # tags and rosters every call (a page cached on an old tag lives ~1 h)
             else:
                 for old in [d for d in seasons if d != t][:-1]:   # keep two days at most
                     del seasons[old]
                 seasons[t] = Season(today=t)
-            _cache['checked'] = now
         except Exception as e:
             print(f'role_minutes: {e}')
             return seasons.get(t)

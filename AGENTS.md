@@ -62,7 +62,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 
 Terms this app uses its own way (keep value, stakes, canon, week clock...) -> `.claude/docs/glossary.md`.
 Detail: leagues, categories, daily vs weekly lineups -> `.claude/docs/leagues.md`.
-Lineup Optimizer / Pickup Desk (file map, traps, nightly page cache; read before touching `lineup_optimizer.py`, `week_actuals.py` or `LineupOptimizer.js`) -> `.claude/docs/lineup-optimizer.md`.
+Lineup Optimizer / Pickup Desk (file map, traps, page cache; read before touching `lineup_optimizer.py`, `week_actuals.py` or `LineupOptimizer.js`) -> `.claude/docs/lineup-optimizer.md`.
 Projections (players, rookies, team wins, sources, backtests; the in-season Running Projection, week minutes, quick reads) -> `.claude/docs/projections.md`.
 Draft strategy: what the room pays for, price-tier returns, category pairs, anchor builds -> `.claude/docs/draft-strategy.md`.
 Silly season (Feb-April): where late breakouts come from, timing, how far to trust a hot stretch -> `.claude/docs/silly-season.md`.

@@ -1,22 +1,16 @@
-"""Lineup Optimizer page cache (owner 2026-12-08: "cache it on nightly and use it until the games start that night, then it's
-calculated real time"). /api/analyze (the matchup and the what-if previews), /api/pickups and /api/plan (the week plan and
-next-week cards, owner 2026-12-10) serve a stored response when:
+"""Lineup Optimizer page cache. /api/analyze (the matchup and the what-if previews), /api/pickups, /api/plan (the week plan and
+next-week cards) and the Start tab's badge serve a stored response until something the answer depends on changes (`fingerprint`):
+the NBA date, every table's last write in MySQL (rosters, IL, flags, waivers, injuries, Yahoo statuses, lines, depth charts,
+stats, projections) bar SKIP_TABLES, this league's rules, my roster version (live_roster), tonight's NBA lineup sheet, and which
+games of today and yesterday have their final box score in.
 
-- no NBA night is live: live = from a day's first tip-off until that night's season-stats refresh is done (nightly_stats),
-  for yesterday and today; then every request computes as before. Nothing computed while live is stored.
-- nothing the answer depends on changed since it was computed (`fingerprint`): the NBA date, every table's last write in
-  MySQL (rosters, IL, flags, waivers, injuries, Yahoo statuses, lines, depth charts, stats, projections) bar
-  the offer board's own table, this league's rules, my roster version (live_roster) and tonight's NBA lineup sheet (in memory, role_minutes).
-  A change costs one live computation (~2-5 s), which is stored again.
+Games in progress don't count (owner 2026-12-24: "keep the cache even during live games and it gets busted when a new game
+boxscore is added"): a page built mid-game holds that moment's score until the next final or other change.
 
-`maybe_warm()` runs on every poller pass and warms once per NBA date as soon as no night is live (after the nightly refresh,
-again after midnight, after a restart): the current week's matchup, pickups, the two previews the page asks first and both
-plan cards, for
-every league with a team set as mine, through the API itself (same code path). A body built while a platform was backed off
-(canon: played part and claims guessed) is not stored.
+Refilled as the last step of whatever changed the data, never by a watcher: `after_pull` (pulls.py says who calls it).
 
-`players()` is the app's opening request (/api/fantasy's player list, 1-2 s to build), cached at all hours, games on or not: it
-has no live part of its own, so an exact key (`players_key`) is enough. `keep_players_warm()` rebuilds it in the background.
+`players()` is the app's opening request (/api/fantasy's player list, 1-2 s to build): it has no live part of its own, so an
+exact key (`players_key`) is enough. `keep_players_warm()` rebuilds it in the background.
 
 `serve` prints one line per request (the miss log); `py -3.11 page_cache.py misses [log ...]` counts them.
 """
@@ -29,6 +23,7 @@ import re
 import sys
 import threading
 import time
+import weakref
 from datetime import datetime, timedelta
 from pathlib import Path
 from statistics import median_low
@@ -38,32 +33,13 @@ MAX_ENTRIES = 300                 # what-if previews pile up; oldest dropped
 # the model reads tonight through the in-memory sheet below, past days as history) and the rotation prediction log.
 # `leagues`: every league switch writes it (is_active), so the league's own rules go into the key instead of its write time.
 SKIP_TABLES = ('trade_offers', 'nba_lineups', 'rotation_picks', 'leagues')
+SETTLE = 3                        # seconds from a pull's end to its rebuild: `serve` stores nothing built within 2 s of a write
 _store = {}                       # key -> (fingerprint, epoch, (body, status))
+_building = weakref.WeakValueDictionary()   # key -> the lock its build holds
 _lock = threading.Lock()
-_warmed_for = None                # the NBA date the last warm() ran for
-
-
-def live():
-    """True from the NBA day's first tip-off (yesterday's or today's) until that night's stats refresh is done. Unknown
-    (ESPN unreachable) counts as live: computing is always safe."""
-    try:
-        import daily_leaders
-        import nightly_stats
-        today = daily_leaders.nba_today()
-        runs = nightly_stats.status()
-        now = datetime.now().astimezone()
-        for day in (today - timedelta(days=1), today):
-            board = [g for g in daily_leaders.slate(day)['scoreboard'] if not g.get('preseason')]
-            # on, final, or past its tip time (a postponed game reads 'post' all day without being played: not on its own)
-            started = any(g['state'] == 'in' or str(g.get('detail') or '').startswith('Final')
-                          or (g.get('start') and datetime.fromisoformat(g['start'].replace('Z', '+00:00')) <= now)
-                          for g in board)
-            if started and not runs.get(day.isoformat(), {}).get('done'):
-                return True
-        return False
-    except Exception as e:
-        print(f'page cache: live check failed ({e}); computing')
-        return True
+serving = False                   # True in the API process (backend/app.py): a CLI run that loads box scores must not rebuild its pages
+_warmed_for = None                # the NBA date maybe_warm() last asked for
+_pending, _warming = set(), False   # pulls that finished since the last rebuild began; a rebuild thread is alive
 
 
 def _table_times():
@@ -86,45 +62,43 @@ def fingerprint(league):
     parts = {'today': today.isoformat(), 'roster': live_roster.version(league.id),
              'tables': sorted((t, str(u)) for t, u in tables.items()), 'rules': (league.name, league.settings),
              'sheet': sorted((str(k), v) for k, v in role_minutes.tonight_sheet(today).items()),
-             # ESPN box-score corrections after a final (+30 min, +3 h, next morning) land in memory, not MySQL
-             'rechecks': sorted((d.isoformat(), r.get('done')) for d, r in daily_leaders._rechecks.items())}
+             'finals': daily_leaders.finals()}
     return hashlib.sha1(json.dumps(parts, default=str).encode('utf-8')).hexdigest(), settled
 
 
 def serve(league, key, build, cacheable=None):
-    """build() -> (jsonable body, HTTP status). A stored answer when it still holds, else build() (stored unless live,
-    an error, the inputs changed while it ran or in the 2 s before, or cacheable(body) is False: a degraded body lives only
-    until the next call)."""
-    if live():
-        t0 = time.time()
-        answer = build()
-        _log(league, key, 'live', time.time() - t0)
-        return answer
-    fp, settled = fingerprint(league)
+    """build() -> (jsonable body, HTTP status). A stored answer when it still holds, else build() (stored unless an error, the
+    inputs changed while it ran or in the 2 s before, or cacheable(body) is False: a degraded body lives only until the next
+    call). One build per answer at a time: a visitor who arrives during the after-pull rebuild waits for it."""
     full = (league.id,) + tuple(key)
     with _lock:
-        hit = _store.get(full)
-    if hit and hit[0] == fp:
-        _log(league, key, 'hit')
-        return hit[2]
-    t0 = time.time()
-    body, status = build()
-    _log(league, key, 'stale' if hit else 'miss', time.time() - t0)
-    import canon
-    degraded = canon.backed_off(league.platform, league.settings.get('platform_league_id'))   # played part / claims guessed
-    if settled and status == 200 and not degraded and (cacheable is None or cacheable(body)) and \
-            fingerprint(league)[0] == fp and not live():
+        building = _building.get(full)
+        if building is None:
+            building = _building[full] = threading.Lock()
+    with building:
+        fp, settled = fingerprint(league)
         with _lock:
-            _store[full] = (fp, time.time(), (body, status))
-            if len(_store) > MAX_ENTRIES:
-                for k in sorted(_store, key=lambda k: _store[k][1])[:len(_store) - MAX_ENTRIES]:
-                    _store.pop(k, None)
-    return body, status
+            hit = _store.get(full)
+        if hit and hit[0] == fp:
+            _log(league, key, 'hit')
+            return hit[2]
+        t0 = time.time()
+        body, status = build()
+        _log(league, key, 'stale' if hit else 'miss', time.time() - t0)
+        import canon
+        degraded = canon.backed_off(league.platform, league.settings.get('platform_league_id'))   # played part / claims guessed
+        if settled and status == 200 and not degraded and (cacheable is None or cacheable(body)) and fingerprint(league)[0] == fp:
+            with _lock:
+                _store[full] = (fp, time.time(), (body, status))
+                if len(_store) > MAX_ENTRIES:
+                    for k in sorted(_store, key=lambda k: _store[k][1])[:len(_store) - MAX_ENTRIES]:
+                        _store.pop(k, None)
+        return body, status
 
 
 def _log(league, key, result, seconds=None):
-    """One miss-log line in the service's stdout. result: hit, miss (nothing stored), stale (stored, inputs changed) or live
-    (never cached). kind: the key's page, analyze split into matchup and preview (a what-if or moves=true); warm() asking
+    """One miss-log line in the service's stdout. result: hit, miss (nothing stored) or stale (stored, inputs changed; `live`
+    in logs before 2026-12-25: a game night, never cached). kind: the key's page, analyze split into matchup and preview (a what-if or moves=true); warm() asking
     gets a `warm-` prefix, so its builds don't count as a visitor's."""
     from flask import has_request_context, request
     kind = key[0]
@@ -167,8 +141,8 @@ def misses(paths=()):
         print(f"{kind:<16}{league:<16}{r['hit']:>6}{r['miss']:>6}{r['stale']:>6}{r['live']:>6}{cold:>6}{median:>8}{worst:>8}")
 
 
-PLAYERS_MAX_AGE = 15 * 60          # rebuilt at least this often: bounds what players_key can't see (role_minutes' season walk, the
-                                  # stored schedule: in-process caches that re-read MySQL every 10-15 min)
+PLAYERS_MAX_AGE = 15 * 60          # rebuilt at least this often: bounds what players_key can't see (the
+                                  # stored schedule, re-read from MySQL every 10 min)
 WARM_EVERY = 10                   # seconds between the background checks that rebuild it when something changed
 _players = {}                     # league id -> (key, epoch, (list as JSON bytes, number of players, hash of the bytes))
 _players_locks = {}
@@ -240,56 +214,98 @@ def _get(path, league_id, params=()):
 
 
 def maybe_warm():
-    """Each poller pass (daily_leaders.poll_once): warm once per NBA date, as soon as no night is live. So the first pass after
-    the nightly refresh, and again after midnight (the date is in the fingerprint, so entries from before it are dead), and
-    after a server restart. Never raises."""
+    """Each poller pass (daily_leaders.poll_once): rebuild once per NBA date (the date is in the fingerprint, so entries from
+    before midnight are dead) and after a server start."""
     global _warmed_for
-    try:
-        import daily_leaders
-        today = daily_leaders.nba_today()
-        if _warmed_for != today and not live():
-            _warmed_for = today
+    import daily_leaders
+    today = daily_leaders.nba_today()
+    if _warmed_for != today:
+        _warmed_for = today
+        after_pull('new day')
+
+
+def after_pull(source):
+    """A pull finished writing: rebuild the pages, SETTLE seconds from now (never blocks, never raises into the pull). Calls
+    that arrive meanwhile share one rebuild, or get one more after it. Another pull still writing: the rebuild waits for it
+    (pulls.py). Nothing changed: every page is a hit and the pass costs nothing."""
+    global _warming
+    if not serving:
+        return
+    with _lock:
+        _pending.add(source)
+        if _warming:
+            return
+        _warming = True
+    threading.Thread(target=_rebuild, name='page-cache-warm', daemon=True).start()
+
+
+def _rebuild():
+    global _warming
+    import pulls
+    waiting = None
+    while True:
+        time.sleep(SETTLE)
+        with _lock:
+            sources = ', '.join(sorted(_pending))
+            _pending.clear()
+            if not sources:
+                _warming = False
+                return
+        try:
+            busy = pulls.running()
+            if busy:
+                with _lock:
+                    _pending.add(sources)
+                if waiting != busy:
+                    print(f'page cache: after {sources}: waiting for {", ".join(busy)} to finish writing', flush=True)
+                waiting = busy
+                continue
+            waiting = None
+            print(f'page cache: rebuilding after {sources}', flush=True)
             warm()
-    except Exception as e:
-        print(f'page cache: maybe_warm: {e}')
+        except Exception as e:
+            print(f'page cache: rebuild after {sources}: {e}', flush=True)
 
 
 def warm():
-    """Fill the cache for every league with a team set as mine (current week, its default stats). Runs in a thread
-    (the poller must not wait); never raises."""
-    def run():
-        import urllib.request
-        from leagues import list_leagues
-        port = os.getenv('FANTASY_PORT', '5001')
-        for _ in range(60):   # at server start the poller runs before Flask listens
-            try:
-                urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=5).close()
-                break
-            except Exception:
-                time.sleep(2)
-        for lg in list_leagues():
+    """Ask for every page of every league with a team set as mine (current week, its default stats), the league in use first."""
+    import urllib.request
+    from datetime import date
+    from fantasy_database import DB
+    from fantasy_team_helper import get_next_week_dates
+    from leagues import get_league, list_leagues
+    port = os.getenv('FANTASY_PORT', '5001')
+    for _ in range(60):   # at server start the poller runs before Flask listens
+        try:
+            urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=5).close()
+            break
+        except Exception:
+            time.sleep(2)
+    try:
+        active = get_league(None).id
+        for lg in sorted(list_leagues(), key=lambda lg: lg.id != active):
             if not lg.my_team:
                 continue
             t0 = time.time()
             try:
-                _get('/start-day/status', lg.id)   # asked on every open
                 _get('/analyze', lg.id)
+                plan = _get('/plan', lg.id)   # the week plan card, then the next-week card that continues from it
+                if plan.get('supported'):
+                    nxt, _ = get_next_week_dates(lg, date.fromisoformat(plan['week_start']))
+                    if nxt:
+                        _get('/plan', lg.id, [('week_start', nxt.isoformat()), ('after', 'previous')])
+                _get('/start-day/status', lg.id)   # asked on every open
                 picks = _get('/pickups', lg.id).get('candidates') or []
                 for c in picks[:2]:   # the page previews the best two first
                     params = [('add', c['name'])] + ([('drop', c['drop'])] if c.get('drop') else []) + \
                              ([('day', c['day'])] if c.get('day') else [])
                     _get('/analyze', lg.id, params)
-                plan = _get('/plan', lg.id)   # the week plan card, then the next-week card that continues from it
-                if plan.get('supported'):
-                    from fantasy_team_helper import get_next_week_dates
-                    from datetime import date
-                    nxt, _ = get_next_week_dates(lg, date.fromisoformat(plan['week_start']))
-                    if nxt:
-                        _get('/plan', lg.id, [('week_start', nxt.isoformat()), ('after', 'previous')])
-                print(f'page cache: warmed {lg.id} in {time.time() - t0:.0f} s')
+                print(f'page cache: warmed {lg.id} in {time.time() - t0:.0f} s', flush=True)
             except Exception as e:   # one league failing must not stop the rest
-                print(f'page cache: warm {lg.id}: {e}')
-    threading.Thread(target=run, name='page-cache-warm', daemon=True).start()
+                print(f'page cache: warm {lg.id}: {e}', flush=True)
+    finally:
+        if not DB.is_closed():
+            DB.close()
 
 
 if __name__ == '__main__':

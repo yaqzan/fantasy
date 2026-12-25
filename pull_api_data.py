@@ -373,21 +373,23 @@ if __name__ == '__main__':
     parser.add_argument('--return', nargs=2, metavar=('PLAYER', 'DATE'), dest='returns', action='append',
                         help="a reported return date later than ESPN's: \"Anthony Edwards\" 2027-01-15, or clear (repeatable)")
     args = parser.parse_args()
-    if args.trade:
-        for name, team in args.trade:
-            record_trade(name, team)
-    elif args.returns:
-        from injury_reports import record_return
-        for name, when in args.returns:
-            record_return(name, when)
-    elif args.after_games:
-        import sys
-        if not night_is_in(datetime.strptime(args.after_games, '%Y-%m-%d').date(), args.games, args.season, args.scores):
-            sys.exit(NOT_YET)
-        pull_all_data(args.season, force=True, skip_techs=args.skip_techs)
-    elif args.rosters:
-        print(f'{len(update_team_rosters(args.season))} rostered players ({args.season} rosters)')
-    elif args.player:
-        update_single_player_stats(' '.join(args.player), args.season)
-    else:
-        pull_all_data(args.season, args.force, args.skip_techs)
+    import pulls
+    with pulls.pull('nba-stats'):
+        if args.trade:
+            for name, team in args.trade:
+                record_trade(name, team)
+        elif args.returns:
+            from injury_reports import record_return
+            for name, when in args.returns:
+                record_return(name, when)
+        elif args.after_games:
+            import sys
+            if not night_is_in(datetime.strptime(args.after_games, '%Y-%m-%d').date(), args.games, args.season, args.scores):
+                sys.exit(NOT_YET)
+            pull_all_data(args.season, force=True, skip_techs=args.skip_techs)
+        elif args.rosters:
+            print(f'{len(update_team_rosters(args.season))} rostered players ({args.season} rosters)')
+        elif args.player:
+            update_single_player_stats(' '.join(args.player), args.season)
+        else:
+            pull_all_data(args.season, args.force, args.skip_techs)

@@ -99,9 +99,11 @@ if __name__ == '__main__':
     parser.add_argument('--season', default=season_label())
     parser.add_argument('--by-player', action='store_true', help='average several sources per player (a survey file)')
     args = parser.parse_args()
-    if args.kind == 'players':
-        if not args.source:
-            parser.error('players files need --source')
-        import_players(args.path, args.source, args.season, args.by_player)
-    else:
-        import_teams(args.path, args.season)
+    import pulls
+    with pulls.pull('projections'):
+        if args.kind == 'players':
+            if not args.source:
+                parser.error('players files need --source')
+            import_players(args.path, args.source, args.season, args.by_player)
+        else:
+            import_teams(args.path, args.season)

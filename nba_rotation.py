@@ -446,6 +446,13 @@ def refresh(today=None):
     return FAST_REFRESH if any(g.get('gameStatus') != 3 for g in games) else SLOW_REFRESH
 
 
+def _sheet():
+    """Tonight's lineup sheet as the cached pages see it (page_cache.fingerprint)."""
+    import role_minutes
+    from daily_leaders import nba_today
+    return role_minutes.tonight_sheet(nba_today())
+
+
 def start_poller():
     """Backfill missing days, then refresh on a timer in a daemon thread (once per process)."""
     global _poller
@@ -457,26 +464,37 @@ def start_poller():
             backfill()
         except Exception as e:
             print(f'rotation backfill: {e}')
+        import page_cache
+        import pulls
         while True:
-            try:
-                import injury_reports   # ESPN return dates for role_minutes: at most every 3 h, 6 h cool-down on a block
-                injury_reports.maybe_snapshot()
-            except Exception as e:
-                print(f'rotation poller injuries: {e}')
-            try:
-                wait = refresh()
-            except Exception as e:
-                print(f'rotation poller: {e}')
-                wait = FAST_REFRESH
-            try:
-                import depth_charts     # data only (weight 0 until scored forward): once per 20 h, 30 calls 1 s apart, after the refresh so it never delays a lineup
-                depth_charts.maybe_snapshot()
-            except Exception as e:
-                print(f'rotation poller depth charts: {e}')
-            finally:
-                from fantasy_database import DB
-                if not DB.is_closed():
-                    DB.close()   # this thread reconnects next round (a MySQL restart would otherwise kill it)
+            changed = []
+            with pulls.writing('rotation'):
+                try:
+                    import injury_reports   # ESPN return dates for role_minutes: at most every 3 h, 6 h cool-down on a block
+                    if injury_reports.maybe_snapshot():
+                        changed.append('injuries')
+                except Exception as e:
+                    print(f'rotation poller injuries: {e}')
+                before = _sheet()
+                try:
+                    wait = refresh()
+                except Exception as e:
+                    print(f'rotation poller: {e}')
+                    wait = FAST_REFRESH
+                if _sheet() != before:
+                    changed.append("tonight's lineups")
+                try:
+                    import depth_charts     # data only (weight 0 until scored forward): once per 20 h, 30 calls 1 s apart, after the refresh so it never delays a lineup
+                    if depth_charts.maybe_snapshot():
+                        changed.append('depth charts')
+                except Exception as e:
+                    print(f'rotation poller depth charts: {e}')
+                finally:
+                    from fantasy_database import DB
+                    if not DB.is_closed():
+                        DB.close()   # this thread reconnects next round (a MySQL restart would otherwise kill it)
+            if changed:
+                page_cache.after_pull(' + '.join(changed))
             time.sleep(wait)
     _poller = threading.Thread(target=loop, name='rotation-poller', daemon=True)
     _poller.start()

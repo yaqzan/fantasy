@@ -19,7 +19,7 @@ Shared here: the TTL cache, the back-off after a failure, and the concurrent day
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import date, timedelta
 
 LIVE_TTL, PAST_TTL = 90, 6 * 3600     # today and yesterday refresh fast; older days are final
 DOWN_FOR = 300                        # after a failed call, don't ask the platform again for this long
@@ -63,6 +63,14 @@ def cached(key, max_age, fetch):
     with _lock:
         _cache[key] = (time.time(), value)
     return value
+
+
+def forget(day):
+    """Drop what is held for `day` and later (its box scores just changed; a late game's period total is held under the next
+    date), so the next load asks the platform again."""
+    with _lock:
+        for key in [k for k in _cache if any(isinstance(x, date) and x >= day for x in k)]:
+            del _cache[key]
 
 
 def backed_off(platform, league_id):

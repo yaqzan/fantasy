@@ -34,6 +34,17 @@
   good `--apply --log X` run touches `X.ok`; `watchdog.ps1` (every 5 min) pushes once via Pharos when a stamp is over 3 h old
   (a lapsed Firefox login, usually) and re-arms when it recovers (`X.ok.alerted` flag).
   Live drafts: run `pull_yahoo.py draft --watch 20` by hand (or a one-off task) and kill it after; one ran 3 days past its draft until 2026-10-20.
+- **Data pulls, and the page rebuild each one ends with** (lineup-optimizer.md "Page cache"; `pulls.py` keeps overlaps to one rebuild):
+  | Pull | When | Runs in |
+  |---|---|---|
+  | Yahoo and Fantrax rosters | hourly, both at :07 (~10-40 s) | own process |
+  | Nightly NBA stats | once the night is final, retried every 30 min | own process |
+  | ESPN injuries / depth charts / tonight's lineups | every 3 h / 20 h / 10 min, and at server start | API, rotation poller (rebuilds only if one changed) |
+  | Final box scores and their corrections | as games end; +30 min, +3 h, 9 am ET | API, Daily Leaders poller |
+  | My roster | when a page opens (60 s throttle) | API |
+  | `pull_api_data.py`, `pull_projections.py`, `import_projections.py` by hand | - | own process |
+
+  Lineup alert (every 15 min) and role alert (:17) only read. A new NBA day and a server start rebuild too.
 - **No other cron jobs for data.** The API process runs a poller thread (`daily_leaders.start_poller`,
   started in `backend/app.py`; sleeps until the next thing is due, see leagues.md "Daily Leaders"):
   ESPN every 5 min while games are on; **ESPN fold**: when ESPN calls a regular-season game final, its

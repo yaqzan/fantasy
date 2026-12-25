@@ -58,35 +58,37 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
   - Known and left (review 2026-12-22): about 70% of this season's gain is the 200 untagged rows whose player missed his team's last game (those who played it: -.0019 [-.0039,-.0003]), and the 2023-25 proxy leaves that group out. In all-UTIL leagues the judge's later days still rank the bench at flat 0.86 cover (`_lineup_chance`; at most 0.06 games). The season view still reads second nights missed inside an injury as rest (`B2B_FACTOR`); the week view does not.
 - **Fixed from it (2026-12-21):** a Yahoo-Out player with no ESPN date gets the absence table's chances while at most one game has been missed (55% of 24+ minute players on a first night Out played the next game, 75/136; 66-68% the ones after), longer is out all week; a day-to-day tag counts for a later week only when he has no game before it; `plan_stage` ranked by weeks won (P(cut) since 2026-12-22, leagues.md "Stage plan"; `StageCut` draws each category on its own, so its week is narrower than the 1.6 measured above); the plan's win chance allows for both sides ("Week plan").
 
-## Page cache (`page_cache.py`, owner 2026-12-08)
+## Page cache (`page_cache.py`, owner 2026-12-08; rebuild and live-game rules 2026-12-24)
 
-`/api/analyze` (matchup + what-if previews), `/api/pickups` and `/api/plan` (both plan cards, owner 2026-12-10: the stakes
-pass doubled the plan's time) serve a stored response between the nightly stats refresh and the first tip-off ("cache it on nightly and use it until the games start that night, then it's calculated real time").
-- **Live** = from yesterday's or today's first tip-off until that night's `nightly_stats` refresh is done (an ESPN error counts
-  as live). Live requests compute as before and are never stored.
+`/api/analyze` (matchup + what-if previews), `/api/pickups`, `/api/plan` (both plan cards) and the Start tab's badge serve a stored
+response until something it depends on changes, live games included.
 - **Valid** only while `fingerprint` matches: the NBA date, every MySQL table's `UPDATE_TIME` bar `SKIP_TABLES`, the league's rules, my
-  `live_roster` version, tonight's NBA sheet (`role_minutes.tonight_sheet`, in memory) and ESPN's post-final box-score rechecks
-  (`daily_leaders._rechecks`, in memory). Any write (hourly Yahoo sync, injury feed every 3 h, lines) costs one live computation,
-  then it is stored again. `SKIP_TABLES` = `trade_offers`, `nba_lineups`, `rotation_picks`: rewritten every 10 min all day by the
+  `live_roster` version, tonight's NBA sheet (`role_minutes.tonight_sheet`, in memory) and `daily_leaders.finals` (which games of today and
+  yesterday have a final box score, and corrections to them). `SKIP_TABLES` = `trade_offers`, `nba_lineups`, `rotation_picks`: rewritten every 10 min all day by the
   rotation poller and read by neither page (tonight reaches the model through the sheet); without them the cache lived ~10 min.
   `leagues` too: every league switch writes it (`is_active`), which threw away all three leagues' pages; the key holds the rules themselves.
+- **Live games don't bust it (owner 2026-12-24: "keep the cache even during live games and it gets busted when a new game boxscore is
+  added").** A page built mid-game holds that moment's score, and who had tipped off, until the next final, pull or roster change. Before, every request
+  from the first tip-off to the nightly refresh computed (5-21 s). A new final also drops the platform's day held by `canon` (up to 90 s old).
+- **Rebuild = the last step of the pull that changed the data, no watcher (owner 2026-12-24)**: `page_cache.after_pull(source)`, 3 s after
+  the pull ends (`serve` stores nothing built within 2 s of a write), one background pass at a time over every page of every league, ~45 s
+  for all three. Calls that land together share a pass. Nothing changed = all hits. Which pulls call it: ops.md "Data pulls".
+- **Overlapping pulls** (`pulls.py`): a pull holds an OS lock while it writes; a rebuild waits (3 s checks) until none is held. A killed pull's lock
+  goes with its process. Yahoo and Fantrax, both at :07, cost one rebuild (2026-12-24).
+  A new pull that writes what these pages read must run in `pulls.pull(name)` (own process) or `pulls.writing(name)` + `after_pull` (API process).
+- **One build per answer**: `serve` holds a lock per key, so a visitor during a rebuild waits for that build instead of running a second.
   A new input outside MySQL must join the fingerprint. A body built while `canon.backed_off` (platform down: played part and
   claims guessed) is not stored, nor one started within 2 s of a write (MySQL's stamps are whole seconds). `claim_planner`'s own 60 s
-  plan cache holds one plan per key and answers only for the same fingerprint (live: the same roster version), else `serve` would
+  plan cache holds one plan per key and answers only for the same fingerprint, else `serve` would
   store its old plan under the new fingerprint; a plan built during a back-off is not held. `role_minutes.season()` re-reads Yahoo tags
-  and rosters on every call (only its game-lines check waits 15 min), so a page built right after a tag change carries it. Not covered: a platform's own stat corrections to canon lines, an opponent's claim until the
+  and rosters and checks for new game lines on every call, so a page built right after a tag change or a final carries it. Not covered: a platform's own stat corrections to canon lines, an opponent's claim until the
   hourly roster task writes it; for the plan, Yahoo's stored lineups (frozen days only) edited on Yahoo until something else
   changes.
 - **Key** = resolved week, opponent, timeframe and the what-if args (the plan: `after`'s week), so the page's and the warm-up's
   calls share entries. A plan built on copied lineups (a Yahoo read failed) or cut by its solve budget is not stored.
-- **Warm**: `daily_leaders.poll_once` -> `page_cache.maybe_warm()` once per NBA date when not live (after the nightly refresh,
-  again after midnight since the date is in the fingerprint, after a restart), a thread GETting the current week's matchup,
-  the start-day badge (`/api/start-day/status`, cached the same way), pickups, the best two previews and both plan cards (`/plan`, then next week's `after=previous`) for every league with
-  `my_team`, through the API. Measured: matchup 10.3 s cold -> 0.0 s
-  cached; 3 leagues warm in ~30 s.
-- **Miss log**: `serve` prints `page cache req: <time> <page> <league> hit|miss|stale|live [build s]` per request into the API's
+- **Miss log**: `serve` prints `page cache req: <time> <page> <league> hit|miss|stale [build s]` per request into the API's
   stdout (`C:\Development\.server\logs\fantasy-api-*.out.log`); `py -3.11 page_cache.py misses [log ...]` gives the cold share
-  per page and league. `warm-` rows are `warm()`'s own requests. To be read before anything re-warms after a sync.
+  per page and league. `warm-` rows are `warm()`'s own requests.
 
 **Opening request** (`/api/fantasy`, 2026-12-14: the app waited 1-2 s for it on every open). `page_cache.players` keeps the player list at
 all hours, live nights included, because its key (`players_key`) covers every input: dates, table writes, league rules, the
@@ -285,7 +287,7 @@ plays the question is who. Capability by rule, not id: `supported` = daily lineu
 - **Roles:** MUST = benching him costs >= `MUST_COST` 0.03 categories of the best lineup; the rest compete for the open
   spots ("toss-up" within `TOSSUP_LOSS` 0.04 of the best lineup, else bench), each with what the best lineup containing
   him loses. Q/GTD players keep `DAY_TO_DAY_CHANCE` and show "% to play".
-- **Tab:** `/api/start-day/status` (no lineup search, but builds a Week: ~2 s cold, 60-s cache, page cache between games) decides it; the tab shows only when TODAY has more candidates than
+- **Tab:** `/api/start-day/status` (no lineup search, but builds a Week: ~2 s cold, 60-s cache, then the page cache) decides it; the tab shows only when TODAY has more candidates than
   slots, is first in the row and lit with a pulsing dot (phones show three tabs), and the tab row fades at a cut edge.
   Day chips list the week's conflict days (`conflict_days`); `?day=` takes any day left this week. A sat player is left
   out of that one game only (`player_week_games(sit=)`, `Week.team(sit=)`); `windows` would cut his earlier games too.

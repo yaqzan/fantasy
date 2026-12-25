@@ -35,4 +35,6 @@ if __name__ == '__main__':
     parser.add_argument('--season', default=season_label())
     parser.add_argument('--sources', nargs='+', default=['model', 'espn'], choices=['model', 'espn'])
     args = parser.parse_args()
-    main(args.season, args.sources)
+    import pulls
+    with pulls.pull('projections'):
+        main(args.season, args.sources)

@@ -263,9 +263,25 @@ def slate(day, force=False, poll=False):
                 if g['state'] == 'post':
                     finished.add(g['id'])
                     _fold(day, g, games[g['id']])
+            new_finals = finished - (set(cur['final']) if cur else set())
             cur = {'fetched': time.time(), 'scoreboard': board, 'games': games, 'final': finished}
             _days[day] = cur
+            if new_finals and day in _polled_days():
+                _box_scores_in(day)
         return cur
+
+
+def _box_scores_in(day):
+    """Final box scores of today or last night were added or corrected: rebuild the cached Matchup pages on them."""
+    import canon
+    import page_cache
+    canon.forget(day)   # the platform's points for the day, up to 90 s old
+    page_cache.after_pull('box scores')
+
+
+def finals():
+    """[(day, final games stored, box-score corrections)] of today and yesterday, for page_cache.fingerprint."""
+    return [(d.isoformat(), sorted((_days.get(d) or {}).get('final', ())), _rechecks.get(d, {}).get('changed', 0)) for d in _polled_days()]
 
 
 def lines_today():
@@ -310,12 +326,17 @@ def recheck(day, cur):
             lines = _summary(g)
         except requests.RequestException as e:
             print(f'daily leaders: recheck {g["id"]}: {e}')
+            if changed:
+                _box_scores_in(day)
             return time.time() + REFRESH_SECONDS   # same pass again soon; `done` unchanged
         if lines != cur['games'].get(g['id']):
             with _lock:
                 cur['games'][g['id']] = lines
             changed += 1
+            st['changed'] = st.get('changed', 0) + 1
     st['done'] += 1
+    if changed:
+        _box_scores_in(day)
     print(f'daily leaders: {day} recheck {st["done"]}/{len(times)}: {changed} of {len(cur["final"])} box scores changed')
     return times[st['done']] if st['done'] < len(times) else None
 
@@ -335,7 +356,7 @@ def poll_once():
             print(f'daily leaders poll {day}: {e}')
             wake.append(time.time() + REFRESH_SECONDS)
     import page_cache
-    page_cache.maybe_warm()   # once per NBA date, when no night is live
+    page_cache.maybe_warm()   # once per NBA date and at server start
     today = nba_today()
     for day in [d for d in _days if d < today - timedelta(days=7)]:
         _days.pop(day, None)  # browsed old dates don't pile up
@@ -345,7 +366,7 @@ def poll_once():
 
 def _after_stats():
     """The nightly stats refresh finished: drop the stale caches, rebuild the offer boards on the new stats (trade_board).
-    The Lineup Optimizer pages warm on the poller's next pass (page_cache.maybe_warm)."""
+    The Lineup Optimizer pages were rebuilt when the pull itself ended (pulls.pull)."""
     _forget_stats()
     import trade_board
     trade_board.nightly()

@@ -79,4 +79,6 @@ def refresh_my_team(lg):
         _incident(lg, False)   # every good refresh: survives a restart or a 'down' between the failure and the recovery
         if changes:
             _versions[key] = version(key) + 1
+            import page_cache
+            page_cache.after_pull('my roster')
         return changes
