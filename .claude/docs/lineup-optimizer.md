@@ -39,7 +39,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
   tried and dropped: today it only added Reed (27.8 proj, 30.5 last-10, never flagged), and no replay shows a hand-flagged
   player lost without it (`player_projections` keeps no history, so past weeks can't be replayed with their projection).
 - IL strip (`IlStrip` in `LineupOptimizer.js`, from `/api/analyze` `il`, `injury`, `il_slots`): no sentences, only chips. A player with NO Yahoo tag still in IL is amber with a glow and a lock (he freezes the lineup and blocks adds); a tagged one (O/INJ/OFS/Q/D/P) is a plain chip; my O/INJ/OFS players on the active roster are red ("-> IL" with a free slot, "IL full" without). `il_slots` is the league's `roster.il_slots` rule (the planner's K too). The plan card marks frozen days with a lock icon only.
-- Claim day = the latest day that is nearly as good: `rank_moves` moves a daily-league claim to a later day unless the earlier one beats it by `EARLY_CLAIM_EDGE` (0.01 expected categories). Without it a pickup who sits on a full bench today (only covering an absent starter) read "claim today" when he first starts tomorrow (Tyson, Courtside, 2026-10-28).
+- Claim day: waiting costs (owner 2026-12-24, "later moves are not free"; before that, ties went to the latest day): `rank_moves` takes `CLAIM_WAIT` 0.001 categories a day off a claim for each day past his first claim day, in the day choice and in the ranking (`Move.key`/`gain` stay plain). So a pickup who only starts tomorrow reads "today" unless the drop's remaining games are worth more than the wait. The size is a chosen small cost, not fitted; the top row was the same player with and without it in 12 league-weeks (2026-12-24). The week plan has its own (`WAIT`, below).
 - A claim is assumed to take effect at once (a waiver claim, and its drop, on his waiver date); a player in a started game can't be dropped that day.
 - Claims left: Yahoo leagues from the sync's pickups used; Fantrax leagues ask Fantrax live (`fantrax_canon.claims_remaining`, "Claims Remaining (Week)", current week only, 90 s cache; any other week or no answer = the full allowance). Guillotine showed 1/1 while Fantrax said 0 (2026-10-29).
 - Week shown (owner, 2026-12-08): always the current week until 11 pm local on its last day, then the next (`defaultWeekStart`), whatever claims are left. The old jump to next week when claims ran out read as "opens on the wrong week" and is gone. A hand-picked week is never stored (a stored one came back stale on later visits); older builds' stored `week` is dropped.
@@ -255,7 +255,12 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   k = 1..5: +35 +48 +54 +65 +65 FPTS (wk 11-23) and 0 +20 +28 +45 +45 (wk 12-14); a 5th claim adds nothing with one spot
   (a week has ~4 useful game days). A second spot (a keep-valued player opened) reaches +91 / +62 at k = 5; a third adds 0.
   Script and the season-sim effect: `.horizon/lineup-audit/` (gitignored).
-- **Tie-breaks (FPTS):** 0.1 per day earlier on adds and drops (prefer later), 0.5 per drop, 0.25 per IL move (without
+- **Waiting costs (owner 2026-12-24):** `WAIT` 0.5 FPTS per day an add sits past his first claim day, in every plan (this week, the next-week
+  card, the trade finder's); it only steers the choice, "points" and win chance exclude it. Measured on Courtside, Nov 5 - Dec 18: a rival took a
+  top-3 free agent (last-10 FPTS/g, off waivers) by the next day 9.8% of the time, #4-6 9.1%, #7-10 6.8%, #11-20 3.2%; within 4 days 34% / 17% / 19% / 14%.
+  Losing a planned pickup cost 6.6 FPTS on average (median 4.0, 23 adds over 5 weeks). Swept over 10 weeks: 0.5 gave up 1 FPTS + keep in total,
+  1.0 gave up 21, 2.0 gave up 68; claims used stayed at 48 through 1.0. A last-day add worth under ~3.5 FPTS can stay out of the plan until its day is near (the wait counts from today; none in those 10 weeks). `.horizon/wait-cost-2026-12-24/`.
+- **Tie-breaks (FPTS):** 0.1 per day earlier on drops (prefer later; under `WAIT`, so an add's drop goes with it), 0.5 per drop, 0.25 per IL move (without
   it the solver moved an OUT player out of IL for a day to drop him later).
 - **Assumes an atomic IL swap** (one player out of IL, another in, one submit on Yahoo; by Yahoo rule, unverified):
   the payload warns whenever a day has both.

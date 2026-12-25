@@ -35,7 +35,7 @@ Move = namedtuple('Move', 'key gain add drop side chances day')
 MARGIN_WEIGHT = 0.01  # a whole SD of lead in a category counts as 1% of a category won
 MOVE_POOL = 250      # free agents with games this week tried per claim, best Z-VALUE first (the best move
                      # sat at rank 130 of 421 on 2026-10-13, so 150 was cutting it close)
-EARLY_CLAIM_EDGE = 0.01  # a claim goes on an earlier day only when it beats the later one by this much (1% of a category)
+CLAIM_WAIT = 0.001     # categories a claim loses per day it waits past his first claim day: a rival may take him (a chosen small cost, not fitted)
 NEXT_CLAIM_POOL = 30  # later claims only retry the best candidates of the claim before
 
 
@@ -345,6 +345,9 @@ def rank_moves(week, roster, theirs, suffix, candidates, keep=(), owned=None, wi
         expected, key, chances = _value(side.totals, theirs, league)
         return Move(key - base_key, expected - base_expected, add, drop, side, chances, day)
 
+    def net(m):   # his key less what waiting for that day costs (CLAIM_WAIT); the move itself reports the plain key
+        return m.key - CLAIM_WAIT * (m.day - week.first_claim_day(m.add)).days
+
     for add in candidates:
         options = week.add_days(add)
         if not options:
@@ -371,21 +374,15 @@ def rank_moves(week, roster, theirs, suffix, candidates, keep=(), owned=None, wi
                     shortlist = ranked_drops[:3] + weakest + blocked
                 for drop in dict.fromkeys(shortlist):
                     m = play(add, drop, day)
-                    if m and (best is None or m.key > best.key):
+                    if m and (best is None or net(m) > net(best)):
                         best = m
         if best and daily:
-            # A claim only goes early when it pays: a day that adds under EARLY_CLAIM_EDGE over a later one (he'd
-            # sit on a full bench, covering only for an absent starter) is really a claim for the later day,
-            # the first where he starts, and holding off keeps the option open.
-            top = best
-            for day in options:
-                if day > top.day:
-                    later = play(add, top.drop, day)
-                    if later and later.key >= top.key - EARLY_CLAIM_EDGE:
-                        best = later
+            # The same drop on every earlier day: waiting has to pay for itself.
+            sooner = [play(add, best.drop, day) for day in options if day < best.day]
+            best = max([m for m in sooner if m] + [best], key=net)
         if best:
             moves.append(best)
-    moves.sort(key=lambda m: m.key, reverse=True)
+    moves.sort(key=net, reverse=True)
     return moves, base
 
 

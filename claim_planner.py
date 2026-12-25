@@ -23,7 +23,8 @@ import numpy as np
 from scipy.optimize import milp, LinearConstraint, Bounds
 from scipy.sparse import coo_matrix
 
-EPS = 0.1      # FPTS per day earlier, on adds and drops (prefer later moves)
+WAIT = 0.5     # FPTS per day an add waits past the first day he can be claimed: a rival may take him (top-10 free agent ~9% a day x ~5 FPTS lost)
+EPS = 0.1      # FPTS per day earlier, on drops (a drop with no add behind it goes late; under WAIT, so an add's drop goes with it)
 EPS_D = 0.5    # FPTS per drop (no gratuitous drops)
 EPS_IL = 0.25  # FPTS per IL move (> EPS, so an OUT player is not shuffled out of IL just to drop him a day later)
 BASE_POSITIONS = ('PG', 'SG', 'SF', 'PF', 'C')
@@ -633,7 +634,7 @@ def _split_doubtful(inst):
             if lo > hi:
                 continue
             c = copy.copy(d)
-            c.first_add, c.last_add = lo, hi
+            c.first_add, c.last_add, c.open_add = lo, hi, d.first_add   # open_add: waiting counts from his real first day
             c.v = [max(d.fpts * (d.doubt if t == g else 1.0) * d.f(t) * d.plays(t), 0.0) if d.game[t] else 0.0 for t in range(T)]
             copies.append((g, c))
         if len(copies) <= 1:      # one window: his v already carries the factor on that game
@@ -687,7 +688,7 @@ def _solve_one(inst: Instance, C, dstar, positions=False, time_limit=60, alias=N
                 lb = ub = 1.0
             m.var(('o', p, t), lb, ub)
             if addable(p, t):
-                m.var(('a', p, t), obj=-(EPS * (T - 1 - t)))
+                m.var(('a', p, t), obj=-WAIT * (t - getattr(d, 'open_add', d.first_add)))
             if not (d.owned and d.undroppable):
                 m.var(('d', p, t), 0.0, 1.0, integer=False, obj=-(EPS_D + EPS * (T - 1 - t)))
             if d.owned and (d.il or d.il_ok):
