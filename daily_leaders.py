@@ -275,21 +275,14 @@ def slate(day, force=False, poll=False):
         return cur
 
 
-TIP_WAVE_SECONDS = 15 * 60   # games due at one time tip minutes apart: they count together, at the latest this long after that time
-
-
 def _tipped(cur):
-    """[(scheduled start, games of it that have started)] of a slate, a start time listed once all its games have tipped (or
-    TIP_WAVE_SECONDS after it): one page rebuild per wave, not per game."""
-    waves = {}
-    for g in cur['scoreboard'] if cur else ():
-        waves.setdefault(g.get('start') or '', []).append(g['state'] != 'pre')
-    late = lambda start: start and time.time() - datetime.fromisoformat(start.replace('Z', '+00:00')).timestamp() > TIP_WAVE_SECONDS   # noqa: E731
-    return sorted((start, sum(on)) for start, on in waves.items() if any(on) and (all(on) or late(start)))
+    """The scheduled start times of a slate that have come (week_actuals.started), so one page rebuild per start time."""
+    from week_actuals import started
+    return sorted({g.get('start') or '' for g in cur['scoreboard'] if started(g)})
 
 
 def game_marks():
-    """[(day, waves tipped off, final box scores held, corrections to them)] of today and yesterday, for page_cache.fingerprint: a
+    """[(day, start times that have come, final box scores held, corrections to them)] of today and yesterday, for page_cache.fingerprint: a
     tip-off closes that game's players to pickups, drops and lineups; the live score in between is left out."""
     return [(d.isoformat(), _tips.get(d, []), sorted((_days.get(d) or {}).get('final', ())), _rechecks.get(d, {}).get('changed', 0))
             for d in _polled_days()]

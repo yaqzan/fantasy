@@ -1,6 +1,7 @@
 """Rules (owner 2026-12-24): the Matchup pages stay cached through live games and are rebuilt when games tip off and when a
 game's final box score comes in; the rebuild runs right after a data pull, and never while another pull is still writing."""
 import time
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import daily_leaders
@@ -11,8 +12,8 @@ import pulls
 def test_a_page_is_kept_through_a_live_game_but_not_past_a_tip_off_or_a_final(monkeypatch):
     league = SimpleNamespace(id='x', name='x', settings={}, platform='yahoo')
     today = daily_leaders.nba_today()
-    early, late = '2099-01-01T00:00Z', '2099-01-01T03:00Z'   # two games at 7, one at 10
-    board = [{'id': '1', 'state': 'pre', 'start': early}, {'id': '2', 'state': 'pre', 'start': early}, {'id': '3', 'state': 'pre', 'start': late}]
+    at = lambda hours: (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat()  # noqa: E731
+    board = [{'id': '1', 'state': 'pre', 'start': at(1)}, {'id': '2', 'state': 'pre', 'start': at(4)}]
     slate = {'fetched': 0, 'scoreboard': board, 'games': {}, 'final': set()}
     monkeypatch.setattr(daily_leaders, '_days', {today: slate})
     monkeypatch.setattr(daily_leaders, '_tips', {})
@@ -24,15 +25,14 @@ def test_a_page_is_kept_through_a_live_game_but_not_past_a_tip_off_or_a_final(mo
         daily_leaders._tips[today] = daily_leaders._tipped(slate)   # what each fetch of the slate does
         return page_cache.serve(league, ('plan',), lambda: (built.append(1) or len(built), 200))[0]
     assert page() == 1
-    board[0]['state'] = 'in'
-    assert page() == 1                  # the other 7 pm game is still to tip: one rebuild for the pair
-    board[1]['state'] = 'in'
+    board[0]['start'] = at(0)           # its scheduled time comes: locked, though ESPN still says 'pre'
     assert page() == 2
-    slate['games']['1'] = {'pts': 30}   # the live score moves
+    board[0]['state'] = 'in'
+    slate['games']['1'] = {'pts': 30}   # it tips, the live score moves
     assert page() == 2
     slate['final'].add('1')
     assert page() == 3
-    board[2]['state'] = 'in'            # 10 pm
+    board[1]['start'] = at(0)           # the late game
     assert page() == 4
 
 

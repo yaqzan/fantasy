@@ -11,6 +11,7 @@ lineups, adds and drops). `carried` is only the fallback: today's roster on ever
 """
 import re
 from collections import defaultdict
+from datetime import datetime, timezone
 
 from leagues import fantasy_points
 from player_stats import TEAM_DICT
@@ -35,6 +36,12 @@ def game_left(game):
     return max(0.0, min(1.0, (NBA_MINUTES - ((period - 1) * 12 + (12 - minutes))) / NBA_MINUTES))
 
 
+def started(game):
+    """Its scheduled start has passed, or it is on. Players lock at the scheduled time (owner 2026-12-24), 10-16 min before ESPN shows it live."""
+    start = game.get('start')
+    return game['state'] == 'in' or bool(start and datetime.fromisoformat(start.replace('Z', '+00:00')) <= datetime.now(timezone.utc))
+
+
 def _team_name(name):
     return TEAM_DICT.get(name, name)
 
@@ -50,7 +57,7 @@ class WeekActuals:
     def __init__(self, week_start, week_end, today, slate, norm_name):
         self.today = today
         self.left, self.lines = {}, defaultdict(dict)
-        self.tipped = set()    # {(NBA team, day)} games in progress: closed to new lineups
+        self.tipped = set()    # {(NBA team, day)} games in progress, or due today and about to tip: closed to new lineups
         self.loaded = set()    # days whose slate loaded: a team missing from one has no game that day
         self.live = self.final = 0
         self.partial = False
@@ -86,7 +93,7 @@ class WeekActuals:
                 for t in game['teams']:
                     if t.get('name'):
                         self.left[(_team_name(t['name']), day)] = left
-                        if game['state'] == 'in':
+                        if game['state'] == 'in' or (game['state'] == 'pre' and day == today and started(game)):
                             self.tipped.add((_team_name(t['name']), day))
                 if game['state'] != 'pre':
                     lines = cur['games'].get(game['id'])

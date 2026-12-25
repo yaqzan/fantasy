@@ -69,9 +69,10 @@ response until something it depends on changes, live games included.
   rotation poller and read by neither page (tonight reaches the model through the sheet); without them the cache lived ~10 min.
   `leagues` too: every league switch writes it (`is_active`), which threw away all three leagues' pages; the key holds the rules themselves.
 - **Live games don't bust it (owner 2026-12-24: "keep the cache even during live games and it gets busted when a new game boxscore is
-  added"; "rebuild at each tip off").** Tip-offs and finals bust it, the score in between doesn't. Games due at one start time count as one tip-off, once all have
-  started or 15 min after it (`TIP_WAVE_SECONDS`). A tip closes only that game's players: their game that night no longer counts for a pickup and they can't be dropped until it is final; a 10 pm game stays
-  open (simulated on the Dec 25 slate). "Tipped" = ESPN shows it live, 10-16 min after the scheduled start (18 games, Dec 22-23). Before, every request
+  added"; "rebuild at each tip off").** Tip-offs and finals bust it, the score in between doesn't. A tip-off is the scheduled start time (`week_actuals.started`; owner 2026-12-24: Yahoo locks then; ESPN shows a game live 10-16 min later,
+  18 games, Dec 22-23), so games due together cost one rebuild. A starter whose game is due but not on yet keeps his slot and his projection from the platform's lineup
+  (`Canon.waiting`). A tip closes only that game's players: their game that night no longer counts for a pickup and they can't be dropped until it is final; a 10 pm game stays
+  open (simulated on the Dec 25 slate). Before, every request
   from the first tip-off to the nightly refresh computed (5-21 s). Both also drop the platform's day held by `canon` (up to 90 s old).
 - **Rebuild = the last step of the pull that changed the data, no watcher (owner 2026-12-24)**: `page_cache.after_pull(source)`, 3 s after
   the pull ends (`serve` stores nothing built within 2 s of a shared table's write), one background pass at a time over every page of every league, ~45 s
