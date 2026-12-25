@@ -33,7 +33,7 @@ MAX_ENTRIES = 300                 # what-if previews pile up; oldest dropped
 # the model reads tonight through the in-memory sheet below, past days as history) and the rotation prediction log.
 # `leagues`: every league switch writes it (is_active), so the league's own rules go into the key instead of its write time.
 SKIP_TABLES = ('trade_offers', 'nba_lineups', 'rotation_picks', 'leagues')
-SETTLE = 3                        # seconds from a pull's end to its rebuild: `serve` stores nothing built within 2 s of a write
+SETTLE = 3                        # seconds from a pull's end to its rebuild, and between looks at a pull still writing
 _store = {}                       # key -> (fingerprint, epoch, (body, status))
 _building = weakref.WeakValueDictionary()   # key -> the lock its build holds
 _lock = threading.Lock()
@@ -261,6 +261,10 @@ def _rebuild():
                 waiting = busy
                 continue
             waiting = None
+            for _ in range(20):   # that pull may have written a moment ago: `serve` would store nothing yet
+                if _table_times()[1]:
+                    break
+                time.sleep(0.5)
             print(f'page cache: rebuilding after {sources}', flush=True)
             warm()
         except Exception as e:

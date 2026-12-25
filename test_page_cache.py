@@ -29,6 +29,7 @@ def test_the_rebuild_waits_for_a_pull_still_writing_and_is_not_lost(monkeypatch,
     monkeypatch.setattr(pulls, 'LOCKS', tmp_path)
     monkeypatch.setattr(page_cache, 'serving', True)
     monkeypatch.setattr(page_cache, 'SETTLE', 0.02)
+    monkeypatch.setattr(page_cache, '_table_times', lambda: ({}, True))
     monkeypatch.setattr(page_cache, 'warm', lambda: warmed.append(1))
     with pulls.writing('rotation'):
         page_cache.after_pull('yahoo')
