@@ -47,7 +47,7 @@ at once, and the official NBA log replaces them that night.
 
 ## Fantrax and Yahoo
 
-Setup is in [INSTALL.md](../INSTALL.md#8-optional-sync-a-fantrax-or-yahoo-league). Commands that take `--apply` print
+Setup is in [INSTALL.md](../INSTALL.md#7-optional-sync-a-fantrax-or-yahoo-league). Commands that take `--apply` print
 what they would change and write nothing without it. Nothing is ever written to Fantrax or Yahoo.
 
 | Fantrax | Yahoo | what it does |

@@ -9,3 +9,5 @@ Unidecode
 defopt
 fantraxapi
 scipy>=1.9
+cryptography
+browser_cookie3

@@ -2,8 +2,8 @@
 
     python init_db.py
 
-Upgrades are additive (new tables, new columns, the per-league team index); nothing is dropped
-or overwritten. An install from before leagues existed (teams with no league, a league.json with
+Upgrades are additive (new tables, new columns, the per-league team index, missing NBA teams); nothing
+is dropped or overwritten. An install from before leagues existed (teams with no league, a league.json with
 `my_team` + `schedule`) is imported once as its own league, keeping the old hard-coded rules.
 """
 import json
@@ -108,6 +108,18 @@ def upgrade_schema(DB):
         print('added unique index on (league_id, name)')
 
 
+def add_nba_teams():
+    """The 30 NBA teams, added where the name is missing: the data pulls only update teams that exist. Checked by name
+    because older `teams` tables have no unique key on it, so INSERT IGNORE would add every team twice."""
+    from fantasy_config import TEAMNAMES
+    from fantasy_database import Team
+    have = {t.name for t in Team.select(Team.name)}
+    new = [{'name': name, 'abv': abv} for abv, name in TEAMNAMES.items() if name not in have]
+    if new:
+        Team.insert_many(new).execute()
+        print(f'added {len(new)} NBA teams')
+
+
 def import_legacy_league():
     """One league for teams that predate leagues. Returns the new league id, or None."""
     from fantasy_database import FantasyTeam, League, LeaguePlayerFlag, Player
@@ -145,6 +157,7 @@ def main():
     DB.connect(reuse_if_open=True)
     DB.create_tables(ALL_MODELS, safe=True)
     upgrade_schema(DB)
+    add_nba_teams()
     import_legacy_league()
     print(f"database `{DB_NAME}` ready: {', '.join(sorted(DB.get_tables()))}")
 

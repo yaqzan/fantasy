@@ -10,6 +10,7 @@ cloudflare-worker-router.js
 
 # Build output and caches
 node_modules/
+.venv/
 __pycache__/
 *.pyc
 frontend/build/

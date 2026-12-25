@@ -1109,7 +1109,8 @@ def calculate_auction_values(player_stats, league, price_exponent=None, value_ke
 
     Only players eligible for the timeframe (ELIGIBLE{n} from calculate_overall_scores) are priced:
     a per-game line from a handful of games, or a projection under PROJECTION_MIN_GAMES games,
-    is not something to bid on, whatever its rank. They show $1.
+    is not something to bid on, whatever its rank. They show $1. So does everyone when the timeframe has no
+    values at all (no projections pulled yet).
 
     On the projection timeframes the surplus is multiplied by his share of the games (_games_share: projected
     games / 82 on '_proj', his share of the team's games left on '_projected'): a player out half the season returns
@@ -1121,8 +1122,8 @@ def calculate_auction_values(player_stats, league, price_exponent=None, value_ke
     eligible_key = 'ELIGIBLE' + value_key.split('VALUE', 1)[1]
     for stats in player_stats.values():
         stats[out_key] = 1
-    ranked = sorted((p for p, stats in player_stats.items() if stats.get(eligible_key, True)),
-                    key=lambda p: player_stats[p].get(value_key, 0), reverse=True)
+    ranked = sorted((p for p, stats in player_stats.items() if stats.get(eligible_key, True) and value_key in stats),
+                    key=lambda p: player_stats[p][value_key], reverse=True)
     teams = league.teams_alive   # num_teams, less a guillotine league's eliminated teams
     drafted = ranked[:teams * league.roster_size]
     if not drafted:

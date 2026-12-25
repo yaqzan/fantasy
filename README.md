@@ -33,15 +33,15 @@ INSTALL.md from the top. Run the check at the end of each step, and stop to ask 
 git clone https://github.com/yaqzan/fantasy
 cd fantasy
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r backend\requirements.txt cryptography browser_cookie3
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r backend\requirements.txt
 npm.cmd --prefix frontend ci
 npm.cmd --prefix frontend run build
 Copy-Item .env.example .env                          # then put your MySQL password in it
 .\.venv\Scripts\python.exe init_db.py
 ```
 
-Then carry on from [step 4 of INSTALL.md](INSTALL.md#4-prepare-the-tables), which prepares the tables, loads the NBA
-data, starts the app and creates your first league.
+Then carry on from [step 4 of INSTALL.md](INSTALL.md#4-load-the-nba-data), which loads the NBA data, starts the app and
+creates your first league.
 
 ## Using it
 
@@ -102,10 +102,6 @@ Everything else is optional, in `.env`:
 
 - **`Can't connect to MySQL server`**: MySQL isn't running, or `FANTASY_DB_HOST` is wrong.
 - **`Access denied for user`**: the MySQL login in `.env` is wrong.
-- **`'cryptography' package is required`**: MySQL 8 needs it. `.\.venv\Scripts\python.exe -m pip install cryptography`.
-- **`Duplicate entry '0' for key 'PRIMARY'`**: step 4 of [INSTALL.md](INSTALL.md#4-prepare-the-tables) was skipped.
-- **`'VALUE_projected'` on the page**: there are players but no projections. Run `pull_history.py`, then
-  `pull_projections.py`.
 - **`frontend not built`**: run `npm.cmd --prefix frontend run build`.
 - **NBA downloads hang or time out**: stats.nba.com limits how fast you can ask and sometimes stops answering. The
   scripts wait and try again. If it goes on, update the client with

@@ -13,7 +13,7 @@ Don't go on until it passes.
 - Never ask for a password in chat, and never print `.env`. The user types passwords into `.env` themselves.
 - Never set `FANTASY_HOST` or `FLASK_DEBUG`. The app has no login, so it must only listen on this computer.
 
-Commands are for PowerShell, from the repo folder. Steps 1 to 7 give a working app. The rest are optional.
+Commands are for PowerShell, from the repo folder. Steps 1 to 6 give a working app. The rest are optional.
 
 ## 1. Check what's there
 
@@ -35,7 +35,7 @@ day.
 git clone https://github.com/yaqzan/fantasy
 cd fantasy
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r backend\requirements.txt cryptography browser_cookie3
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r backend\requirements.txt
 npm.cmd --prefix frontend ci
 npm.cmd --prefix frontend run build
 Copy-Item .env.example .env
@@ -59,31 +59,10 @@ If they already have a database called `fantasy` for something else, set `FANTAS
 .\.venv\Scripts\python.exe init_db.py
 ```
 
-**Check:** the last line starts with ``database `fantasy` ready:`` and lists the tables. `Access denied` means the login
-in `.env` is wrong.
+**Check:** the first run prints `added 30 NBA teams`, and the last line starts with ``database `fantasy` ready:`` and
+lists the tables. `Access denied` means the login in `.env` is wrong.
 
-## 4. Prepare the tables
-
-A new database needs two things that `init_db.py` leaves out: numbering for games and teams, and the list of the 30 NBA
-teams. Paste this whole block. It is safe to run twice.
-
-```powershell
-@'
-from fantasy_config import TEAMNAMES
-from fantasy_database import DB, Team
-DB.execute_sql('SET FOREIGN_KEY_CHECKS=0')
-for table in ('games', 'fantasy_teams'):
-    DB.execute_sql(f'ALTER TABLE {table} MODIFY id INT NOT NULL AUTO_INCREMENT')
-DB.execute_sql('SET FOREIGN_KEY_CHECKS=1')
-for abv, name in TEAMNAMES.items():
-    Team.get_or_create(name=name, defaults={'abv': abv})
-print(Team.select().count(), 'NBA teams')
-'@ | .\.venv\Scripts\python.exe -
-```
-
-**Check:** it prints `30 NBA teams`.
-
-## 5. Load the NBA data
+## 4. Load the NBA data
 
 ```powershell
 .\.venv\Scripts\python.exe pull_api_data.py --skip-techs
@@ -106,7 +85,7 @@ line with a few hundred players each, and this prints two numbers in the hundred
 
 If the NBA site keeps timing out, wait an hour and run the same command again. Some VPNs and cloud servers are blocked.
 
-## 6. Start it
+## 5. Start it
 
 ```powershell
 .\.venv\Scripts\python.exe backend\app.py
@@ -118,7 +97,7 @@ This keeps running: it is the server. Leave it open, or start it in the backgrou
 **Check:** `Invoke-RestMethod http://127.0.0.1:5001/health` answers `ok`, and http://127.0.0.1:5001 shows the app with "No
 league yet".
 
-## 7. Add your league
+## 6. Add your league
 
 **Ask user** for the league's rules: name, number of teams, points or categories (and which), roster and active spots,
 daily or weekly lineups, auction or snake draft, pickups per week, and a short abbreviation for each team. They can also
@@ -155,7 +134,7 @@ league is made this way too.
 **Check:** `(Invoke-RestMethod "$api/fantasy-teams").teams.Count` is the number of teams, and
 `(Invoke-RestMethod "$api/fantasy").players.Count` is in the hundreds.
 
-Then the rosters. If the league is on Fantrax or Yahoo, step 8 fills them. Otherwise, **ask user** for each team's
+Then the rosters. If the league is on Fantrax or Yahoo, step 7 fills them. Otherwise, **ask user** for each team's
 players and add them one at a time, with the price if there was an auction:
 
 ```powershell
@@ -169,7 +148,7 @@ Names have no accents. Team ids are in `(Invoke-RestMethod "$api/fantasy-teams")
 **Check:** with players on their team, the Matchup tab shows a chance of winning for each category, and so does
 `.\.venv\Scripts\python.exe lineup_optimizer.py`.
 
-## 8. Optional: sync a Fantrax or Yahoo league
+## 7. Optional: sync a Fantrax or Yahoo league
 
 **Ask user** first. This reads their league login from Firefox and saves it in the repo folder, in a gitignored file
 that is as good as their password. The scripts only read from Fantrax and Yahoo.
@@ -204,10 +183,10 @@ are at the top of [`pull_yahoo.py`](pull_yahoo.py).
 
 **Check:** running the roster command again without `--apply` lists no roster changes.
 
-## 9. Optional: keep it running
+## 8. Optional: keep it running
 
 **Ask user** first: these add scheduled tasks to Windows. The first starts the app when it is down and checks every
-five minutes. The other two refresh the rosters every hour, and only make sense after step 8.
+five minutes. The other two refresh the rosters every hour, and only make sense after step 7.
 
 ```powershell
 $python = (Resolve-Path .venv\Scripts\python.exe).Path
@@ -224,7 +203,7 @@ If you changed the port, add `-Port <n>` to the first one.
 **Check:** `Get-ScheduledTask -TaskName 'Fantasy*'` lists the ones you added. Stop the app, wait five minutes, and
 `Invoke-RestMethod http://127.0.0.1:5001/health` answers `ok` again.
 
-## 10. Optional: put it online
+## 9. Optional: put it online
 
 **Ask user** first. Anyone with the address can see everything in the app, including team names, rosters and, on Yahoo,
 the managers' names. They can't change anything, though opening the page can make the app refresh the user's own roster
@@ -239,7 +218,7 @@ from Yahoo or Fantrax. It needs a domain on Cloudflare and `cloudflared`.
 3. Copy `ops\cloudflared-config.example.yml` to `ops\cloudflared-config.yml` and fill in the tunnel id, the path to its
    credentials file, and your address, such as `fantasy.example.com`.
 4. `cloudflared tunnel --config ops\cloudflared-config.yml route dns <tunnel-id> fantasy.example.com`
-5. `cloudflared tunnel --config ops\cloudflared-config.yml run fantasy`. This keeps running. The task from step 9 starts it
+5. `cloudflared tunnel --config ops\cloudflared-config.yml run fantasy`. This keeps running. The task from step 8 starts it
    too, once the config file exists.
 
 **Check:** `https://fantasy.example.com` opens on a phone, and has no **Settings** button.

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from peewee import CharField, DoubleField, FloatField, DateTimeField, IntegerField, DateField, ForeignKeyField, CompositeKey, BooleanField, TextField
+from peewee import AutoField, CharField, DoubleField, FloatField, DateTimeField, IntegerField, DateField, ForeignKeyField, CompositeKey, BooleanField, TextField
 from peewee import MySQLDatabase, Model
 from fileHelper import date_to_string
 from fantasy_config import DB_NAME, DB_CONFIGS
@@ -120,7 +120,7 @@ class Player(BaseModel):
         table_name = 'players'
 
 class Game(BaseModel):
-    id = IntegerField(primary_key=True)
+    id = AutoField()
     team_home = CharField()
     team_away = CharField()
     date = DateField(null=True)
@@ -151,7 +151,7 @@ class League(BaseModel):
         table_name = 'leagues'
 
 class FantasyTeam(BaseModel):
-    id = IntegerField(primary_key=True)
+    id = AutoField()
     name = CharField()
     abv = CharField(max_length=10, null=True)
     platform_team_id = CharField(max_length=32, null=True)  # the platform's permanent team id; names change

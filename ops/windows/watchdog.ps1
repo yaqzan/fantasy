@@ -17,12 +17,13 @@ param(
     [string]$Controller = '',
     [string]$Python = 'python',
     [int]$StaleHours = 3,
-    [string]$PharosDir = 'C:\Development\Pharos'
+    [string]$PharosDir = ''   # default: a Pharos folder beside this repo
 )
 
 $ErrorActionPreference = 'Continue'
 
 $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+if (-not $PharosDir) { $PharosDir = Join-Path (Split-Path $Root -Parent) 'Pharos' }
 $TunnelConfig = Join-Path $Root 'ops\cloudflared-config.yml'
 $LogDir = Join-Path $PSScriptRoot 'logs'
 $LogFile = Join-Path $LogDir 'watchdog.log'
