@@ -28,7 +28,7 @@ from datetime import date, datetime, timedelta
 import nba_rotation as rotation
 import role_minutes
 import league_rules
-from daily_leaders import NBA_TZ, lines_today
+from daily_leaders import NBA_TZ, board_window
 
 app = Flask(__name__, static_folder=None)  # /static/* belongs to the React build (serve_frontend)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024   # the largest real write, League settings, is under 10 KB
@@ -291,7 +291,7 @@ def get_fantasy_players():
     players, total, digest = page_cache.players(league, lambda: _players_json(league))
     rot, rot_players = rotation.get_state(), rotation.current(datetime.now(NBA_TZ).date())
     config = app.json.dumps({**league_config(league), 'rotation_as_of': rot['as_of'] if rot_players else None, 'rotation_day': rot['day'] if rot_players else None,
-                             'draft_window': draft_window(), 'lines_today': lines_today()}).encode('utf-8')
+                             'draft_window': draft_window(), 'board_window': board_window()}).encode('utf-8')
     response = app.response_class(mimetype='application/json')
     response.headers['Cache-Control'] = 'private, no-cache'   # kept by the browser, checked every time
     response.vary.update(['X-League', 'Accept-Encoding'])

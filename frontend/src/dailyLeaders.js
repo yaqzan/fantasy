@@ -90,6 +90,9 @@ export const toggleOwner = (saved, key) => {
   return next.length ? next.join(',') : 'all';
 };
 
+// Do the box scores lead Tonight now? true / false, or null when the server's window (daily_leaders.board_window) is missing or out of date.
+export const boardLeads = (w, now = Date.now()) => (!w || now >= new Date(w.until) ? null : Boolean(w.from) && now >= new Date(w.from));
+
 // The live board inside Tonight (owner, 2026-12-09: "the players at the top are most important, only if they hit a
 // certain threshold") shows only the nights that matter until "Show all": my players (isMine, any league: the gold rows), free agents with a
 // pickup signal, and big nights: summed category z of +1 or more (the board's green line), or in points leagues the

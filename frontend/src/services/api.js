@@ -225,7 +225,7 @@ export const getDailyLeaders = async (date, refresh = false) => {
   const params = {};
   if (date) params.date = date;
   if (refresh) params.refresh = 1;
-  return (await api.get('/daily-leaders', { params })).data;
+  return (await api.get('/daily-leaders', { params, timeout: 20000 })).data;   // a hung request must fail: Tonight waits for it
 };
 
 // view: 'per_game' (roster strength, schedule-free) or 'week' (this fantasy week's projection)

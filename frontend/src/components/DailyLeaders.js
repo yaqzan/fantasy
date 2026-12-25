@@ -183,9 +183,9 @@ const GameProgress = ({ p }) => {
   );
 };
 
-// Tonight's live board (Tonight.js). `onLines(n)` reports how many stat lines TODAY has (0 while another day is shown,
-// e.g. last night until the server flips at noon), so Tonight puts the board on top only once today's games tip. The board shows only the lines that stand out (standsOut) until "Show all".
-const DailyLeaders = ({ config, onLines }) => {
+// Tonight's live board (Tonight.js). `onBoard(window)` passes on the server's board_window after every load, whichever day is
+// shown; nothing after a failed one. A new `wake` number makes it load again. The board shows only the lines that stand out (standsOut) until "Show all".
+const DailyLeaders = ({ config, onBoard, wake }) => {
   const points = config?.capabilities?.scoring === 'points';
   const [{ owner: savedOwner, sort: pickedSort }, setView] = useLeagueViewState(config?.league?.id, 'daily', { owner: 'all' });
   const ownerFilter = ownerKeys(savedOwner).join(',') || 'all'; // one or several chips; the old Pickups chip is Available now
@@ -195,7 +195,7 @@ const DailyLeaders = ({ config, onLines }) => {
   const [gameId, setGameId] = useState(null); // a tapped scoreboard: only its players
   const [showAll, setShowAll] = useState(false); // past the standsOut cut; per visit, never stored
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const timer = useRef(null);
@@ -213,18 +213,18 @@ const DailyLeaders = ({ config, onLines }) => {
       fetchedAt.current = fresh.fetched_at;
       setData(fresh);
       setError(null);
+      onBoard?.(fresh.board_window);
     } catch (e) {
       setError(errorMessage(e));
+      onBoard?.();
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [day]);
+  }, [day, onBoard]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, wake]);
   useEffect(() => { setGameId(null); setInfoId(null); }, [day]);
-  const lineCount = data ? (data.date === data.today ? (data.players || []).length : 0) : null;
-  useEffect(() => { if (lineCount != null) onLines?.(lineCount); }, [lineCount, onLines]);
 
   // While games are unfinished, ask again just after the server's next refetch (at least a
   // minute apart); skipped while the browser tab is hidden, caught up when it shows again.

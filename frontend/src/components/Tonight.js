@@ -1,17 +1,55 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import DailyLeaders from './DailyLeaders';
 import StartDay from './StartDay';
 import TonightPickups from './TonightPickups';
+import { boardLeads } from '../dailyLeaders';
 
-// Tonight (owner, 2026-12-08: the old Start and Tonight tabs as one page; 2026-12-09: the Live tab too): the games
-// tonight and everything decided tonight. Once today's games have stat lines the live board (DailyLeaders, cut to the
-// standouts) leads; before tip-off the decisions lead and the board (date stepper + scoreboard) follows. On a day with
-// more healthy players than active slots (startStatus set), "who to start" sits beside the pickups on wide screens,
-// above them on phones. The two blocks swap with CSS `order`, never a remount, so the board keeps its fetch and timer.
-// The first order comes from the server (`config.lines_today`, the poller's cache) so the page doesn't jump on load.
+const IDLE_MS = 60_000;
+
+// Tonight (owner, 2026-12-08: the old Start and Tonight tabs as one page; 2026-12-09: the Live tab too): the box scores
+// (DailyLeaders, cut to the standouts) and the decisions. The box scores lead from the first tip-off to 8 am Eastern
+// (boardLeads), whatever date they show; the decisions lead the rest of the time. On a day with more healthy players than
+// active slots (startStatus set), "who to start" sits beside the pickups on wide screens, above them on phones.
+// A window that has run out (a tab left open overnight) makes the board load again; until it answers neither block shows.
+// Never a flash or a swap under the finger (owner, 2026-12-24): under a leading board the decisions stay hidden until it has
+// loaded, and the order changes only on opening or coming back to the page, or after IDLE_MS without a touch.
+// The blocks swap with CSS `order`, never a remount, so the board keeps its fetch and timer.
 const Tonight = ({ players, config, startStatus }) => {
-  const [lines, setLines] = useState(config.lines_today ? 1 : 0);
-  const live = lines > 0;
+  const board = useRef(config.board_window);
+  const touched = useRef(0);
+  const [lead, setLead] = useState(() => boardLeads(config.board_window));   // null = not known yet
+  const [loaded, setLoaded] = useState(false);
+  const [wake, setWake] = useState(0);
+  const onBoard = useCallback((w) => {   // w undefined: the load failed
+    if (w) board.current = w;
+    const next = w ? boardLeads(w) : null;
+    setLoaded(true);
+    setLead(prev => (prev === null || (next !== null && Date.now() - touched.current > IDLE_MS) ? next ?? false : prev));
+  }, []);
+  useEffect(() => {
+    const touch = () => { touched.current = Date.now(); };
+    const events = ['pointerdown', 'pointermove', 'touchmove', 'wheel', 'keydown'];
+    const tick = setInterval(() => {
+      if (document.hidden || !board.current || Date.now() - touched.current <= IDLE_MS) return;
+      const now = boardLeads(board.current);
+      if (now === null) setWake(n => n + 1); else setLead(now);
+    }, 30_000);
+    const onShow = () => {
+      if (document.hidden) return;
+      touched.current = 0;
+      if (!board.current) return;
+      const now = boardLeads(board.current);
+      setLead(now);
+      if (now === null) setWake(n => n + 1);
+    };
+    events.forEach(e => window.addEventListener(e, touch, { passive: true }));
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      clearInterval(tick);
+      events.forEach(e => window.removeEventListener(e, touch));
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }, []);
   const pickups = (
     <section className="min-w-0 max-w-3xl">
       <h3 className="text-xs uppercase tracking-wide text-gray-400 mb-2">Pickups tonight</h3>
@@ -32,10 +70,11 @@ const Tonight = ({ players, config, startStatus }) => {
   );
   return (
     <div className="py-2 flex flex-col gap-4">
-      <div className={`min-w-0 ${live ? 'order-1' : 'order-2'}`}>
-        <DailyLeaders config={config} onLines={setLines} />
+      {lead === null && <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-nba-orange mx-auto my-8" />}
+      <div className={`min-w-0 ${lead === null ? 'hidden' : lead ? 'order-1' : 'order-2'}`}>
+        <DailyLeaders config={config} onBoard={onBoard} wake={wake} />
       </div>
-      <div className={`min-w-0 ${live ? 'order-2' : 'order-1'}`}>{decisions}</div>
+      <div className={`min-w-0 ${lead === null || (lead && !loaded) ? 'hidden' : lead ? 'order-2' : 'order-1'}`}>{decisions}</div>
     </div>
   );
 };

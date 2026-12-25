@@ -32,7 +32,7 @@ def test_a_page_is_kept_through_a_live_game_but_not_past_a_tip_off_or_a_final(mo
     assert page() == 2
     slate['final'].add('1')
     assert page() == 3
-    board[1]['start'] = at(0)           # the late game
+    board[1]['start'] = at(-0.1)        # the late game (its own time: games due together share one rebuild)
     assert page() == 4
 
 

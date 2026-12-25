@@ -74,15 +74,19 @@ slot); Team Standings + the Fantasy Teams panel / phone Teams tab (`league`, `te
 
 **Tonight** (`Tonight.js`, owner 2026-12-09: "Tonight best describes the live tab, the games tonight"): the live board
 (`DailyLeaders.js`) plus the decisions (who to start on a conflict day, beside the pickups from `lg`, above them on phones;
-the tab gets a pulsing dot then; pickups `TonightPickups.js`). Once TODAY has stat lines the board leads; before tip-off
-(and while the board still shows last night, until the server flips at noon) the decisions lead. The first order comes
-from `/api/fantasy` config `lines_today` (`daily_leaders.lines_today`, cache only) so the page doesn't jump on load; the blocks swap by CSS `order` so the board never remounts (keeps its fetch and refresh
+the tab gets a pulsing dot then; pickups `TonightPickups.js`). The board leads from the first scheduled tip-off until 8 am Eastern,
+whatever date it shows; the decisions lead otherwise. One rule, `daily_leaders.board_window` ({from, until}, poller's cache
+only), sent in the `/api/fantasy` config and with every board load; the page compares it with its own clock (`boardLeads`), so a
+page left open is not stuck on an old answer; one that has run out reloads the board, neither block showing meanwhile. **No flash, no swap in use** (owner, 2026-12-24): under a leading board the
+decisions stay hidden until it has loaded, and the order changes only on opening or returning to the page or after a minute
+without a touch. The order used to hang on "today's stat lines", which put the pickups on top after midnight Eastern and on
+stepping to another date. The blocks swap by CSS `order` so the board never remounts (keeps its fetch and refresh
 timer). The board shows only the standouts (`standsOut` in `dailyLeaders.js`; owner: "the players at the top are most
 important and only if they hit a certain threshold"): my players (`isMine`, any league: the gold rows), free agents with a pickup signal (`isPickup`), and
 nights of summed category z +1 or more (`LIVE_MIN_Z`), or the top 10 by FPTS in points leagues (`LIVE_TOP_FPTS`). A
 "Show all N" button under it lifts the cut for the visit (no way back but leaving the tab); an Avail/Mine chip or a tapped game shows everything it
 matches. Measured 2026-12-06 (155 lines): +1 z keeps 34-47 in the category leagues. The server opens the app on
-Tonight from the first tip-off until 8 am Eastern (`daily_leaders.default_tab` returns `tonight`).
+Tonight in the same window (`daily_leaders.default_tab`).
 
 **Trades** (`Trades.js`, owner 2026-12-09): a tab in every league; the offer board (`TradeBoard.js`) where the league
 has `trade_finder` (Courtside, points), a "not built for this league yet" note elsewhere until it is built out.

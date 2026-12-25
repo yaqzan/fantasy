@@ -239,6 +239,9 @@ def slate(day, force=False, poll=False):
     has unfinished games, today/yesterday when the poller is OVERDUE_SECONDS late (a stalled
     thread or a slept machine can't leave a halftime check empty), or anything with force
     (FORCE_FLOOR_SECONDS)."""
+    cur = _days.get(day)
+    if cur and not poll and not force and day in _polled_days() and (due_at(cur) or time.time()) + OVERDUE_SECONDS >= time.time():
+        return cur   # without the lock: the poller holds it for seconds while it asks ESPN about every live game
     with _lock:
         cur = _days.get(day)
         if poll:
@@ -296,13 +299,25 @@ def _rebuild_pages(day, why):
     page_cache.after_pull(why)
 
 
-def lines_today():
-    """True once today's (NBA date) cached slate holds a box score: Tonight draws its live board first from the start
-    (the board itself confirms within a second). Reads the poller's cache only, never fetches: /api/fantasy must not wait
-    on ESPN."""
-    with _lock:
-        cur = _days.get(nba_today())
-    return bool(cur and cur['games'])
+MORNING_AFTER_HOUR = 8      # Eastern: a game night lasts until this hour the next morning
+
+
+def board_window():
+    """{from, until} (ISO): the box scores lead Tonight, and the app opens there, from the first scheduled tip-off to
+    MORNING_AFTER_HOUR. from None = no games; past `until` the answer is out of date; None = slates not read yet. The page
+    compares it with its own clock, so an old answer still switches on time. Poller's cache only, no lock: /api/fantasy
+    must not wait on ESPN."""
+    now = datetime.now(NBA_TZ)
+    at = lambda day, hour: datetime.combine(day, datetime.min.time(), NBA_TZ).replace(hour=hour)
+    for day in _polled_days():
+        cur = _days.get(day)
+        if cur is None:
+            return None
+        until = at(day + timedelta(days=1), MORNING_AFTER_HOUR)
+        starts = [datetime.fromisoformat(g['start'].replace('Z', '+00:00')) for g in cur['scoreboard'] if g.get('start')]
+        if starts and now < until:
+            return {'from': min(starts).isoformat(), 'until': until.isoformat()}
+    return {'from': None, 'until': at(now.date() + timedelta(days=1), 0).isoformat()}
 
 
 RECHECK_AFTER_FINAL = (30 * 60, 3 * 3600)   # seconds after a night's last game went final: refetch every final box score
@@ -440,21 +455,13 @@ def _fold(day, game, lines):
         print(f'daily leaders: fold {game["id"]}: {e}')
 
 
-MORNING_AFTER_HOUR = 8  # Eastern: the app opens on Tonight (the live board) until this hour after a game night
-
-
 def default_tab():
-    """'tonight' from the day's first tip-off until MORNING_AFTER_HOUR the next morning (Eastern),
-    else 'players' (mornings, afternoons before tip-off, days without games). Reads the poller's
-    cached slates."""
-    now = datetime.now(NBA_TZ)
-    today = now.date()
-    if any(g['state'] != 'pre' for g in slate(today)['scoreboard']):
-        return 'tonight'
-    yesterday = slate(today - timedelta(days=1))['scoreboard']
-    if yesterday and (now.hour < MORNING_AFTER_HOUR or any(g['state'] == 'in' for g in yesterday)):
-        return 'tonight'
-    return 'players'
+    """'tonight' while the box scores lead that page (board_window), else 'players' (mornings, afternoons
+    before tip-off, days without games)."""
+    for day in _polled_days():
+        slate(day)
+    w = board_window()
+    return 'tonight' if w and w['from'] and datetime.fromisoformat(w['from']) <= datetime.now(NBA_TZ) else 'players'
 
 
 SCOREBOARD_FLIP_HOUR = 12  # Eastern: last night's games until noon, then tonight's slate
@@ -782,7 +789,7 @@ def daily_leaders(league, day=None, force=False):
     pending = any(g['state'] != 'post' for g in s['scoreboard'])
     fetched = datetime.fromtimestamp(s['fetched']).astimezone()
     return {
-        'date': day.isoformat(), 'today': nba_today().isoformat(),
+        'date': day.isoformat(), 'today': nba_today().isoformat(), 'board_window': board_window(),
         'fetched_at': fetched.isoformat(),
         'next_refresh_at': (lambda t: datetime.fromtimestamp(max(t, time.time())).astimezone().isoformat() if t is not None else None)(
             due_at(s) if day in _polled_days() else (s['fetched'] + REFRESH_SECONDS if pending else None)),
