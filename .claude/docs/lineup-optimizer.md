@@ -319,7 +319,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   written by the server only; the terminal reads it. Margin, 25 rebuilds of a full week with 3% noise on every game: 20 flips at 0,
   10 at 1, 5 at 2, 0 at 3 (0.6 FPTS given up on average); with 1% noise 17, then none from 1 up.
 - **When to make an add (2026-12-25, `claim_timing.py`, `transactions[].timing`):** owner: a breakout "sooner than later", a short-term
-  opportunity "not until after we're sure". `early` (chip "now", "early" on a later day) = a minutes surge (`role_minutes.surges`) that should last: no
+  opportunity "not until after we're sure". `early` (chip "now", "early" on a later day) = a player to keep, worth `KEEP_NOW` 0.5 point of title chance (owner 2026-12-26: DiVincenzo's card said Sunday, "it would typically be a race to get him"; "by" is a deadline for a one-week fill-in), or a minutes surge (`role_minutes.surges`) that should last: no
   teammate behind it is back, and no regular who missed those games (`causes`, `also_out`) is due within 14 days. `kind` none alone is not enough:
   a teammate out most of the season and due tomorrow is no cause there (Okorie, Cunningham). A `benched` teammate (no Yahoo tag, not on ESPN's report for 7 days, not expected to play) does not count: that is a role change;
   7 days because ESPN drops a hurt player once he is cleared, before he plays. Replay Nov 12 - Dec 16, all players: 235 of 2,679 surges read early

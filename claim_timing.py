@@ -1,7 +1,8 @@
 """When to make each add of the week plan (owner 2026-12-25): a real role change at once, before a rival; a short-term fill-in as
 late as it costs nothing, once the news on the teammate he stands in for is in.
 
-- early: his minutes jumped (role_minutes.surges) and it should last: no teammate behind it is back, and none who missed those games
+- early: a player to keep, worth KEEP_NOW of title chance (owner 2026-12-26: "it would typically be a race to get him"), or
+  his minutes jumped (role_minutes.surges) and it should last: no teammate behind it is back, and none who missed those games
   is due back within LONG_DAYS.
 - else he can wait until `by`: the tip-off of the first game the plan wants from him, or of a player leaving that day's lineup if
   that is sooner (a tipped player is locked). `check`: the teammates still out who may be back within LONG_DAYS, and those the
@@ -13,6 +14,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 LONG_DAYS = 14   # a teammate back within two weeks makes the bigger role a short fill-in
+KEEP_NOW = 0.005  # share of title chance (title_odds.values) from which an add is a player to keep, not a stream
 
 
 def absent(surge):
@@ -46,7 +48,7 @@ def deadline(inst, moves, add, tip):
     return day, None if None in tips or not tips else min(tips, key=datetime.fromisoformat)
 
 
-def tags(inst, moves, surge_of, on_waivers, today, tip, returns, ruled_out):
+def tags(inst, moves, surge_of, on_waivers, today, tip, returns, ruled_out, keeper=lambda p: False):
     """{player added: {'early', 'day', 'by', 'check'}}. A waiver claim gets none: it is settled the day he clears.
     returns(player, ISO day): role_minutes.costly_returns; ruled_out(player id, ISO day)."""
     out = {}
@@ -56,6 +58,8 @@ def tags(inst, moves, surge_of, on_waivers, today, tip, returns, ruled_out):
         surge = surge_of(m['player'])
         day, by = deadline(inst, moves, m, tip)
         now, check = early(surge, today), to_check(surge, today)
+        if keeper(m['player']):   # a rival takes him while we wait for his next tip-off
+            now, check = True, {}
         if not now:   # a teammate who played while his minutes jumped does not undo the jump: those kept .94 of it over 5 games
             check |= {pid: name for name, _, back, pid in returns(m['player'], inst.days[day]) if soon(back, today) and pid not in check}
         out[m['player']] = {'early': now, 'day': inst.days[day], 'by': by,
@@ -81,6 +85,8 @@ def live_tags(inst, moves, week):
         return starts.get(day, {}).get(team)
     on_waivers = {p for p, d in week.waivers.items() if d >= week.start_day}
     pid = lambda p: week.stats.get(p, {}).get('NBA_ID')  # noqa: E731
+    from title_odds import TITLE_FPTS   # a title-priced plan's keep is share x 100 x TITLE_FPTS
+    keeper = lambda p: getattr(inst, 'titled', False) and inst.players[p].keep >= KEEP_NOW * 100 * TITLE_FPTS  # noqa: E731
     return tags(inst, moves, lambda p: surges.get(pid(p)), on_waivers, week.today, tip,
                 lambda p, day: role_minutes.costly_returns(pid(p), date.fromisoformat(day), week.today),
-                lambda j, day: role_minutes.ruled_out(j, date.fromisoformat(day), week.today))
+                lambda j, day: role_minutes.ruled_out(j, date.fromisoformat(day), week.today), keeper)
