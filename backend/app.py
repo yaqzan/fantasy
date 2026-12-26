@@ -864,9 +864,26 @@ def week_plan():
     """Pickup Desk week plan (claim_planner.py): every add, drop and IL move for the rest of the week, today's moves,
     win chance now vs with the plan. Yahoo daily points leagues; elsewhere {supported: false, reason}. Served
     from page_cache."""
+    body, status = _week_plan(current_league())
+    return jsonify(body), status
+
+
+@fantasy_api.route('/plan-odds')
+def week_plan_odds():
+    """What each swap of /api/plan (same parameters) does to my title chance (title_odds.py): {running: true} while it
+    is priced in the background. Not for a `keep` what-if: a public visitor could start run after run with them."""
+    import title_odds
+    league = current_league()
+    if request.args.getlist('keep') or league.missing('season_odds'):
+        return jsonify({'supported': False})
+    plan, status = _week_plan(league)
+    return jsonify(title_odds.ask(league, plan) if status == 200 else {'supported': False})
+
+
+def _week_plan(league):
+    """(body, status) of /api/plan for this request."""
     import page_cache
     from claim_planner import cached_week_plan
-    league = current_league()
     week_start, week_end, opponent = _requested_week(league, request.args.get('week_start'))
     after = None
     if request.args.get('after') == 'previous':   # continue from the previous week's plan end state
@@ -875,13 +892,13 @@ def week_plan():
             after = get_week_info_from_schedule(league, sched[sched.index(week_start.isoformat()) - 1])
     timeframe = request.args.get('timeframe') or default_stat_type(league)
     if timeframe not in STAT_SUFFIXES:
-        return jsonify({'error': 'unknown timeframe'}), 400
+        return {'error': 'unknown timeframe'}, 400
     # keep (repeatable): a what-if plan that may not drop these players of mine
     keep = tuple(sorted(set(request.args.getlist('keep'))))
     if set(keep) - set(get_all_my_team_players(league)):
-        return jsonify({'error': 'keep: not on my roster'}), 400
+        return {'error': 'keep: not on my roster'}, 400
     if len(keep) > 5:   # public: a cap on the what-ifs one roster can make
-        return jsonify({'error': 'keep: at most 5 players'}), 400
+        return {'error': 'keep: at most 5 players'}, 400
 
     def build():
         try:
@@ -891,9 +908,8 @@ def week_plan():
     def cacheable(body):   # a plan built on copied lineups (a Yahoo read failed), cut by the solve budget or missing its view is not kept
         return (body.get('view') or not body.get('supported')) and not (body.get('solver') or {}).get('budget_hit') and \
             not any("stored lineups could not be read" in w for w in body.get('warnings') or [])
-    body, status = page_cache.serve(league, ('plan', str(week_start), str(opponent), timeframe,
-                                             str(after[0]) if after else None, keep), build, cacheable)
-    return jsonify(body), status
+    return page_cache.serve(league, ('plan', str(week_start), str(opponent), timeframe,
+                                     str(after[0]) if after else None, keep), build, cacheable)
 
 
 @fantasy_api.route('/trade-board')

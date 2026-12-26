@@ -168,7 +168,12 @@ sent from a search keeps its row on the board.
   Embiid, George...) x0.79 on second nights. Validated on 2025-26 (Oct-Dec predicting Jan-Apr): Brier 0.2081 vs flat 0.2192; a
   league-wide b2b discount is worthless; detail in the module docstring. The weekly pages use another version (long absences cut): lineup-optimizer.md "Own play rate".
   **Roster limit** (`SeasonOdds.held`, 2026-12-22; don't remove): each future week a team holds `roster.size` players plus
-  IL spots for those out all week, best by projection x availability. Without it IL returners were free depth: Courtside's
+  IL spots for those out all week. Who sits is one order for the season, `bench`: each time the player whose loss costs the
+  fewest model FPTS over the weeks someone has to sit (2026-12-26; was projection x availability, which ignored schedule
+  collisions; not every week left, or a long absentee's weeks out bench him first). Removing a player and adding nobody
+  should not add points: it did for 10 of Courtside's 211 (up to +171 a season, NSY +88), now 7 (up to +90), none of
+  NSY's; single weeks can still rise. The rest is one-at-a-time picking: not worth a wider search. Without the limit IL
+  returners were free depth: Courtside's
   median real/model ratio went .89 -> .97 with it,
   and good 2-for-1s had read as near break-even.
   Per trade: both rosters re-projected every week left and cut to the limit. For each spot I gain, the better of the week:

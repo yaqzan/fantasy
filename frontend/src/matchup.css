@@ -139,7 +139,9 @@
 .mx-drop .mx-nextdays small { display: none; }
 .mx-drop .mx-nextdays .mx-strip i { background: var(--veil); }
 .mx-drop .mx-nextdays .mx-strip i.mx-on { background: rgb(var(--white) / .2); color: var(--t1); }
-.mx-more { display: flex; justify-content: center; align-items: center; height: 18px; color: var(--t3); }
+.mx-more { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 18px; color: var(--t3); }
+.mx-title { font-size: 13px; color: var(--t3); white-space: nowrap; }
+.mx .mx-title em { font-style: normal; font-weight: 600; }
 .mx-under { padding: 0 0 10px; }
 .mx-other { display: block; width: 100%; padding: 9px 0 8px; border-top: 1px solid var(--line); }
 small + .mx-other { border: 0; }

@@ -103,7 +103,7 @@ class SeasonOdds:
             log(f'  model week {w}')
         self.rosters = {t.abv: lo._roster(t) for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)}
         self.canon = {t.abv: t.platform_team_id or False for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)}
-        self._cache = {}
+        self._cache, self._bench = {}, {}
         self.mw = {w: {t: self.team_week(w, t, self.rosters[t]) for t in self.teams} for w in self.wk}
         reg = [w for w in self.future if w not in live] or self.future
         model_day = {t: np.mean([self.mw[w][t][0] / self.weeks[w]['days'] for w in reg]) for t in self.teams}
@@ -120,24 +120,48 @@ class SeasonOdds:
                                              date.fromisoformat(self.weeks[w]['end']), today)
                             for t in self.teams} for w in self.wk}
 
-    def held(self, w, players, size):
-        """`players` cut to what a team can hold in week w: `size` active spots, plus the league's IL spots for players
-        out all week (no return chance of 0.5 or better). Kept by projection x availability, whatever that week's
-        schedule: a manager does not cut a star for a two-game week. Without the limit every IL returner was extra depth
-        (2026-12-22: 16-man teams, so 2-for-1 trades and streaming spots read far too low)."""
+    def bench(self, players, depth, weeks):
+        """The first `depth` of `players` to sit when the roster is too big: each time the one whose loss costs the fewest
+        FPTS over `weeks`, those in which someone has to sit. Not projection x availability (2026-12-26): a player whose
+        games collide with his teammates' adds less than one on quiet nights, and keeping him could cost 40 points a
+        week. Not every week left either: the weeks a long absentee is out would count him as worthless."""
+        key = tuple(sorted(players))
+        order = self._bench.setdefault((key, weeks), [])
+        weeks = [self.wk[w] for w in weeks]
+        rest = [p for p in key if p not in order]
+        total = lambda who: sum(week.team(who, '_projected', canon=False).totals['FPTS'][0] for week in weeks)  # noqa: E731
+        while len(order) < depth and rest:
+            sit = max(rest, key=lambda c: total([p for p in rest if p != c]))
+            rest.remove(sit)
+            order.append(sit)
+        return order[:depth]
+
+    def on_il(self, w, players):
+        """(`players` in the league's IL spots in week w: out all week, best first; the others, best first)."""
         week = self.wk[w]
         worth = lambda p: (week.stats.get(p, {}).get('FPTS_projected') or 0.0) * (week.avail or {}).get(p, (AVAILABILITY,))[0]  # noqa: E731
         out = lambda p: p in week.injured and max(week.returning.get(p, {}).values(), default=0.0) < 0.5  # noqa: E731
-        il, keep = self.lg.il_slots, []
+        il, hurt, rest = self.lg.il_slots, [], []
         for p in sorted(players, key=lambda p: (-worth(p), p)):
             if il and out(p):
                 il -= 1
-            elif size > 0:
-                size -= 1
+                hurt.append(p)
             else:
-                continue
-            keep.append(p)
-        return keep
+                rest.append(p)
+        return hurt, rest
+
+    def held(self, w, players, size):
+        """`players` cut to what a team can hold in week w: `size` active spots, plus the league's IL spots for players
+        out all week (no return chance of 0.5 or better). Who sits is one order for the season (`bench`), not week by
+        week: a manager does not cut a star for a two-game week. Without the limit every IL returner was extra depth
+        (2026-12-22: 16-man teams, so 2-for-1 trades and streaming spots read far too low)."""
+        hurt, keep = self.on_il(w, players)
+        over = len(keep) - max(size, 0)
+        if over > 0:   # IL takes at most il_slots of the order's names, so this depth always holds `over` of `keep`
+            tight = tuple(v for v in self.wk if v not in self.so_far and len(self.on_il(v, players)[1]) > size)
+            sit = [p for p in self.bench(players, over + self.lg.il_slots, tight) if p in keep][:over]
+            keep = [p for p in keep if p not in sit]
+        return hurt + keep
 
     def team_week(self, w, abv, players, free=0):
         """[mean, variance] of a roster's model FPTS in week w (the played part of a week under way is the platform's).

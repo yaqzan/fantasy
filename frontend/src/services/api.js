@@ -214,6 +214,13 @@ export const getPlan = async (weekStart = null, timeframe = 'projected', afterPr
   return response.data;
 };
 
+// What each swap of that week's plan does to my title chance (title_odds.py): {running} while it is priced.
+export const getPlanOdds = async (weekStart = null, timeframe = 'projected') => {
+  const params = { ...(weekStart && { week_start: weekStart }), timeframe };
+  const response = await api.get('/plan-odds', { params });
+  return response.data;
+};
+
 // Guillotine: the stage's remaining weeks and the chance my team is cut after it.
 export const getStagePlan = async (timeframe = 'projected') => (await api.get('/stage-plan', { params: { timeframe } })).data;
 

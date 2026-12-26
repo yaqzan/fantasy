@@ -34,6 +34,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - `python lineup_optimizer.py [league] [timeframe] [moves]` - this week's matchup (and best pickups) in the terminal
 - `python pickup_scan.py [league]` - free agents by last-3 / last-5 form, who is out ahead of them and until when, beside my weakest spots (points leagues)
 - `python claim_planner.py [league] [timeframe]` - the week plan (ILP: adds, drops, IL moves; Yahoo daily points leagues)
+- `python title_odds.py <league> --now` - title chance of each swap in this week's plan (the page's `title` tag)
 - `python lineup_alert.py [--league <id>] [--apply]` - pre-tip push when a benched/IL player with a game could start (task "Fantasy Lineup Alert", every 15 min: ops.md)
 - `python role_alert.py [--league <id>] [--apply]` - push when an absence turns a free agent into a starter (task "Fantasy Role Alert", hourly: role-alert.md)
 - Restarts on this machine: the shared "Sites Watchdog" task (`C:\Development\Spore\ops\sites_watchdog.ps1`), see ops.md

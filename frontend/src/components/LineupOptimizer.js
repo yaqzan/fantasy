@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { analyze, getPickups, getPlan, getSelectedLeague, getStagePlan, setUndroppable, errorMessage } from '../services/api';
+import { analyze, getPickups, getPlan, getPlanOdds, getSelectedLeague, getStagePlan, setUndroppable, errorMessage } from '../services/api';
 import useRosterRefresh from '../useRosterRefresh';
 import useLeagueViewState, { statOptions, validStat } from '../useLeagueViewState';
 import { WeekSelect, defaultWeekStart, selectClass, shortDate, weekDays } from '../weeks';
@@ -52,6 +52,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
   const [plans, setPlans] = useState({});         // kept names joined -> {plan, next} ({error} when the plan failed)
   const [kept, setKept] = useState([]);           // players of mine a what-if may not drop, for this visit
   const [picks, setPicks] = useState(null);       // category leagues: /api/pickups of the week the next claim lands in
+  const [odds, setOdds] = useState(null);         // title chance each swap of the plan makes (/api/plan-odds)
   const [candidate, setCandidate] = useState(null);   // the pickup chosen by hand
   const [whatIfs, setWhatIfs] = useState({});
   const [stage, setStage] = useState(null);
@@ -91,6 +92,22 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
   }, [week, nextWeek, stat]);
   const settled = !!data && (!week || data.week_start === week);   // the page's own answer, not the last week's on its way out
   useEffect(() => { if (settled && points) loadPlans(kept); }, [data, settled, points, kept, loadPlans]);
+
+  // Title chance per swap: asked once the plan is up (it never waits on this), then again while the server is still at it.
+  const shown = !kept.length && plans['']?.plan;
+  useEffect(() => {
+    setOdds(null);
+    if (!shown?.supported) return undefined;
+    let timer, live = true, tries = 0;
+    const ask = () => getPlanOdds(week, stat).then(o => {
+      if (!live) return;
+      if (o.running && ++tries < 30) timer = setTimeout(ask, 6000);
+      else setOdds(o);
+    }).catch(() => {});   // the moves stand without it
+    ask();
+    return () => { live = false; clearTimeout(timer); };
+  }, [shown, week, stat]);
+  const titleOf = (add, drop) => (kept.length ? null : odds?.moves?.find(m => m.add === add && m.drop === drop)?.title ?? null);
 
   // Category leagues: the claim still to make, this week's while one is left, else next week's.
   const claimWeek = settled && (data.claims_left > 0 || !nextWeek ? week : nextWeek);
@@ -216,7 +233,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
     return list.map(m => {
       const tx = adds[m.add] || {}, date = tx.timing && !tx.timing.early ? tx.timing.day : m.date;
       const until = txOf(plan, 'drop').find(t => t.player === m.add)?.date;   // dropped again this week: only the nights he is mine
-      return { id: m.add, date, at: tx.timing?.by || '', due: dueText(tx.timing), bid: tx.bid, gain: m.gain, add: info(plan.view, m.add), drop: m.drop && info(plan.view, m.drop),
+      return { id: m.add, date, at: tx.timing?.by || '', due: dueText(tx.timing), bid: tx.bid, gain: m.gain, title: titleOf(m.add, m.drop || null), add: info(plan.view, m.add), drop: m.drop && info(plan.view, m.drop),
         waiver: tx.bid && !tx.timing ? m.date : null, days: daysLeft.filter(d => d >= date && (!until || d < until)), next: until ? null : stripNext, keep: m.drop && keepOf(m.drop),
         others: m.alternatives.map(a => ({ name: a.name, p: info(plan.view, a.name), diff: a.win_chance - plan.plan.win_chance })) };
     });
@@ -233,7 +250,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
   const moves = points ? (plan ? planMoves() : []) : claim ? claimMoves() : [];
   const paired = new Set(moves.flatMap(m => [m.id, m.drop?.name]));
   const side = !plan ? [] : [...txOf(plan, 'il_out').map(t => ({ name: t.player, text: 'back from IL', date: t.date })), ...txOf(plan, 'il_in').map(t => ({ name: t.player, text: 'to IL', date: t.date })),
-    ...txOf(plan, 'drop').filter(t => !paired.has(t.player)).map(t => ({ name: t.player, text: 'drop', date: t.date }))];
+    ...txOf(plan, 'drop').filter(t => !paired.has(t.player)).map(t => ({ name: t.player, text: 'drop', title: titleOf(null, t.player), date: t.date }))];
   if (!plan && roster.il_slots > data.il.length) data.roster.filter(n => OUT_STATUS.includes(data.injury[n])).forEach(n => side.push({ name: n, text: 'out: to IL', date: today }));
   const dates = points ? daysLeft : [...new Set([...moves.map(m => m.date), ...side.map(s => s.date)])].sort();
   const lastDue = [...moves.map(m => m.date), ...side.map(s => s.date)].sort().pop();

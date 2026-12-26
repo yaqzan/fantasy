@@ -80,6 +80,13 @@ const OtherRow = ({ name, p, diff, days, plays, onPick }) => {
   );
 };
 
+// What the swap does to my title chance over the rest of the season, in points of it.
+export const Title = ({ t }) => {
+  if (t == null) return null;
+  const v = Math.round(t * 1000) / 10;
+  return <span className="mx-title" title="Rest of season, this swap alone">title <em className={tone(v)}>{v ? `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%` : 'same'}</em></span>;
+};
+
 // One pickup: the player coming in on his team's colour, night by night; under it, dimmer, the one who makes room. Tapped: who else, and
 // what keeping the dropped player costs (`keep`: {line, run, load}).
 const Move = ({ m, points, stripDays, teamDays }) => {
@@ -106,7 +113,7 @@ const Move = ({ m, points, stripDays, teamDays }) => {
             <Tiles p={drop} days={days} points={points} next={next} />
           </div>
         ) : <div className="mx-drop"><span className="mx-big"><small>into an open spot</small></span></div>}
-        <span className="mx-more"><Chevron open={open} /></span>
+        <span className="mx-more"><Title t={m.title} /><Chevron open={open} /></span>
       </div>
       {open && (
         <div className="mx-under">
@@ -152,7 +159,7 @@ const Moves = ({ left, from, to, groups, kept, onUndo, points, stripDays, teamDa
       {groups.map(g => (
         <div key={g.date} className="mx-day">
           <h4 className={g.moves.length || g.notes.length ? '' : 'mx-idle'}><b>{g.title || dayLong(g.date)}</b>{!g.moves.length && !g.notes.length && <span>nothing due</span>}</h4>
-          {g.notes.map(n => <div key={n.name + n.text} className="mx-il"><b><PlayerName name={n.name} /></b> {n.text}</div>)}
+          {g.notes.map(n => <div key={n.name + n.text} className="mx-il"><b><PlayerName name={n.name} /></b> {n.text} <Title t={n.title} /></div>)}
           {g.moves.map(m => <Move key={m.id} m={m} points={points} stripDays={stripDays} teamDays={teamDays} />)}
         </div>
       ))}
