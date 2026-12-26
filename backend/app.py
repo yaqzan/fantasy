@@ -1203,26 +1203,6 @@ def get_player_card():
     return jsonify(result)
 
 
-@app.route('/manifest.json')
-def manifest():
-    """Serve a basic manifest.json for React app"""
-    return jsonify({
-        "short_name": "NBA Fantasy",
-        "name": "NBA Fantasy Draft Assistant",
-        "icons": [
-            {
-                "src": "favicon.ico",
-                "sizes": "64x64 32x32 24x24 16x16",
-                "type": "image/x-icon"
-            }
-        ],
-        "start_url": ".",
-        "display": "standalone",
-        "theme_color": "#000000",
-        "background_color": "#ffffff"
-    })
-
-
 @app.route('/favicon.ico')
 def favicon():
     """Serve a basic favicon response"""

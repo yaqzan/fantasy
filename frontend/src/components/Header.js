@@ -63,7 +63,7 @@ const Header = ({ leagues = [], currentLeague, onSwitchLeague, onEditLeague, dra
         <div className="flex items-center gap-2 py-2 sm:py-3">
           <div className="flex items-center min-w-0">
             <Logo className="w-8 h-8 sm:w-9 sm:h-9 sm:mr-3 flex-shrink-0" />
-            <h1 className="hidden sm:block text-xl font-bold text-white whitespace-nowrap">NBA Fantasy Dashboard</h1>
+            <h1 className="hidden lg:block text-xl font-bold text-white truncate">The Good, the Bad and the Questionable</h1>
           </div>
 
           <div className="hidden sm:flex items-center gap-2 ml-auto">
