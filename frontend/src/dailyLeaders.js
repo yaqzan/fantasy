@@ -117,10 +117,9 @@ export const keepRow = (filter, p) => {
 export const sortRows = (filter, rows, sort = 'val') => (filter === 'pickups' || sort === 'pace'
   ? [...rows].sort((a, b) => (b.pace ?? -99) - (a.pace ?? -99)) : rows);
 
-// The rank shown in the pinned column follows the active sort: Best uses the server's rank, Pace
-// ranks the whole slate (not just the filtered rows) by pace. {espn id: rank}.
-export const paceRanks = (players) => Object.fromEntries(
-  [...players].sort((a, b) => (b.pace ?? -99) - (a.pace ?? -99)).map((p, i) => [p.espn_id, i + 1]));
+// The number in the pinned column is the player's rank in this league (Player Rankings' #), not his place in tonight's list
+// (owner, 2026-12-25). {player id: rank}; unranked players are left out.
+export const playerRanks = (players) => new Map((players || []).filter(p => p.id != null && p.overall_rank).map(p => [p.id, p.overall_rank]));
 
 // The category that sank a night: the worst z at or under -2.5 (one technical, a 7-turnover game),
 // so a 28-point line ranked under an 18-point one says why without scrolling to its column.

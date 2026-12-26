@@ -774,9 +774,7 @@ def daily_leaders(league, day=None, force=False):
     if league.is_points:
         _tint_box_columns(players, league.point_weights)
     players.sort(key=lambda p: p['value'], reverse=True)
-    for rank, p in enumerate(players, start=1):
-        p['rank'] = rank
-    # Rostered players who sat out a finished game: listed last, no rank, no value.
+    # Rostered players who sat out a finished game: listed last, no value.
     for g in s['scoreboard']:
         if g['state'] != 'post':
             continue
@@ -791,7 +789,7 @@ def daily_leaders(league, day=None, force=False):
                                   'FG3A', 'FTM', 'FTA', 'TECH', 'BLKA', 'DD2', 'TD3', 'PLUS_MINUS', 'OREB', 'DREB')},
                 'espn_id': d['espn_id'], 'name': d['name'], 'team': d['team'],
                 'opp': next((t['abbr'] for t in g['teams'] if t['abbr'] != d['team']), None),
-                'player_id': pid, 'value': 0, 'z': {}, 'rank': None, 'dnp': True, 'dnp_reason': d['reason'],
+                'player_id': pid, 'value': 0, 'z': {}, 'dnp': True, 'dnp_reason': d['reason'],
                 'mine_any': pid in mine_any,
                 'owner': 'free' if team[0] is None else 'mine' if team[0] == league.my_team else 'taken',
                 'owner_abv': team[0], 'owner_name': team[1], 'owner_person': team[2], 'vs_me': bool(versus and team[0] == versus),

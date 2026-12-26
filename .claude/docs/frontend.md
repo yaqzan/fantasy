@@ -85,7 +85,9 @@ timer). The board shows only the standouts (`standsOut` in `dailyLeaders.js`; ow
 important and only if they hit a certain threshold"): my players (`isMine`, any league: the gold rows), free agents with a pickup signal (`isPickup`), and
 nights of summed category z +1 or more (`LIVE_MIN_Z`), or the top 10 by FPTS in points leagues (`LIVE_TOP_FPTS`). A
 "Show all N" button under it lifts the cut for the visit (no way back but leaving the tab); an Avail/Mine chip or a tapped game shows everything it
-matches. Measured 2026-12-06 (155 lines): +1 z keeps 34-47 in the category leagues. The server opens the app on
+matches. The number beside a line is the player's rank in the league (Player Rankings' #, `playerRanks`), never his place in
+tonight's list, in either sort (owner, 2026-12-25: "4th best fantasy player" matters, "4th best performer today" doesn't);
+'–' = outside the 400 the players list carries. Measured 2026-12-06 (155 lines): +1 z keeps 34-47 in the category leagues. The server opens the app on
 Tonight in the same window (`daily_leaders.default_tab`).
 
 **Trades** (`Trades.js`, owner 2026-12-09): a tab in every league; the offer board (`TradeBoard.js`) where the league
@@ -163,7 +165,7 @@ must keep its `sm:` twin.
 - Daily Leaders: one pinned column (10.375rem, sized so the sixth stat column starts off-screen on a 400px phone: rank, name, team, minutes, game progress; an owner-initial chip under the rank on other teams' players (owner, 2026-10-20: the manager's name, `owner_person`; none on mine, the highlight says it); mine are the highlighted rows (theme colour `mine`: gold on Podium; the same tint colours Draft Board rows); this week's
   opponent's players differ only by name colour `opp` (copper, still inside the 40% dim; `vs_me`, from the league schedule, the first week before the season); a rostered player who sat a finished game
   is listed last with a dashed `DNP` tag (reason in the tooltip); the sub-line ends with `GameProgress` (quarter pips + clock while live, red pulse only on the floor, muted result when final; minutes read `27m` on phones); a red `-TF`-style tag names a category at z <= -2.5, `worstDrag`), Best (FPTS in points leagues) pinned next to
-  it (2.375rem: the number only, the pace arrow sits absolute in its top-right corner on phones; on the Pace sort it shows the pace number and the rank is pace order), then stat columns at 2.25rem. Columns run PTS, REB, A-TO (AST where a league has
+  it (2.375rem: the number only, the pace arrow sits absolute in its top-right corner on phones; on the Pace sort it shows the pace number), then stat columns at 2.25rem. Columns run PTS, REB, A-TO (AST where a league has
   none), STL, BLK, then the league's other categories (`orderColumns`): those five fit at 390px in
   every league, the rest scroll under the pinned pair. Scoreboard chips run ongoing, upcoming, completed (earliest start first within each; `orderGames`), each with a status dot beside the clock (hollow / red / grey, no pulse); an ongoing chip's border is one grey step lighter, a final one is faded. Tapping a chip filters the list to that game (orange
   ring, other chips fade; tap again to clear, another to move; owner chips count within it). Taken rows fade their cell

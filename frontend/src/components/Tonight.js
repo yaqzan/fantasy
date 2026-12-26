@@ -72,7 +72,7 @@ const Tonight = ({ players, config, startStatus }) => {
     <div className="py-2 flex flex-col gap-4">
       {lead === null && <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-nba-orange mx-auto my-8" />}
       <div className={`min-w-0 ${lead === null ? 'hidden' : lead ? 'order-1' : 'order-2'}`}>
-        <DailyLeaders config={config} onBoard={onBoard} wake={wake} />
+        <DailyLeaders players={players} config={config} onBoard={onBoard} wake={wake} />
       </div>
       <div className={`min-w-0 ${lead === null || (lead && !loaded) ? 'hidden' : lead ? 'order-2' : 'order-1'}`}>{decisions}</div>
     </div>

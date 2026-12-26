@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getDailyLeaders, errorMessage } from '../services/api';
 import useLeagueViewState from '../useLeagueViewState';
 import { PlayerName } from './PlayerCard';
 import OwnerChip from './OwnerChip';
 import WaiverChip from './WaiverChip';
-import { BOX_COLUMNS, OWNER_FILTERS, orderColumns, paceMark, valueClass, fptsClass, paceDeltaClass, inGame, cellText, zAura, keepRow, isMine, ownerKey, orderGames, ownerKeys, toggleOwner, sortRows, defaultSort, paceRanks, worstDrag, standsOut } from '../dailyLeaders';
+import { BOX_COLUMNS, OWNER_FILTERS, orderColumns, paceMark, valueClass, fptsClass, paceDeltaClass, inGame, cellText, zAura, keepRow, isMine, ownerKey, orderGames, ownerKeys, toggleOwner, sortRows, defaultSort, playerRanks, worstDrag, standsOut } from '../dailyLeaders';
 
 // 🔥/🧊 (daily_leaders.signals 'streak', 'trend'): the same read as Player Rankings' badge, his minutes over his last
 // few games (the week clock) against his running projection, in FPTS a game in points leagues. Held for the next week.
@@ -185,7 +185,7 @@ const GameProgress = ({ p }) => {
 
 // Tonight's live board (Tonight.js). `onBoard(window)` passes on the server's board_window after every load, whichever day is
 // shown; nothing after a failed one. A new `wake` number makes it load again. The board shows only the lines that stand out (standsOut) until "Show all".
-const DailyLeaders = ({ config, onBoard, wake }) => {
+const DailyLeaders = ({ players, config, onBoard, wake }) => {
   const points = config?.capabilities?.scoring === 'points';
   const [{ owner: savedOwner, sort: pickedSort }, setView] = useLeagueViewState(config?.league?.id, 'daily', { owner: 'all' });
   const ownerFilter = ownerKeys(savedOwner).join(',') || 'all'; // one or several chips; the old Pickups chip is Available now
@@ -261,7 +261,7 @@ const DailyLeaders = ({ config, onBoard, wake }) => {
   const rows = cutting ? matched.filter(standsOut(pool, points)) : matched;
   const hidden = matched.length - rows.length;
   const byPace = sort === 'pace';
-  const ranks = byPace ? paceRanks(pool) : null;
+  const ranks = useMemo(() => playerRanks(players), [players]);
   const counts = pool.reduce((acc, p) => ({ ...acc, [ownerKey(p)]: (acc[ownerKey(p)] || 0) + 1 }), {});
 
   const signed = (v) => (points ? v.toFixed(1) : `${v > 0 ? '+' : ''}${v.toFixed(1)}`);
@@ -430,7 +430,7 @@ const DailyLeaders = ({ config, onBoard, wake }) => {
                     <td className={`sticky left-0 z-10 px-2 py-1.5 ${PLAYER_W} ${bg} ${mine ? 'shadow-[inset_3px_0_0_rgb(var(--mine))]' : ''}`}>
                       <div className={`flex items-center gap-1.5 ${fade}`}>
                         <div className="w-5 shrink-0 flex flex-col items-center gap-0.5">
-                          <span className="text-gray-500 tabular-nums text-[11px] leading-none">{p.dnp ? '–' : ranks ? ranks[p.espn_id] : p.rank}</span>
+                          <span className="text-gray-500 tabular-nums text-[11px] leading-none" title="Player rank">{ranks.get(p.player_id) ?? '–'}</span>
                           {p.owner === 'taken' && <OwnerChip person={p.owner_person} team={p.owner_name} />}
                           {p.owner === 'free' && p.waiver_until && <WaiverChip day={p.waiver_until} />}
                         </div>
