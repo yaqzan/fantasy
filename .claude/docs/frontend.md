@@ -117,7 +117,7 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
 - **This week:** both scores, the win chance (with the moves made) between them. The light follows the odds (`lamp`): none at 45-55%, red under, green over,
   stronger toward certainty; no bar, no hard edge. Before the first game the big numbers are the projections.
 - **The week = two bars** (`Race`): a segment a day, as wide as its points, softly toned against projection (`dayTone`: grey, moss, clay), the over / under
-  printed when it fits; days to come plain and dim. Both end at the projected totals. **No colour key, no stripes.** Category leagues count games.
+  printed in each: a tile is never narrower than its number, out of proportion if need be, a day of no points included (owner, 2026-12-26); days to come plain and dim. Both end at the projected totals. **No colour key, no stripes.** Category leagues count games.
 - **Next week has no day tiles** (owner, 2026-12-26). In a category league a tap opens the chance per category.
 - **Moves** header carries what they are worth ("42% -> 54%"), the scores don't. Grouped by the day they are due, soonest first. Add on his NBA team's fading
   colour, the drop under him, dimmer: a tile per game left with projected points (minutes in a category league), the hurt teammate's dot (red out, amber

@@ -67,10 +67,10 @@
 .mx-week { padding-top: 11px; }
 .mx-race + .mx-race { margin-top: 7px; }
 .mx-race > div:first-child { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 3px; font-size: 13px; color: rgb(var(--white) / .72); }
-.mx-bar { display: flex; height: 27px; overflow: hidden; }
-.mx-bar i { flex: none; display: flex; align-items: center; justify-content: center; border-right: 2px solid transparent; background-clip: padding-box !important; overflow: hidden; white-space: nowrap;
+.mx-bar { display: flex; min-width: max-content; height: 27px; overflow: hidden; }
+.mx-bar i { flex: 0 1 0; min-width: max-content; padding: 0 4px; display: flex; align-items: center; justify-content: center; border-right: 2px solid transparent; background-clip: padding-box !important; overflow: hidden; white-space: nowrap;
   font-size: 13px; font-weight: 600; letter-spacing: -.02em; color: var(--mx-ontone); }
-.mx-bar i.mx-next { background: rgb(var(--white) / .11); }
+.mx-bar i.mx-next { min-width: 6px; padding: 0; background: rgb(var(--white) / .11); }
 .mx-cats { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; padding-top: 10px; }
 .mx-tile { display: block; min-width: 56px; padding: 4px 8px 5px; text-align: center; background: var(--mx-tile); }
 .mx .mx-tile small { display: flex; justify-content: center; align-items: center; gap: 5px; font-size: 12.5px; line-height: 16px; color: rgb(var(--white) / .8); }

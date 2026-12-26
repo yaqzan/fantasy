@@ -3,8 +3,9 @@ import { dayTone, lamp, pctText, signed, tone, aura } from './parts';
 
 const whole = (v) => Math.round(v).toLocaleString('en-US');
 
-// One bar a team, one segment a day as wide as its points (category leagues: its games): toned by the day against its projection, plain
-// where the games are still to come. Both bars end at the projected total, so the finish shows who is ahead.
+// One bar a team, one segment a day as wide as its points (category leagues: its games), but never narrower than its number (the stylesheet's
+// min-width; a day of no points is just that number): toned by the day against its projection, plain where the games are still to come. Both
+// bars end at the projected total, so the finish shows who is ahead.
 const Race = ({ days, who, points }) => {
   const rows = ['mine', 'theirs'].filter(k => days.some(d => d[k])).map(k => {
     const parts = days.map(d => { const c = d[k]; return points ? { ...c, done: c.got, next: c.left } : { ...c, done: c.games, next: c.left_games }; });
@@ -12,18 +13,17 @@ const Race = ({ days, who, points }) => {
     return { k, parts, done: sum(p => p.done), total: sum(p => p.done + p.next), over: sum(p => (p.exp ? p.got - p.exp : 0)) };
   });
   const top = Math.max(1, ...rows.map(r => r.total));
-  const width = (v) => ({ width: `${v / top * 100}%` });
   return rows.map(r => (
     <div key={r.k} className="mx-race">
       <div><span>{r.k === 'mine' ? 'You' : who}</span>
         <span>{!points ? `${r.done} of ${r.total} games` : r.done > 0 && <><em className={tone(Math.round(r.over))}>{signed(r.over)}</em> v projected so far</>}</span></div>
-      <div className="mx-bar">
-        {r.parts.map((p, i) => p.done > 0 && (
-          <i key={`d${i}`} style={{ ...width(p.done), background: dayTone(p.got, p.exp) }}>
-            {points ? p.done / top > 0.095 && p.exp > 0 && signed(p.got - p.exp) : p.done / top > 0.06 && p.done}
+      <div className="mx-bar" style={{ width: `${Math.max(0, r.total) / top * 100}%` }}>
+        {r.parts.map((p, i) => (p.done > 0 || (points && p.exp > 0)) && (
+          <i key={`d${i}`} style={{ flexGrow: Math.max(0, p.done), background: dayTone(p.got, p.exp) }}>
+            {points ? p.exp > 0 && signed(p.got - p.exp) : p.done}
           </i>
         ))}
-        {r.parts.map((p, i) => p.next > 0 && <i key={`n${i}`} className="mx-next" style={width(p.next)} />)}
+        {r.parts.map((p, i) => p.next > 0 && <i key={`n${i}`} className="mx-next" style={{ flexGrow: p.next }} />)}
       </div>
     </div>
   ));
