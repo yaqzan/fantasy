@@ -86,8 +86,9 @@ const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'nume
 
 // ESPN's abbreviations that differ from NBA's (logo files are named by NBA's)
 const LOGO_ABBR = { GS: 'GSW', NO: 'NOP', NY: 'NYK', SA: 'SAS', UTAH: 'UTA', WSH: 'WAS', PHO: 'PHX', CHA: 'CHA' };
+export const nbaAbbr = (abbr) => LOGO_ABBR[abbr] || abbr;
 export const TeamLogo = ({ abbr, className = 'w-4 h-4' }) => (
-  <img src={`/logos/${LOGO_ABBR[abbr] || abbr}.svg`} alt="" loading="lazy" className={`${className} shrink-0 object-contain`}
+  <img src={`/logos/${nbaAbbr(abbr)}.svg`} alt="" loading="lazy" className={`${className} shrink-0 object-contain`}
        onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
 );
 

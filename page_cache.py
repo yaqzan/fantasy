@@ -1,5 +1,5 @@
 """Lineup Optimizer page cache. /api/analyze (the matchup and the what-if previews), /api/pickups, /api/plan (the week plan and
-next-week cards) and the Start tab's badge serve a stored response until something the answer depends on changes (`fingerprint`):
+next-week plan), /api/stage-plan and the Start tab's badge serve a stored response until something the answer depends on changes (`fingerprint`):
 the NBA date, every shared table's last write in MySQL (injuries, Yahoo statuses, lines, depth charts, stats, projections) bar
 SKIP_TABLES, this league's own rows (rosters, IL, flags, waivers, bids, results) and rules, my roster version (live_roster),
 tonight's NBA lineup sheet, and which games of today and yesterday have tipped off or have their final box score in.
@@ -322,18 +322,24 @@ def warm():
                 continue
             t0 = time.time()
             try:
-                _get('/analyze', lg.id)
-                plan = _get('/plan', lg.id)   # the week plan card, then the next-week card that continues from it
-                if plan.get('supported'):
-                    nxt, _ = get_next_week_dates(lg, date.fromisoformat(plan['week_start']))
-                    if nxt:
-                        _get('/plan', lg.id, [('week_start', nxt.isoformat()), ('after', 'previous')])
+                now = _get('/analyze', lg.id)
+                nxt, _ = get_next_week_dates(lg, date.fromisoformat(now['week_start']))
+                later = [('week_start', nxt.isoformat())] if nxt else None   # the page asks for both weeks by date
+                if later:
+                    _get('/analyze', lg.id, later)
                 _get('/start-day/status', lg.id)   # asked on every open
-                picks = _get('/pickups', lg.id).get('candidates') or []
-                for c in picks[:2]:   # the page previews the best two first
-                    params = [('add', c['name'])] + ([('drop', c['drop'])] if c.get('drop') else []) + \
-                             ([('day', c['day'])] if c.get('day') else [])
-                    _get('/analyze', lg.id, params)
+                if lg.is_points:
+                    plan = _get('/plan', lg.id)   # the week's moves, then next week's from where they end
+                    if plan.get('supported') and later:
+                        _get('/plan', lg.id, later + [('after', 'previous')])
+                else:   # the claim still to make: this week's while one is left, else next week's
+                    when = later if later and not now.get('claims_left') else [('week_start', now['week_start'])]
+                    claims = (_get('/pickups', lg.id, when).get('claims') or {}).get('claims') or []
+                    for c in claims[:1]:
+                        drop = c['drops'][0]['drop'] if c['drops'] else None
+                        _get('/analyze', lg.id, when + [('add', c['add'])] + ([('drop', drop)] if drop else []) + [('day', c['date'])])
+                    if lg.capabilities().get('guillotine'):
+                        _get('/stage-plan', lg.id)
                 print(f'page cache: warmed {lg.id} in {time.time() - t0:.0f} s', flush=True)
             except Exception as e:   # one league failing must not stop the rest
                 print(f'page cache: warm {lg.id}: {e}', flush=True)

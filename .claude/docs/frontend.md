@@ -100,25 +100,33 @@ OVR, injury pill, x = take him off, confirmed; Edit team). My roster starts open
 it (playoff / guillotine lines only show in the overall order). Teams the ranking leaves out (eliminated) list last,
 dimmed. Add/edit/delete/eliminate: `TeamEditModal.js`; "+ Add team" sits under the table (syncs normally make teams).
 
-## Lineup Optimizer = the Pickup Desk (the Matchup tab)
+## Matchup page
 
-Owner picked design C of the 2026-10-18 mockups; the category view and comparison were merged 2026-10-26. `components/LineupOptimizer.js`:
-scoreboard header (You / week-win chip / opponent, one facts line: dates, live and final games, claims left, games left), then
-ONE category grid sorted by your chance as it stands (green on top, red at the bottom): a **Now** column of green/red/grey
-chips (green = 55%+ to win the category, red = 45% or less, grey between) and a column per pick (the best, and the selected
-one; the runner-up while the best is selected) with his chance and its change from Now (faded when little moves), same row
-order, no captions or Helps/Costs headings (owner, 2026-10-26). Owner loves the filled chips (2026-10-27): never replace them with
-bare tinted numbers or bars; a restyle is mocked up first, then built. Pick headers print the FULL name (no last names: "Jr", "Smith")
-and a claim line: "before 7pm (Oct 27)" for today (7pm hardcoded, no deadline in the data), "Wed Oct 28" for a later day. A Week row on top. Once games are played the header shows
-categories ahead now (points so far in a points league) and each category label shows both sides' totals so far
-(`progress`, `now_mine`/`now_theirs` from `/api/analyze`, see leagues.md "A week under way"). Click a column header to select that pick. A pick has a **claim day** (the ranking's best; "from Tue" on candidates and column headers; a "Claim on" select moves it, previews are keyed add|drop|day). **Week shown:** the current week until 11 pm on its last day, then the next (`defaultWeekStart`), whatever claims are left; a picked week lasts for the visit, never stored (lineup-optimizer.md). Below: candidates (`/api/pickups`, filters 4+ games / position / helps a category; a search box
-tries any free agent with a drop picker) beside the selected pick's header, a days table (his days against my open slots,
-daily-lineup leagues only) and a fold with both rosters. Previews are real `/api/analyze?add=&drop=` what-ifs, once per
-add+drop, never client maths (only the week-win chance is derived: Poisson-binomial over the category chances). Category
-order is `orderColumns`. `/api/analyze` returns `opponent_players` and per-player `days`. Points leagues have one row
-(Win the week) and no Helps filter.
-Candidate cards (owner, 2026-10-28): the second line is a fixed-column grid (team/pos, games, notes, day dots) so the day dots sit right-aligned in the same place on every card; notes ("from Wed", GP) sit between games and the dots.
-Scoreboard (owner, 2026-10-27): no date/claims/games footer line (the week dropdown has the dates). Under each side's score: `n/N claims` (`claims_left`, `opponent_claims_left`) and `left/total games` (expected games still to play over played + left; played = `games_played` from week_actuals `carried['GP']`). A footer only shows live games, league-average / no-opponent notes, partial box scores.
+Owner's design, settled over 16 mockup rounds (2026-12-25/26; `.horizon/matchup-mockups-2026-12-25/README.md` has every ruling, `r16/page.html` the
+model). `components/LineupOptimizer.js` loads and assembles, `components/matchup/` draws (`Top`, `Moves`, `Lineup`, `Roster`, `parts`), `src/matchup.css`
+styles (every colour a scheme variable; the page's own `--mx-*` ones are at its top, Press Box included). It replaced the pickup desk (category
+grid, candidate list, two plan cards): the plan solves for that list. Data: lineup-optimizer.md "Matchup page payload".
+
+- **One scroll, no tabs, phone first.** Under 1000px one column (max 560px); laptop: scores + moves beside lineup + roster; from 2000px roster
+  beside lineup, games two across. Week, stats and Refresh sit at the very end.
+- **This week leads, next week is quiet** (smaller, grey, "toss-up" words): more unknowns, so never the same weight.
+- **This week:** both scores, the win chance (with the moves made) between them. The light follows the odds (`lamp`): none at 45-55%, red under, green over,
+  stronger toward certainty; no bar, no hard edge. Before the first game the big numbers are the projections.
+- **The week = two bars** (`Race`): a segment a day, as wide as its points, softly toned against projection (`dayTone`: grey, moss, clay), the over / under
+  printed when it fits; days to come plain and dim. Both end at the projected totals. **No colour key, no stripes.** Category leagues count games.
+- **Next week has no day tiles** (owner, 2026-12-26). In a category league a tap opens the chance per category.
+- **Moves** header carries what they are worth ("42% -> 54%"), the scores don't. Grouped by the day they are due, soonest first. Add on his NBA team's fading
+  colour, the drop under him, dimmer: a tile per game left with projected points (minutes in a category league), the hurt teammate's dot (red out, amber
+  questionable) and the swing if he sits / plays on the night it touches. Tap: who else, and "Keep X" with its price (a what-if, both weeks). No claims
+  left = next week's plan opens instead of pitching this week's.
+- **Lineup:** a margin per night (this week coloured, next week small and grey, blue dot = move due), then the night by NBA game. A finished player's points
+  glow with Tonight's `zAura` on (points - projection) / `NIGHT_SD` 13 (the measured spread of one game); a category league glows each stat by its z.
+  Unplayed = "~27", grey. My pickups are blue. Box scores: `/api/daily-leaders`, refetched when due.
+- **Roster:** a row a player, lock = never drop (stored on this machine; on the public site, which can't write, a what-if for the visit), what happens to him,
+  ten nights ahead (wide screens print each night's points). Free-agent search at the end.
+- Full names everywhere; opponents by the manager's name when the platform gives one. Roboto on this page (owner, 2026-12-25), Inter elsewhere.
+- **Week shown:** the current week until 11 pm on its last day, then the next (`defaultWeekStart`), whatever claims are left; a picked week lasts for the
+  visit, never stored.
 
 ## Opening the app
 
@@ -155,7 +163,6 @@ must keep its `sm:` twin.
   (`player_stats.small_sample_floor`, shared by rankings and the Lineup Optimizer): week one flags nobody.
 - Player Rankings on phones (owner, 2026-10-22): OVR column hidden; exactly five stat columns (`orderColumns`: PTS, REB, A-TO/AST, STL, BLK) show: each is a fifth of `100vw - 11.375rem` (`STAT_W` in PlayerTable; 11.375 = 1rem page padding + the 10.375rem pinned column). Shrinking cells by feel overshot to 7 columns; keep the explicit width. The cell stacks value over percentile and the punt checkbox sits under the label. `sm:` restores the side-by-side card and OVR. Sort arrows are desktop-only (they cost the fifth column).
 - Player Rankings stat cells use Daily Leaders' colouring (owner, 2026-10-22): no card, the value tinted by `zAura`, fed `percentileZ(score)` (percentile -> z: 50 = 0, 84 = 1 SD, 98 = 2 SD); the percentile is muted beside (desktop) / under (phone).
-- Lineup Optimizer (owner 2026-11-09): points leagues hide the category/win-chance comparison grid (only week plans show); leagues with `claims_per_week` of 1 hide both week plans (the category grid covers one pick).
 - Tonight tab visual language (owner 2026-11-09): rows dim like taken players in Rankings (opacity-50 taken, opacity-70 lineup unconfirmed) and carry pills instead of text: green Starter, amber Yahoo status, gray "% to play", dashed "Unconfirmed" stamp, yellow waiver day, owner chip. No `*` markers, no footnotes.
 - Tonight tab (`TonightPickups.js`): a free agent still on waivers (`/api/fantasy` `waiver_until`, same source as `WaiverChip`) is listed, not hidden, because a bid placed before he clears is how he is won. His row is dimmed (opacity-40, as in Rankings) with a yellow pill for the day he clears; waivers clearing today or tomorrow (bid tonight) also get the yellow left trim. No tint, no explanatory text (owner: too verbose).
 - Player Rankings filters **Tonight (Thu Oct 22)** / **Tomorrow (...)**: `plays_today` / `plays_tomorrow` from `/api/fantasy` (NBA Eastern date, `week_schedule`); the labels carry the Eastern date. Per league, in the Filters fold on phones.

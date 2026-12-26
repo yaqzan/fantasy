@@ -21,7 +21,7 @@ from player_stats import (draft_window, league_player_stats, calculate_auction_v
 from fantasy_config import TEAMNAMES, FPOINTS_SCORING
 from fantasy_team_helper import (get_current_fantasy_week_dates, get_week_info_from_schedule, get_next_week_dates,
                                  league_team_ids, get_undroppable_players, set_league_flags, get_injured_players, OUT_STATUSES,
-                                 get_waiver_ids)
+                                 get_waiver_ids, get_all_my_team_players)
 from leagues import (POINT_STATS, get_league, list_leagues, create_league, update_league, activate_league, delete_league,
                      generate_weeks, category_meta, CATEGORY_CATALOG, DEFAULT_SETTINGS, NotFound)
 from datetime import date, datetime, timedelta
@@ -876,17 +876,23 @@ def week_plan():
     timeframe = request.args.get('timeframe') or default_stat_type(league)
     if timeframe not in STAT_SUFFIXES:
         return jsonify({'error': 'unknown timeframe'}), 400
+    # keep (repeatable): a what-if plan that may not drop these players of mine
+    keep = tuple(sorted(set(request.args.getlist('keep'))))
+    if set(keep) - set(get_all_my_team_players(league)):
+        return jsonify({'error': 'keep: not on my roster'}), 400
+    if len(keep) > 5:   # public: a cap on the what-ifs one roster can make
+        return jsonify({'error': 'keep: at most 5 players'}), 400
 
     def build():
         try:
-            return cached_week_plan(league, timeframe, week_start, week_end, opponent, after), 200
+            return cached_week_plan(league, timeframe, week_start, week_end, opponent, after, keep), 200
         except RuntimeError as e:   # no feasible plan: a data gap, not a rule conflict
             return {'error': str(e)}, 422
-    def cacheable(body):   # a plan built on copied lineups (a Yahoo read failed) or cut by the solve budget is not kept
-        return not (body.get('solver') or {}).get('budget_hit') and \
+    def cacheable(body):   # a plan built on copied lineups (a Yahoo read failed), cut by the solve budget or missing its view is not kept
+        return (body.get('view') or not body.get('supported')) and not (body.get('solver') or {}).get('budget_hit') and \
             not any("stored lineups could not be read" in w for w in body.get('warnings') or [])
     body, status = page_cache.serve(league, ('plan', str(week_start), str(opponent), timeframe,
-                                             str(after[0]) if after else None), build, cacheable)
+                                             str(after[0]) if after else None, keep), build, cacheable)
     return jsonify(body), status
 
 
@@ -944,11 +950,17 @@ def trade_board_status():
 def stage_plan():
     """Guillotine: the claims for each remaining week of the current stage (lineup_optimizer.plan_stage)."""
     from lineup_optimizer import plan_stage
+    import page_cache
     league = current_league()
-    result = plan_stage(league, request.args.get('timeframe') or default_stat_type(league))
-    if 'error' in result:
-        return jsonify(result), 422
-    return jsonify(result)
+    timeframe = request.args.get('timeframe') or default_stat_type(league)
+    if timeframe not in STAT_SUFFIXES:
+        return jsonify({'error': 'unknown timeframe'}), 400
+
+    def build():
+        result = plan_stage(league, timeframe)
+        return result, 422 if 'error' in result else 200
+    body, status = page_cache.serve(league, ('stage-plan', timeframe), build)
+    return jsonify(body), status
 
 
 @fantasy_api.route('/start-day/status')

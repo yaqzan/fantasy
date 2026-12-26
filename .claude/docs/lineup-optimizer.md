@@ -1,7 +1,7 @@
-# Lineup Optimizer (the Pickup Desk): where things are
+# Lineup Optimizer (the Matchup page): where things are
 
 Read this first; it is a map. The rules and model are in `leagues.md` "Weekly matchup model", "A week under way",
-"Mid-week pickup timing", "Pickups", "Stage plan"; the page design is in `frontend.md` "Lineup Optimizer = the Pickup Desk".
+"Mid-week pickup timing", "Pickups", "Stage plan"; the page design is in `frontend.md` "Matchup page".
 The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head and ranks free-agent claims (add + drop + claim day).
 
 ## Map
@@ -17,10 +17,11 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 | Per-player games, lineups, category totals and chances | `player_stats.py` (`player_week_games`, `fill_slots`, `team_week_totals`, `category_win_chances`) |
 | Claims already used this week | `fantasy_team_helper.claims_left` (Yahoo only) |
 | Per-day minutes factor (week minutes clock + teammates out / back, ESPN return dates, tonight's sheet) | `role_minutes.factors` via `Week.minutes_factor(suffix)`; model in rotation.md "Role-aware minutes", clock in projections.md "Week minutes" |
-| Week plan (ILP: adds, drops, IL moves, claim days; Yahoo daily points leagues) | `claim_planner.py` (`week_plan`, `solve`, `score_judge`, `keep_values`), `/api/plan`; card `components/WeekPlan.js` |
+| Week plan (ILP: adds, drops, IL moves, claim days; Yahoo daily points leagues) | `claim_planner.py` (`week_plan`, `solve`, `score_judge`, `keep_values`), `/api/plan`; drawn by `components/matchup/Moves.js` |
 | Week plan's memory (no swap on a tie) / "now" or "by <tip>" on each add | `plan_hold.py` / `claim_timing.py` |
 | Free agent form scan (terminal: last-3 / last-5 vs season, missing teammates + ESPN return dates, keep, claim day, my weakest) | `pickup_scan.py` |
-| Page | `frontend/src/components/LineupOptimizer.js`; API client `services/api.js` (`analyze`, `pickups`, `getPlan`) |
+| What the page draws beyond totals: days, nights, a player's nights, claim options | `matchup_view.py` ("Matchup page payload" below) |
+| Page | `frontend/src/components/LineupOptimizer.js` + `components/matchup/`; API client `services/api.js` (`analyze`, `getPickups`, `getPlan`, `getStagePlan`) |
 | Crowded day: who to start (top of the Tonight tab on a conflict day; any daily-lineup league) | `start_day.py` (`status`, `lineups`), `/api/start-day[/status]`; `components/StartDay.js`, tab logic in `App.js` |
 | Terminal | `python lineup_optimizer.py <league> proj [moves] [plan]` ; `python claim_planner.py <league>` |
 
@@ -33,13 +34,13 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 - Injuries: `players.injury_status` is Yahoo's status for every player, refreshed by the hourly Yahoo sync. O / INJ / OFS (out for season; `fantasy_team_helper.OUT_STATUSES`) = out all week (`get_injured_players`; the owner's hand flags are ignored here). P / Q / D / DTD / GTD = may play his next game only, at `DAY_TO_DAY_CHANCE` (.9 / .5 / .2 / .5; guesses; Yahoo's status at tip is already logged per game in `rotation_picks.injury_status` since 2026-11-04 (join `game_lines`): 2026-11-04..12-07 played P 8/8, Q 31/67 (.46), DTD 73/128 (.57), D 0/2, too thin to move the guesses; re-measure mid-season) via `player_week_games(doubtful=)`. A player the NBA lineup sheet confirms as tonight's starter is dropped from that list (`nba_rotation.tonight_doubtful`, server only; Inactive-tonight is NOT fed in: wrong-day trap, rotation.md "Round 3"). **Return dates (2026-11-16):** an O/INJ player ESPN lists Out with a return date plays from then on: `Week.returning` (`lineup_optimizer.returning_players`) = 1 - `role_minutes` `Season.p_out` per game from today (long date: SLIP spread; short date: >= .85 out before it, the streak table for his first game on/after it, then ~.75 to play for 20+ MPG players (`back()`, rotation.md; lower bands use their own tables, unscored); tonight's sheet wins), games under `RETURN_MIN_CHANCE` .5 set to 0 (a long shot keeps his full-score rank in the daily layers and would push a healthy bench player out). `player_week_games(play_chance=)` scales each game like a doubtful one; he stays in `week.injured` (IL eligibility, the IL strip), `unavailable` is injured minus returning. The week plan's v[t] carries the same chance (`PlayerData.back`/`plays`), so ILP and judge agree: Courtside 2026-11-16, Kyrie Irving (short date Nov 18) IL'd Monday, activated Saturday; now 1216 -> 1260 FPTS. No ESPN date = out all week, as before. Not covered: Out free agents (still not candidates, `get_available_players`), weekly-lineup starters (`best_starters` skips the injured), the Start tab (`start_day` skips them).
 - **Games x/y under a score (2026-11-10):** `games_total` = games played + every scheduled game still to play that fits the slots with NO availability, injury or minutes discount (`Side.scheduled`, a second `player_week_games` call), because that is what Yahoo's "Games Played" total counts (Courtside week Nov 9: Yahoo 8/45 and 7/44; the old expected-plays total said 41/40). `plays` per player stays the discounted expectation.
 - Minutes factor (2026-11-03): `Week.minutes_factor(suffix)` = `role_minutes.factors` over the WHOLE week's schedule (not `remaining`: `score_judge` narrows that per day), cached per suffix; `Week(role_minutes=False)` switches it off. `player_week_games(minutes_factor=, effective={})` scales what each game adds to his stats (into `effective`, which `Week.team` passes to `team_week_totals` as the stat games, real games as `games_played` for wins), never the game count, wins or `plays`; in daily leagues a day with factors re-sorts that day's lineup by score + (f - 1) x |score|. `claim_planner` puts the same factor in `v[t]` (`PlayerData.mf`, also in the `_split_doubtful` copies and the IL d* copy), so ILP and judge agree (checked: Reed v = FPTS x factor on both of his games). CLI runs read MySQL (`injury_reports`, `depth_charts`, `game_lines`); only "tonight's sheet" needs the poller. No model / no data = {} = every game at his usual minutes. Add budget, add windows and IL logic are untouched (Courtside 2026-11-03: 5 adds either way, 3 of them the same; the judge scores with the factor too, so its FPTS are not comparable across the switch). Evidence it picks better: rotation.md "Streamers".
-- Do not drop: `league_player_flags.undroppable` (per league) keeps a player out of every drop (`rank_moves`, `best_moves`, `plan_stage`, the manual drop picker). Yahoo's can't-cut sets it in the sync; the owner sets it by hand with the "Do not drop" chips on the page (`PUT /api/undroppable {player_name, undroppable}`). The sync never clears a hand flag. Flags are per league: lock a player in each league he is yours. The chips list IL players too (the week plan honours their flag). On top of the flags, `keepers.keep_rule` keeps my players it calculates as too good to drop (points leagues; `rank_moves` via `get_pickup_candidates`, `plan_stage`, the week plan; the chips still show only the flags): keep value = max(projected, last-10 FPTS/g with 5+ games) >= 1.25 x the best free agent off waivers, or fewer than 5 games for his current team (a trade: `game_lines` team change, or `players.team` differs from his last game's team = traded, not yet played: 0; `teams` codes PHO/BRK/CHO map to the log's PHX/BKN/CHA). The CLI `moves=true` path uses it too. Owner 2026-12-08: "Spencer is actually good, look at his recent games", "Green is an experiment because he just got traded"; Green 33.5 projected alone is a streamer. 1.25 is set on those calls, not fitted (no Yahoo transaction log). Measured that day: flags-only suggested dropping Spencer (38.0 last 10) in 5 of 40 pickup rows; the rule keeps him, Green (1 of 5 games for NOP) and Bailey, and leaves Turner, Reed, Poole, Bassey, Dieng droppable. **Checked against the owner's hand flags (2026-12-11; owner: "I instinctively just dont drop players that are
+- Do not drop: `league_player_flags.undroppable` (per league) keeps a player out of every drop (`rank_moves`, `best_moves`, `plan_stage`). Yahoo's can't-cut sets it in the sync; the owner sets it by hand with the locks in the page's roster (`PUT /api/undroppable {player_name, undroppable}`, this machine only). The sync never clears a hand flag. Flags are per league: lock a player in each league he is yours. IL players have a lock too (the week plan honours their flag). On top of the flags, `keepers.keep_rule` keeps my players it calculates as too good to drop (points leagues; `rank_moves` via `get_pickup_candidates`, `plan_stage`, the week plan; the locks show only the flags): keep value = max(projected, last-10 FPTS/g with 5+ games) >= 1.25 x the best free agent off waivers, or fewer than 5 games for his current team (a trade: `game_lines` team change, or `players.team` differs from his last game's team = traded, not yet played: 0; `teams` codes PHO/BRK/CHO map to the log's PHX/BKN/CHA). The CLI `moves=true` path uses it too. Owner 2026-12-08: "Spencer is actually good, look at his recent games", "Green is an experiment because he just got traded"; Green 33.5 projected alone is a streamer. 1.25 is set on those calls, not fitted (no Yahoo transaction log). Measured that day: flags-only suggested dropping Spencer (38.0 last 10) in 5 of 40 pickup rows; the rule keeps him, Green (1 of 5 games for NOP) and Bailey, and leaves Turner, Reed, Poole, Bassey, Dieng droppable. **Checked against the owner's hand flags (2026-12-11; owner: "I instinctively just dont drop players that are
   good", wants the model to say who instead of a hand list):** the rule alone keeps all 6 rostered hand-flagged Courtside
   players (Bailey 34.9, Peterson 36.4, Embiid 48.3, Irving 43.3, Castle 50.1, Edgecombe 40.4 vs line 32.13), and three week
   plans (the current week, Dec 14, Dec 21) with the hand flags removed drop none of them. A 14-day "slump" term (best last-10 within 14 days) was
   tried and dropped: today it only added Reed (27.8 proj, 30.5 last-10, never flagged), and no replay shows a hand-flagged
   player lost without it (`player_projections` keeps no history, so past weeks can't be replayed with their projection).
-- IL strip (`IlStrip` in `LineupOptimizer.js`, from `/api/analyze` `il`, `injury`, `il_slots`): no sentences, only chips. A player with NO Yahoo tag still in IL is amber with a glow and a lock (he freezes the lineup and blocks adds); a tagged one (O/INJ/OFS/Q/D/P) is a plain chip; my O/INJ/OFS players on the active roster are red ("-> IL" with a free slot, "IL full" without). `il_slots` is the league's `roster.il_slots` rule (the planner's K too). The plan card marks frozen days with a lock icon only.
+- IL on the page: a player with NO Yahoo tag still in IL freezes the lineup and blocks adds: one amber line under the moves (`/api/analyze` `il`, `injury`); a frozen night says so. Where no plan speaks, my O/INJ/OFS players on the active roster read "out: to IL" while a slot is open (`il_slots` = the league's `roster.il_slots` rule, the planner's K too).
 - Claim day: waiting costs (owner 2026-12-24, "later moves are not free"; before that, ties went to the latest day): `rank_moves` takes `CLAIM_WAIT` 0.001 categories a day off a claim for each day past his first claim day, in the day choice and in the ranking (`Move.key`/`gain` stay plain). So a pickup who only starts tomorrow reads "today" unless the drop's remaining games are worth more than the wait. The size is a chosen small cost, not fitted; the top row was the same player with and without it in 12 league-weeks (2026-12-24). The week plan has its own (`WAIT`, below).
 - A claim is assumed to take effect at once (a waiver claim, and its drop, on his waiver date); a player in a started game can't be dropped that day.
 - Claims left: Yahoo leagues from the sync's pickups used; Fantrax leagues ask Fantrax live (`fantrax_canon.claims_remaining`, "Claims Remaining (Week)", current week only, 90 s cache; any other week or no answer = the full allowance). Guillotine showed 1/1 while Fantrax said 0 (2026-10-29).
@@ -59,9 +60,27 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
   - Known and left (review 2026-12-22): about 70% of this season's gain is the 200 untagged rows whose player missed his team's last game (those who played it: -.0019 [-.0039,-.0003]), and the 2023-25 proxy leaves that group out. In all-UTIL leagues the judge's later days still rank the bench at flat 0.86 cover (`_lineup_chance`; at most 0.06 games). The season view still reads second nights missed inside an injury as rest (`B2B_FACTOR`); the week view does not.
 - **Fixed from it (2026-12-21):** a Yahoo-Out player with no ESPN date gets the absence table's chances while at most one game has been missed (55% of 24+ minute players on a first night Out played the next game, 75/136; 66-68% the ones after), longer is out all week; a day-to-day tag counts for a later week only when he has no game before it; `plan_stage` ranked by weeks won (P(cut) since 2026-12-22, leagues.md "Stage plan"; `StageCut` draws each category on its own, so its week is narrower than the 1.6 measured above); the plan's win chance allows for both sides ("Week plan").
 
+## Matchup page payload (`matchup_view.py`, 2026-12-26)
+
+- `view` (`week_view`), on `/api/analyze`, its category what-ifs and `/api/plan` (there under the plan's own rosters): `days` = every day of the week, each side's points `got`, what
+  those players were projected for (`exp`, today's projections: old ones aren't stored) and `left`; games in a category league. The days add up to the
+  page's projected totals. Category leagues have no points: `YARDSTICK` tones a day, it never reaches a number.
+- `nights`: today on (or last night while a game is still on): who is in the lineup (platform's own players first, then `fill_slots`), `sit`, `out`, `open`.
+  Seats can differ slightly from the model's layers; the totals are the model's.
+- `/api/plan` `view.moves`: each add with the drop that makes room (i-th with i-th of a day), its own `gain` (win chance with and without that pair) and the
+  `ALTERNATIVES` next-best adds (the plan re-judged with him swapped in, no re-solve). `view.players` (`player_nights`): projected points and minutes per
+  night, the hurt teammates (claim_timing's rules) and the `swing` on a night one may or may not play (`COST_MIN` minutes, 25%+ to sit).
+  The plan never waits on any of it: a failure is `view: null`.
+- `/api/plan?keep=<name>` (repeatable, my players only): a what-if that may not drop them. Never held, never remembered by `plan_hold`; one solve at a time
+  (public endpoint). The page asks for both weeks when a move is opened, once per set of names, never again on failure (it looped before that).
+- Category leagues: `/api/pickups` `claims` = the ranking's top adds, each with its drops by win chance (`claim_options`); the page then asks `/api/analyze` for
+  the one shown.
+- After midnight Eastern with a game still on, `score_judge` adds what my players have left in it (`late`): it is in no day of the plan, and the opponent's side counts his.
+- Trap: `/api/daily-leaders` `trend.proj` is projected MINUTES. Compare a night's points with the view's `pts`.
+
 ## Page cache (`page_cache.py`, owner 2026-12-08; rebuild and live-game rules 2026-12-24)
 
-`/api/analyze` (matchup + what-if previews), `/api/pickups`, `/api/plan` (both plan cards) and the Start tab's badge serve a stored
+`/api/analyze` (matchup + what-if previews), `/api/pickups`, `/api/plan` (both weeks), `/api/stage-plan` and the Start tab's badge serve a stored
 response until something it depends on changes, live games included.
 - **Valid** only while `fingerprint` matches: the NBA date, every shared MySQL table's `UPDATE_TIME` bar `SKIP_TABLES`, a hash of the league's own rows in
   `LEAGUE_TABLES` (rosters, flags, waivers, bids, results: a move in one league rebuilds that league only, owner 2026-12-24; an injury status or box
@@ -89,7 +108,7 @@ response until something it depends on changes, live games included.
   and rosters and checks for new game lines on every call, so a page built right after a tag change or a final carries it. Not covered: a platform's own stat corrections to canon lines, an opponent's claim until the
   hourly roster task writes it; for the plan, Yahoo's stored lineups (frozen days only) edited on Yahoo until something else
   changes.
-- **Key** = resolved week, opponent, timeframe and the what-if args (the plan: `after`'s week), so the page's and the warm-up's
+- **Key** = resolved week, opponent, timeframe and the what-if args (the plan: `after`'s week and `keep`), so the page's and the warm-up's
   calls share entries. A plan built on copied lineups (a Yahoo read failed) or cut by its solve budget is not stored.
 - **Miss log**: `serve` prints `page cache req: <time> <page> <league> hit|miss|stale [build s]` per request into the API's
   stdout (`C:\Development\.server\logs\fantasy-api-*.out.log`); `py -3.11 page_cache.py misses [log ...]` gives the cold share
@@ -111,8 +130,8 @@ P(win) equal; 2026-11-02). Since then production alone has the pool rule, bounde
 
 **Shown win chance and points are what to expect** (`realistic`, owner 2026-12-21): the plan's IL moves and drops count
 in full, its claims' gain at `STREAM_CAPTURE` .71 (what claims really delivered of their promise), and the opponent gets
-`CLAIM_FPTS` 18 per pickup still expected of them ("Pickup rates" below). Moves are still chosen by the judge. The scoreboard above the card counts no rival
-pickups, so its "now" reads higher: deliberate (owner 2026-12-21, "leave it as is"). Re-measure both: `.horizon/courtside-standings-2026-12-08/streaming_capture.py`.
+`CLAIM_FPTS` 18 per pickup still expected of them ("Pickup rates" below). Moves are still chosen by the judge. The page's scores and win chance are
+the plan's (with the moves made); `/api/analyze` alone counts no rival pickups and reads higher (owner 2026-12-21, "leave it as is"): shown only until the plan is in. Re-measure both: `.horizon/courtside-standings-2026-12-08/streaming_capture.py`.
 
 **Pickup rates (owner 2026-12-23: "project based on their history of streaming, ie who streams and how often").**
 `fantasy_teams.pickup_rate` = pickups a week to expect, from Yahoo's dated adds over finished fantasy weeks
@@ -170,8 +189,8 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   gives up 7 in the first week and changes a first-week drop for 37% of teams. 1/.5/.35 alone: +8 (-13..+28) (the
   2026-11-04 third week was weighted 1/1/1). Cost: the MILP is unchanged; the stakes read two more matchups, plan
   2.7 -> 4.3 s. It does not settle every stash: with stakes on, the DiVincenzo plan won by 2.2 (`plan_hold.MARGIN` 2).
-- **Next week plan card (owner 2026-11-08):** the page shows a second `WeekPlan` under the first (`LineupOptimizer.js`, the week after
-  the one selected; `/api/plan?after=previous`): it continues from the roster THIS week's plan ends with (`claim_planner.end_state`;
+- **Next week plan (owner 2026-11-08):** the page also asks for the week after
+  the one selected (`/api/plan?after=previous`): it continues from the roster THIS week's plan ends with (`claim_planner.end_state`;
   Yahoo's stored lineups are not read then, `stored_source='continued'`; the DB's free agents never overwrite its pickups: they
   stay free agents in the DB until synced) with its own 5 claims. A future week has no "Do today" (`days[].today` only for the
   real today). Tried and removed the same day: a "claims for this week + next" box (`last_days.py`, a greedy search judging each

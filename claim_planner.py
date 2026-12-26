@@ -940,7 +940,9 @@ def solve(inst: Instance, positions=False, budget=SOLVE_BUDGET, full_limit=FULL_
 def score_judge(inst: Instance, plan: Plan, week, rules=True):
     """Re-score a plan with Week.team, day by day (week.remaining / doubtful narrowed to one day per call, restored
     after). Frozen days (rules=True) pass Yahoo's stored starters only: Week.team then scores each at his own play rate (today 0.99), no cover.
-    Returns {fpts, var, sd, p_win, per_day}; p_win is category_win_chances against the opponent's week."""
+    Last night's games still on after midnight are in no day of the plan: what my active players have left in them is added once (`late`,
+    {day: points}), as the opponent's side counts his.
+    Returns {fpts, var, sd, p_win, per_day, late}; p_win is category_win_chances against the opponent's week."""
     from player_stats import category_win_chances
     suffix = inst.suffix
     P = inst.players
@@ -956,8 +958,15 @@ def score_judge(inst: Instance, plan: Plan, week, rules=True):
             first_active.setdefault(p, t)
     start_active = {p for p, d in P.items() if d.owned and not d.il}
     total_m, total_v, per_day = 0.0, 0.0, []
-    carried = inst.my_carried
+    carried, late = inst.my_carried, {}
     try:
+        for day in sorted({d for g in full.values() for d in g if days and d < days[0]}):
+            week.remaining, week.doubtful = {team: {day: g[day]} for team, g in full.items() if day in g}, {}
+            side = week.team(sorted(start_active), suffix, owned0)
+            m, v = side.totals['FPTS']
+            late[day] = m - (side.carried or {}).get('FPTS', 0.0)
+            total_m += late[day]
+            total_v += v
         for t, day in enumerate(days):
             owned, il = st[t]
             active = owned - il
@@ -986,7 +995,7 @@ def score_judge(inst: Instance, plan: Plan, week, rules=True):
         week.remaining, week.doubtful = saved
     mine = {'FPTS': (carried + total_m, total_v)}
     p = category_win_chances(mine, {'FPTS': (inst.opp_mean, inst.opp_var)}, week.league)['FPTS']
-    return {'fpts': carried + total_m, 'var': total_v, 'sd': total_v ** .5, 'p_win': p, 'per_day': per_day}
+    return {'fpts': carried + total_m, 'var': total_v, 'sd': total_v ** .5, 'p_win': p, 'per_day': per_day, 'late': late}
 
 
 # ---------------------------------------------------------------- the page's payload
@@ -1161,12 +1170,13 @@ def end_state(roster, il, moves):
     return roster, il
 
 
-def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, roster_il=None, banned=None, stakes=True, held=None):
+def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, roster_il=None, banned=None, stakes=True, held=None, keep=()):
     """The /api/plan payload: the plan's moves per day, today's moves, win chance and points now vs with the plan.
     banned: {player: first day a claim on him can land} on top of Yahoo's waivers (a continued plan: the week before's
     late drops). stakes: weight the keep weeks by how much a point still matters in each matchup (week_stakes): the plan
     is solved with the default weights, the stakes are read off that plan, then it is solved again with them.
-    held: the ({add: day}, {drop: day}) last shown for this week, kept unless the new plan is clearly better (plan_hold)."""
+    held: the ({add: day}, {drop: day}) last shown for this week, kept unless the new plan is clearly better (plan_hold).
+    keep: players of mine this plan may not drop (the page's "Keep him" what-if)."""
     reason = unsupported_reason(lg, week_start, week_end)
     if reason:
         return {'supported': False, 'reason': reason}
@@ -1177,7 +1187,13 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
         return {'supported': False, 'reason': 'No players on your team in this league yet.'}
     for p, d in (banned or {}).items():
         week.waivers[p] = max(week.waivers.get(p) or d, d)
-    inst, label = build_instance(lg, week, suffix, opponent, roster_il, clear_returned=True)
+    def build(**weights):
+        inst, label = build_instance(lg, week, suffix, opponent, roster_il, clear_returned=True, **weights)
+        for p in keep:
+            if p in inst.players:
+                inst.players[p].undroppable = True
+        return inst, label
+    inst, label = build()
     if not inst.days:
         return {'supported': False, 'reason': 'No days left in this week.'}
     plan = solve(inst, positions=any(s != 'UTIL' for s in inst.slots))
@@ -1196,7 +1212,7 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
             inst.notes.append(f'stakes failed ({e}): default keep weights')
         if stake and any(abs(r - 1) > 0.05 for r in stake['ratios']):
             weights = tuple(w * r for w, r in zip(KEEP_WEEK_WEIGHTS, stake['ratios']))
-            inst, label = build_instance(lg, week, suffix, opponent, roster_il, keep_weights=weights, clear_returned=True)
+            inst, label = build(keep_weights=weights)
             plan = solve(inst, positions=any(s != 'UTIL' for s in inst.slots))
             judged = score_judge(inst, plan, week)
     import plan_hold
@@ -1205,7 +1221,8 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
         kept.meta['budget_hit'] |= plan.meta['budget_hit']   # measured against a search cut short: the warning stands
         plan, judged = kept, score_judge(inst, kept, week)
     none = score_judge(inst, Plan(), week)
-    real = realistic(lg, inst, none, _without_claims(inst, week, plan, judged), judged, rival)
+    base = _without_claims(inst, week, plan, judged)
+    real = realistic(lg, inst, none, base, judged, rival)
     today_iso = today.isoformat()   # a week not started yet has no "today": its first day is just a day
     import waiver_bids
     bids = waiver_bids.prices(lg, [m['player'] for m in plan.moves if m['type'] == 'add' and m['player'] in inst.contested])
@@ -1233,15 +1250,21 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
     warnings = []
     if inst.stored_source == 'copied':
         warnings.append('Yahoo\'s stored lineups could not be read: frozen days assume today\'s best lineup.')
-    if inst.claims_left == 0:
-        warnings.append('No claims left this week: only drops and IL moves are possible.')
     if plan.meta.get('budget_hit'):
         warnings.append(f'Activation-day search stopped at its {SOLVE_BUDGET:.0f} s budget: the best plan found so far, '
                         'maybe not the best.')
     warnings += [n[0].upper() + n[1:] + '.' for n in inst.notes if 'stale sync' in n or 'IL differs' in n or n.startswith('stakes failed')
                  or 'no stored lineup' in n]
-    end_active, end_il = end_state(*(roster_il or lo._active_roster(lg)), plan.moves)
+    start = roster_il or lo._active_roster(lg)
+    end_active, end_il = end_state(*start, plan.moves)
+    view = None
+    try:
+        import matchup_view
+        view = matchup_view.plan_view(lg, inst, plan, week, suffix, judged, base, none, real, rival, opponent, start)
+    except Exception as e:   # never block the plan on what the page draws around it
+        print(f'plan view: {type(e).__name__}: {e}')
     return {
+        'view': view,
         'end_roster': {'roster': end_active, 'il': end_il},
         'supported': True, 'week_start': inst.week_start, 'week_end': inst.week_end, 'today': inst.days[0],
         'opponent': label, 'claims_left': inst.claims_left,
@@ -1264,6 +1287,8 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
 
 _plans = {}                 # (league, week_start, stat suffix, after) -> (made at, the data it was built on, payload)
 _plans_lock = threading.Lock()
+_keep_lock, _keep_waiting = threading.Lock(), threading.BoundedSemaphore(4)
+_last_keep = []             # the last what-if of a week on its own: [(league, stat suffix, week, kept, data), payload]
 _key_locks = {}
 
 
@@ -1279,18 +1304,38 @@ def carried_bans(payload, lg):
     return out
 
 
-def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, after=None):
+def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, after=None, keep=()):
     """week_plan, cached PLAN_TTL seconds per (league, week, timeframe, after); concurrent callers for one key wait for the
     first instead of each building a Week. A held plan answers only for the data it was built on (page_cache.fingerprint).
     `after`: (start, end, opponent) of the week before: this plan starts from the
     roster that week's plan ends with (claims reset weekly and nothing carries over, so next week's plan continues from
-    this week's end state), falling back to today's roster when that plan is not available."""
+    this week's end state), falling back to today's roster when that plan is not available.
+    `keep`: a what-if that may not drop those players; never held, never remembered as the plan shown (page_cache keeps it)."""
     import page_cache
     from lineup_optimizer import timeframe_suffix
     from player_stats import default_stat_type
     # the suffix, not the request's raw timeframe: /api/plan is public, and every made-up string would hold a plan for good
     key = (lg.id, str(week_start), timeframe_suffix(timeframe or default_stat_type(lg)), str(after[0]) if after else None)
     data = page_cache.fingerprint(lg)
+    if keep:
+        if not _keep_waiting.acquire(blocking=False):   # /api/plan is public: a short queue, one what-if solve at a time
+            raise RuntimeError('Busy with other what-ifs: try again in a moment.')
+        try:
+            with _keep_lock:
+                roster_il = banned = None
+                if after:   # the page has just asked for this week with the same players kept
+                    mark = (key[2], str(after[0]), keep, data)
+                    before = _last_keep[1] if _last_keep and _last_keep[0] == (lg.id, *mark) else week_plan(lg, timeframe, *after, keep=keep)
+                    if before.get('supported'):
+                        roster_il, banned = (before['end_roster']['roster'], before['end_roster']['il']), carried_bans(before, lg)
+                result = week_plan(lg, timeframe, week_start, week_end, opponent, roster_il, banned, keep=keep)
+                if roster_il:
+                    result['continues_from'] = str(after[0])
+                else:
+                    _last_keep[:] = [(lg.id, key[2], str(week_start), keep, data), result]
+            return result
+        finally:
+            _keep_waiting.release()
     with _plans_lock:
         lock = _key_locks.setdefault(key, threading.Lock())
     with lock:
@@ -1310,7 +1355,7 @@ def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponen
         result = week_plan(lg, timeframe, week_start, week_end, opponent, roster_il, banned, held=plan_hold.load(key))
         if roster_il:
             result['continues_from'] = after[0].isoformat() if hasattr(after[0], 'isoformat') else str(after[0])
-        if not degraded and not down():   # a plan built during a back-off is not held: the next call after it ends rebuilds
+        if not degraded and not down() and (result.get('view') or not result['supported']):   # a plan built during a back-off is not held: the next call after it ends rebuilds
             _plans[key] = (time.time(), data, result)
             if result['supported']:
                 plan_hold.save(key, result['week_end'], result['days'])

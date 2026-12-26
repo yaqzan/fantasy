@@ -523,6 +523,12 @@ def get_matchup(league, timeframe='projected', week_start=None, week_end=None, o
     }
     opponent_team = get_team_by_abv(league, opponent_abv) if opponent_abv else None
     result['canon'] = _canon_report(week, week.so_far(mine.carried), theirs_now, opponent_team)
+    import matchup_view
+    points = 'FPTS' if league.is_points else None
+    result['view'] = matchup_view.week_view(week, suffix, lambda d: roster, opponent_team if theirs else None, totals=points and {
+        'mine': mine.totals[points][0], 'theirs': theirs and theirs[points][0]})
+    result['team_days'] = matchup_view.team_days(week)
+    result['people'] = matchup_view.people(week, suffix, owned + result['free_agents'])
     if label and label != 'league average' and opponent_team is not None:
         # players only: theirs=None skips the category chances this would throw away
         their_side = _side_json(week, week.team(_roster(opponent_team), suffix, canon=opponent_team.platform_team_id or False), None, suffix)
@@ -555,6 +561,8 @@ def get_matchup(league, timeframe='projected', week_start=None, week_end=None, o
             players = what_if + ([p for p in drops if p in roster] if windows else [])
             result['what_if'] = {**_side_json(week, week.team(players, suffix, owned, windows), theirs, suffix, theirs_now),
                                  'adds': list(adds), 'drops': list(drops), 'day': start.isoformat(),
+                                 'view': None if league.is_points else matchup_view.week_view(
+                                     week, suffix, lambda d: what_if if d >= start or not league.daily_lineups else roster, opponent_team if theirs else None),
                                  'day_options': {p: [d.isoformat() for d in week.add_days(p)] if league.daily_lineups else [] for p in added}}
     if moves:
         import keepers
@@ -614,7 +622,12 @@ def get_pickup_candidates(league, week_start=None, week_end=None, opponent_abv=N
             'category_changes': {c: m.side.totals[c][0] - mine[c][0] for c in league.categories},
             'chance_changes': {c: round(m.chances[c] - base[c], 3) for c in league.categories},
         })
+    claims = None
+    if not league.is_points:
+        import matchup_view
+        claims = matchup_view.claim_options(week, roster, theirs, suffix, ranked, set(roster) - set(undroppable), owned)
     return {
+        'claims': claims,
         'week_start': week_start.isoformat(), 'week_end': week_end.isoformat(), 'timeframe': timeframe,
         'today': week.actual.today.isoformat() if week.actual else None,
         'opponent': label, 'expected_categories': round(sum(base.values()), 2),
@@ -809,6 +822,7 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
             for r2, k2, made, chances in options:
                 grown.append((score(done, chances, r2), r2, k2, plan + [{
                     'week': w['week'], 'start': w['start'], 'end': w['end'], 'opponent': label,
+                    'person': next((x.owner_name for x in alive.values() if x.abv == w['opponent']), None),
                     'before': round(sum(chances0.values()), 2), 'after': round(sum(chances.values()), 2),
                     'win_before': round(week_win_chance(chances0.values()), 3), 'win_after': round(week_win_chance(chances.values()), 3),
                     'claims': [{'add': m.add, 'drop': m.drop, 'day': m.day.isoformat(), 'gain': round(m.gain, 3),

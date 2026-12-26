@@ -204,11 +204,18 @@ export const getPickups = async (weekStart = null, timeframe = 'projected') => {
 };
 
 // The week plan (claim_planner.py): every add, drop and IL move left this week; {supported: false, reason} off Yahoo daily points leagues.
-export const getPlan = async (weekStart = null, timeframe = 'projected', afterPrevious = false) => {
-  const params = { ...(weekStart && { week_start: weekStart }), timeframe, ...(afterPrevious && { after: 'previous' }) };
+// keep: players of mine a what-if plan may not drop.
+export const getPlan = async (weekStart = null, timeframe = 'projected', afterPrevious = false, keep = []) => {
+  const params = new URLSearchParams({ timeframe });
+  if (weekStart) params.append('week_start', weekStart);
+  if (afterPrevious) params.append('after', 'previous');
+  keep.forEach(p => params.append('keep', p));
   const response = await api.get('/plan', { params });
   return response.data;
 };
+
+// Guillotine: the stage's remaining weeks and the chance my team is cut after it.
+export const getStagePlan = async (timeframe = 'projected') => (await api.get('/stage-plan', { params: { timeframe } })).data;
 
 // Trades (trade_board.py): the saved best offers, their statuses; refresh rebuilds (~5 min).
 export const getTradeBoard = async () => (await api.get('/trade-board')).data;

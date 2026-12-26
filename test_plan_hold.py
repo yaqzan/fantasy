@@ -90,3 +90,22 @@ def test_the_held_plan_survives_a_restart_and_old_weeks_go(monkeypatch, tmp_path
     today = date(2026, 12, 28)
     plan_hold.save(('x', 2), '2027-01-03', [])
     assert plan_hold.load(('x', 1)) is None and plan_hold.load(('x', 2)) == ({}, {})
+
+
+def test_last_nights_live_game_counts_for_me_after_midnight():
+    """Incident 2026-12-26: from midnight Eastern to a late game's final the plan left out what my players had still to score in it but
+    counted the opponent's, so the win chance on the page read 41% where the matchup model had 52%."""
+    from types import SimpleNamespace as NS
+    inst = instance()
+    late = date(2026, 12, 24)
+
+    class Week:
+        league = NS(is_points=True, categories=['FPTS'], inverse_categories=[], settings={})
+        stats, doubtful = {p: {'TEAM': d.team} for p, d in inst.players.items()}, {}
+        remaining = {'a': {late: 0.5, date(2026, 12, 27): 0.5}, 'b': {date(2026, 12, 27): 0.5}}
+
+        def team(self, roster, suffix, owned=None):
+            points = sum(10.0 for p in roster for d in self.remaining.get(self.stats[p]['TEAM'], ()))
+            return NS(totals={'FPTS': (100.0 + points, 1.0)}, carried={'FPTS': 100.0})
+    judged = cp.score_judge(inst, cp.Plan(), Week())
+    assert judged['late'] == {late: 10.0} and judged['fpts'] == 130.0 and sum(judged['per_day']) == 20.0
