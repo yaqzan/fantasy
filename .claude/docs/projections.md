@@ -241,6 +241,17 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   minutes MAE 4.695 -> 4.598 [-.107,-.088], forecast nights k=2/3/4 -.05/-.04/-.04 (CIs clear). Players back from an absence
   or after a short last game: still better (U over-projects them by 2-4 min). **Not for the season**: the same clock on the
   whole projection costs ROS FPTS MAE +0.16, middle clocks lose on both, so THE projection keeps U's.
+- **Late debut (2026-12-25, `inseason.return_floor`; `.horizon/return-ramp/fit.py`).** The owner's call, not a measured
+  gain: project a returner on his healthy minutes, he is an investment (DiVincenzo held at 20.9 of last season's 30.4).
+  Team had played 10+ games before his first, 18+ MPG over 20+ games last season, preseason line below 0.9 x that, and
+  his first game beat the line (the first one decides, so it can't flip later): the season line's minutes go to 0.9 x
+  last season, rates unchanged. `MIN_week` (his next games) stays unfloored: flooring it tested level.
+  - 2016-25, the rows it changes: next 6 games FPTS MAE 5.60 -> 5.51, rest of season 4.86 -> 4.73, bias -1.96 -> -0.36 and
+    -3.23 -> -1.62. Both 90% CIs of the gain include 0. 2023-25 better (6.81 -> 6.23), 2016-22 worse (3.44 -> 4.22).
+  - No gain after one game (5.99 -> 6.08), and no comparable player: the 8 it changed averaged 18.5-23.2 MPG the season
+    before. Re-judge on 2026-27 returners.
+  - No floor before he plays: past returners ran 5.9 FPTS/g under their lines.
+  - `minutes_weights` consumers (role_minutes' delta) see the unfloored weights: ignored.
 - **Weeks 2-3 after a minutes change (2026-12-15, research only; `f20_weeks23.py` / `out/f20_weeks23.md`).** Owner: "Should we
   modify our projections if they're late? We want to get ahead of pickups" (the keep value's next two fantasy weeks use U).
   gap = week-clock FPTS/g - U's (minutes gap x his FPTS/min); target = per-game FPTS over days 8-14 / 15-21 after the

@@ -24,6 +24,9 @@ RATE_K = {'PTS': 10, 'REB': 16, 'AST': 10, 'STL': 48, 'BLK': 24, 'FG3M': 16, 'TO
           'FTA': 16, 'FTM': 16}              # prior minutes x K the prior rate is worth
 FOLLOW = {'BLKA': 'FGA', 'PF': 'REB', 'DD2': 'PTS', 'TD3': 'PTS', 'TECH': 'STL'}   # unfitted stats take this stat's K
 OLD_TEAM_MIN, OLD_TEAM_RATE = 0.25, 0.5          # weight of games for a team he has since left
+# A late season debut (`return_floor`): 2016-25 logs, .horizon/return-ramp, projections.md "Late debut".
+RETURN_MISSED, RETURN_MIN_MPG = 10, 18.0         # team games before his first; last season's minutes to count as a regular
+RETURN_SHARE = 0.9                               # x last season's minutes: what a cut preseason line is raised to
 WEEK_K, WEEK_R, WEEK_HALF, WEEK_TAU = 16.0, 16.0, 2.0, 40.0   # week clock: prior Km = 16 / (1 + n/40), latest 1 + 16 x 2^(-a/2)
 
 
@@ -55,6 +58,19 @@ def week_minutes(prior_min, mins):
 def rate_weights(n):
     """Per-game weights OLDEST first of the per-minute rates after n played games."""
     return 2.0 ** (-np.arange(n - 1, -1, -1, dtype=float) / RATE_HALF)
+
+
+def return_floor(prior, mins, missed, last_mpg):
+    """`prior` with the minutes of an injury year given back. For a late debut (his team had played `missed` games before
+    his first) who played more in that first game than the preseason line gave him (`mins`, his games, oldest first; the
+    first one decides, so a quiet night later can't switch it off), where that line was cut below RETURN_SHARE of last
+    season's: minutes go to that share, per-minute rates unchanged. Anyone else: `prior`."""
+    cut = prior.get('MIN') or 0.0
+    if (missed < RETURN_MISSED or not last_mpg or last_mpg < RETURN_MIN_MPG or not 0 < cut < RETURN_SHARE * last_mpg
+            or not len(mins) or mins[0] < cut):
+        return prior
+    up = RETURN_SHARE * last_mpg / cut
+    return {stat: (v or 0.0) * up for stat, v in prior.items()}
 
 
 def project(prior, games, totals=None, teams=None):

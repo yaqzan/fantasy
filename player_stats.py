@@ -2,6 +2,7 @@
 Player statistics calculation.
 Builds player_stats dictionary from fantasy_database data.
 """
+from bisect import bisect_left
 from datetime import date, timedelta
 from functools import lru_cache
 from statistics import NormalDist, mean, pstdev
@@ -214,6 +215,17 @@ def _availability(gp_prior, dates, team_dates, today, played_today=False):
     return share * left, share, left
 
 
+def _last_season_mpg(season):
+    """{NBA player id: minutes a game last season} for those with 20+ games, summed over his teams."""
+    from fantasy_database import PlayerSeason
+    prev = f'{int(season[:4]) - 1}-{season[2:4]}'
+    tot = {}
+    for r in PlayerSeason.select(PlayerSeason.player_id, PlayerSeason.gp, PlayerSeason.min).where(PlayerSeason.season == prev):
+        gp, mins = tot.get(r.player_id, (0, 0.0))
+        tot[r.player_id] = (gp + (r.gp or 0), mins + float(r.min or 0))
+    return {pid: mins / gp for pid, (gp, mins) in tot.items() if gp >= 20}
+
+
 def _add_projections(player_stats, preseason, team_win):
     """The projection frames, for every rostered player who has a blended line (projections.player_lines), rookies included.
     '_proj': the line as it is, the model's view before this season. '_projected': THE projection, the one stats
@@ -225,7 +237,7 @@ def _add_projections(player_stats, preseason, team_win):
     the rest of the season (_availability)."""
     from projections import player_lines, season_label
     from preseason import adjust, preseason_totals
-    from inseason import project, week_minutes
+    from inseason import project, return_floor, week_minutes
     from daily_leaders import nba_today
     lines = player_lines(season_label())
     if not lines:
@@ -236,6 +248,7 @@ def _add_projections(player_stats, preseason, team_win):
     games = _season_lines(season_label()) if in_season else {}
     today = nba_today()
     team_dates = _team_dates(date(today.year if today.month >= 7 else today.year - 1, 7, 1))
+    last_mpg = _last_season_mpg(season_label()) if in_season else {}
     rostered = list(Player.select().where(Player.id.in_(list(lines)), Player.team.is_null(False), Player.pos.is_null(False)))
     played_today = {TEAM_DICT.get(p.team, p.team) for p in rostered if games.get(p.id, (None, [None], None))[1][-1:] == [today]}
     keys = dict(PROJECTED_STATS, MIN='min')
@@ -251,7 +264,11 @@ def _add_projections(player_stats, preseason, team_win):
             prior = {key: source[attr] or 0.0 for key, attr in keys.items()}
             if n == '_projected' and mine:
                 totals = {k: getattr(player, k.lower(), None) or 0 for k in TOTAL_ONLY} if current else None
+                # a late debut: the injury year cut his preseason minutes, and he is back
+                missed = bisect_left(team_dates.get(team_name, []), dates[0])
                 stats['MIN_week'] = week_minutes(prior['MIN'], mine['MIN'])   # the optimizer's next games (role_minutes.factors)
+                # after MIN_week: his next games stay on what he has shown, the season line gets his minutes back
+                prior = return_floor(prior, mine['MIN'], missed, last_mpg.get(player.id))
                 prior = project(prior, mine, totals, teams)
             for key, value in prior.items():
                 stats[f'{key}{n}'] = value

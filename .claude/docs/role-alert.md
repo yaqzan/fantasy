@@ -48,7 +48,7 @@ free: the role rule needs 3+ earlier games, and nothing else watched the wire.
   Dec 25): 4 pushes, all 'due', about one a fortnight. Layoff table below: `.horizon/role-alert/ramp.py`.
 - **Minutes after a long layoff** (2019-20..2025-26 without 2020-21, players at 22+ MPG, season debut after 20+ team
   games missed, n=32): game 1 60% of old minutes (median), games 2-5 66%, 6-15 77%, 16-30 79%. Opening at 20-28 min
-  (n=9): 79%, 81%, 93%, 88%. Not in the projection yet.
+  (n=9): 79%, 81%, 93%, 88%. The projection's part: projections.md "Late debut".
 
 ## Why one game
 
