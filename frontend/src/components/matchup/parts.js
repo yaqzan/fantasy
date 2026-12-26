@@ -7,7 +7,6 @@ import { parseDay } from '../../weeks';
 export const signed = (x) => { const v = Math.round(x) || 0; return v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0'; };
 export const tone = (x, near = 0) => (x > near ? 'mx-up' : x < -near ? 'mx-dn' : '');
 export const pctText = (p) => { const v = p * 100; return `${v < 1 ? '<1' : v > 99 ? '>99' : Math.round(v)}%`; };
-export const oddsWord = (p) => (p >= 0.75 ? 'likely' : p >= 0.55 ? 'leaning yours' : p > 0.45 ? 'toss-up' : p > 0.25 ? 'leaning theirs' : 'unlikely');
 export const dayShort = (iso) => parseDay(iso).toLocaleDateString('en-US', { weekday: 'short' });
 export const dayLong = (iso) => `${parseDay(iso).toLocaleDateString('en-US', { weekday: 'long' })} ${parseDay(iso).getDate()}`;
 export const dayDate = (iso) => `${dayShort(iso)} ${parseDay(iso).getDate()}`;

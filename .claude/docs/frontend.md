@@ -113,7 +113,7 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
 
 - **One scroll, no tabs, phone first.** Under 1000px one column (max 560px); laptop: scores + moves beside lineup + roster; from 2000px roster
   beside lineup, games two across. Week, stats and Refresh sit at the very end.
-- **This week leads, next week is quiet** (smaller, grey, "toss-up" words): more unknowns, so never the same weight.
+- **This week leads, next week is quiet** (smaller, grey, the chance with no word under it: owner 2026-12-26): more unknowns, so never the same weight.
 - **This week:** both scores, the win chance (with the moves made) between them. The light follows the odds (`lamp`): none at 45-55%, red under, green over,
   stronger toward certainty; no bar, no hard edge. Before the first game the big numbers are the projections.
 - **The week = two bars** (`Race`): a segment a day, as wide as its points, softly toned against projection (`dayTone`: grey, moss, clay), the over / under

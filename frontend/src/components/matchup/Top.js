@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { dayTone, lamp, oddsWord, pctText, signed, tone, aura } from './parts';
+import { dayTone, lamp, pctText, signed, tone, aura } from './parts';
 
 const whole = (v) => Math.round(v).toLocaleString('en-US');
 
@@ -90,7 +90,7 @@ export const NextWeek = ({ m, stage }) => {
       <span className="mx-cap">Next week, projected</span>
       <span className="mx-v">
         <Side name="You" value={m.projected[0]} other={m.projected[1]} points={m.points} />
-        {m.chance != null && <span className="mx-odds"><b>{pctText(m.chance)}</b><small>{oddsWord(m.chance)}</small></span>}
+        {m.chance != null && <span className="mx-odds"><b>{pctText(m.chance)}</b></span>}
         {m.projected[1] != null ? <Side name={m.who} value={m.projected[1]} other={m.projected[0]} points={m.points} /> : <span className="mx-side"><span>{m.who}</span></span>}
       </span>
       {open && m.cats && <Categories cats={m.cats} quiet />}
