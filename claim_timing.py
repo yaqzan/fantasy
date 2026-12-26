@@ -1,0 +1,73 @@
+"""When to make each add of the week plan (owner 2026-12-25): a real role change at once, before a rival; a short-term fill-in as
+late as it costs nothing, once the news on the teammate he stands in for is in.
+
+- early: his minutes jumped (role_minutes.surges) and it should last: no teammate behind it is back, and none who missed those games
+  is due back within LONG_DAYS.
+- else he can wait until `by`: the tip-off of the first game the plan wants from him, or of a player leaving that day's lineup if
+  that is sooner (a tipped player is locked). `check`: the teammates still out who may be back sooner than that.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+
+LONG_DAYS = 14   # the two weeks past this one that a pickup's keep value counts
+
+
+def absent(surge):
+    """The regulars behind his minutes who were hurt: one the coach benched makes a role change, not a fill-in."""
+    return [c for c in [*surge['causes'], *surge['also_out']] if not c['benched']] if surge else []
+
+
+def to_check(surge, today):
+    """The teammates still out whose return could end his bigger role soon; no return date counts as soon."""
+    far = (today + timedelta(days=LONG_DAYS)).isoformat()
+    return [c['name'] for c in absent(surge) if c['p'] >= 0.5 and (c['back'] or '') < far]
+
+
+def early(surge, today):
+    """His bigger role should last: act on it."""
+    return bool(surge) and all(c['p'] >= 0.5 for c in absent(surge)) and not to_check(surge, today)
+
+
+def deadline(inst, moves, add, tip):
+    """(day index, ISO tip-off or None) by which `add` has to be made. tip(team, ISO day): its game's start, None if unknown."""
+    t = add['t']
+    game = inst.players[add['player']].game
+    day = next((k for k in range(t, inst.T) if game[k]), inst.T - 1)   # no game left: by the week's last day, when claims reset
+    leaving = [m['player'] for m in moves if m['type'] in ('drop', 'il_in') and t <= m['t'] <= day]
+    teams = [inst.players[p].team for p in [add['player'], *leaving] if inst.players[p].game[day]]
+    tips = [tip(team, inst.days[day]) for team in teams]
+    return day, None if None in tips or not tips else min(tips, key=datetime.fromisoformat)
+
+
+def tags(inst, moves, surge_of, on_waivers, today, tip):
+    """{player added: {'early', 'day', 'by', 'check'}}. A waiver claim gets none: it is settled the day he clears."""
+    out = {}
+    for m in moves:
+        if m['type'] != 'add' or m['player'] in on_waivers:
+            continue
+        surge = surge_of(m['player'])
+        day, by = deadline(inst, moves, m, tip)
+        out[m['player']] = {'early': early(surge, today), 'day': inst.days[day], 'by': by,
+                            'check': to_check(surge, today)}
+    return out
+
+
+def live_tags(inst, moves, week):
+    """tags() for the week under way, from the live minutes surges and ESPN's schedule."""
+    import daily_leaders
+    import role_minutes
+    from week_actuals import _team_name
+    surges = role_minutes.surges(week.today, fresh=True)   # the page is cached on today's reports, so are its tags
+    starts, down = {}, []
+
+    def tip(team, day):
+        if day not in starts and not down:
+            try:
+                starts[day] = {_team_name(name): start for name, start in daily_leaders.tip_offs(date.fromisoformat(day)).items()}
+            except Exception as e:   # ESPN down: the days alone, no second wait
+                print(f'claim timing: {day}: {e}')
+                down.append(day)
+        return starts.get(day, {}).get(team)
+    on_waivers = {p for p, d in week.waivers.items() if d >= week.start_day}
+    return tags(inst, moves, lambda p: surges.get(week.stats.get(p, {}).get('NBA_ID')), on_waivers, week.today, tip)

@@ -639,6 +639,7 @@ def _short(name):
 # earlier games "before" rests on (few = a noisy, low level, so more of the jump holds); 2013-14..2025-26 game logs,
 # surge >= 4, n = 68,176 (.horizon/minutes-surge/review/bt_ne.py 12 1, bucketed by earlier games; rotation.md "Minutes surge").
 SURGE_GAMES, SURGE_MIN, CAUSE_H = 3, 4.0, 12.0
+LISTED_DAYS = 7         # an absent teammate on no injury report this long (and no Yahoo tag) is benched, not hurt
 STALE_GAMES = 2         # he missed the team's last this many games or more: no surge shown (it is history, not a role)
 HOLD = {2: {'out': 1.05, 'back': 0.69, 'mixed': 0.87, 'none': 0.88},       # earlier games <= key
         5: {'out': 0.95, 'back': 0.56, 'mixed': 0.74, 'none': 0.68},
@@ -652,11 +653,19 @@ def hold_rates(n_early):
 _surge_cache = {}
 
 
-def surges(today=None):
-    """{pid: {'min', 'recent', 'before', 'kind', 'hold', 'causes': [{'name', 'p', 'back'}], 'why'}} for players whose
+def _listed(today):
+    """Players ESPN's report named in the last LISTED_DAYS days: it drops a hurt player once he is cleared, before he plays."""
+    from fantasy_database import InjuryReport
+    return {r.player_id for r in InjuryReport.select(InjuryReport.player_id).distinct().where(
+        InjuryReport.snapshot_date >= today - timedelta(days=LISTED_DAYS), InjuryReport.snapshot_date <= today)}
+
+
+def surges(today=None, fresh=False):
+    """{pid: {'min', 'recent', 'before', 'kind', 'hold', 'causes': [{'name', 'p', 'back', 'benched'}], 'also_out', 'why'}} for players whose
     last SURGE_GAMES games average >= SURGE_MIN minutes more than their earlier games this season. kind: 'out' (every
     cause likely out next game, p >= .5: tonight's sheet, ESPN date, Yahoo status, streak), 'back' (none is), 'mixed',
-    'none' (no absence behind it: a role change). Cached 5 min. {} if the model can't be built. Display only: the
+    'none' (no absence behind it: a role change). also_out: causes-shaped, the regulars who missed 2+ of those games but had missed
+    earlier ones too, so no cause. benched (both lists): not hurt, the coach stopped using him. Cached 5 min (fresh: recomputed). {} if the model can't be built. Display only: the
     projection and the optimizer factor never read it."""
     from daily_leaders import nba_today
     today = today or nba_today()
@@ -664,9 +673,10 @@ def surges(today=None):
     if s is None:
         return {}
     hit = _surge_cache.get(today)
-    if hit and hit[0] is s and time.time() - hit[1] < 300:
+    if hit and not fresh and hit[0] is s and time.time() - hit[1] < 300:
         return hit[2]
     ctx = context(today, tonight_sheet(today))
+    listed = _listed(today)
     out = {}
     for p, hist in s.hist.items():
         team = s.roster.get(p)
@@ -683,24 +693,29 @@ def surges(today=None):
         sets = [{j for j, h in s.absent.get((team, d), {}).items() if h >= CAUSE_H} for d in games]
         early, late = sets[:-SURGE_GAMES], sets[-SURGE_GAMES:]
         cands = set().union(*late)
-        causes = sorted((j for j in cands if sum(j in x for x in late) >= 2 and sum(j in x for x in early) <= len(early) / 3),
-                        key=lambda j: -(s.H(j) or 0))
+        missing = sorted((j for j in cands if sum(j in x for x in late) >= 2), key=lambda j: -(s.H(j) or 0))
+        causes = [j for j in missing if sum(j in x for x in early) <= len(early) / 3]
         nxt = (s.schedule(team) or [None])[0]
-        cs = []
-        for j in causes:
+        cs, also_out = [], []
+        for j in missing:
             rep = ctx['reports'].get(j) or {}
             back = rep.get('return_date')
             pj = s.p_out(j, team, nxt, 1, ctx) if nxt else 1.0
             full = s.names.get(j, str(j))
             nm = _short(full)
             clash = any(_short(s.names.get(q, '')) == nm for q in s.members_now(team) | {p} if q != j)
-            cs.append({'name': full if clash else nm,   # OKC: Jalen and Jaylin Williams are both "J. Williams"
-                       'p': round(pj, 2), 'back': back.isoformat() if back else None})
+            row = {'name': full if clash else nm,   # OKC: Jalen and Jaylin Williams are both "J. Williams"
+                   'p': round(pj, 2), 'back': back.isoformat() if back else None,
+                   'benched': pj >= 0.5 and j not in listed and not s.injury.get(j)}
+            if j in causes:
+                cs.append(row)
+            else:
+                also_out.append(row)
         still = [c['p'] >= 0.5 for c in cs]
         kind = 'none' if not cs else 'out' if all(still) else 'back' if not any(still) else 'mixed'
         rates = hold_rates(len(games) - SURGE_GAMES)
         out[p] = {'min': round(recent - before, 1), 'recent': round(recent, 1), 'before': round(before, 1), 'kind': kind,
-                  'hold': min(rates[kind], 1.0), 'causes': cs, 'why': _surge_why(kind, cs, rates, today)}
+                  'hold': min(rates[kind], 1.0), 'causes': cs, 'also_out': also_out, 'why': _surge_why(kind, cs, rates, today)}
     _surge_cache.clear()
     _surge_cache[today] = (s, time.time(), out)
     return out

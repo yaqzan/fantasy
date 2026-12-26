@@ -25,6 +25,24 @@ const BidChip = ({ bid }) => {
   return <span className="ml-1 rounded px-1 border border-yellow-500/60 bg-yellow-500/15 text-yellow-300" title={title}>{label}</span>;
 };
 
+// When to make an add (claim_timing.py): a role change at once, a fill-in by the last tip-off that costs nothing, after a
+// look at the teammate whose return ends his minutes.
+const TimingChip = ({ timing, today }) => {
+  if (timing.early) return <span className="ml-1 rounded px-1 border border-nba-orange text-gray-100 font-semibold" title="Role change">{today ? 'now' : 'early'}</span>;
+  const at = timing.by ? new Date(timing.by).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : weekdayLetter(timing.day);
+  return (
+    <span className="ml-1 text-gray-300">
+      by {at}{timing.check.length > 0 && <span className="text-amber-300" title="Back = fewer minutes"> · check {timing.check.join(', ')}</span>}
+    </span>
+  );
+};
+
+// Every add on today's row can wait: nothing has to be done yet.
+const canWait = (day) => {
+  const adds = day.transactions.filter(tx => tx.type === 'add');
+  return adds.length > 0 && !day.transactions.some(tx => tx.type.startsWith('il_')) && adds.every(tx => tx.timing && !tx.timing.early && tx.timing.day !== day.date);
+};
+
 const WeekPlan = ({ week, statType, ready, title = 'Week plan', afterPrevious = false }) => {
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState(null);
@@ -73,12 +91,13 @@ const WeekPlan = ({ week, statType, ready, title = 'Week plan', afterPrevious = 
               <div key={day.date} className={`flex items-start gap-2 rounded px-1.5 py-1 text-xs ${day.today ? 'bg-gray-800 border border-nba-orange' : ''}`}>
                 <span className="w-7 shrink-0 font-semibold text-gray-200 pt-0.5" title={shortDate(day.date)}>{weekdayLetter(day.date)}</span>
                 <div className="flex flex-wrap gap-1 min-w-0 flex-1">
-                  {day.today && <span className="rounded px-1.5 py-0.5 bg-nba-orange text-onaccent font-semibold">Do today</span>}
+                  {day.today && <span className="rounded px-1.5 py-0.5 bg-nba-orange text-onaccent font-semibold">{canWait(day) ? 'Can wait' : 'Do today'}</span>}
                   {day.frozen && <span className="text-amber-300 py-0.5" title="Frozen: a healthy player is in IL, so no lineup changes or adds">🔒</span>}
                   {day.transactions.map((tx, i) => (
                     <span key={i} className={`rounded px-1.5 py-0.5 break-words min-w-0 ${TX[tx.type].cls}`} title={tx.note}>
                       {TX[tx.type].label} <PlayerName name={tx.player} />
                       {tx.bid && <BidChip bid={tx.bid} />}
+                      {tx.timing && <TimingChip timing={tx.timing} today={day.today} />}
                     </span>
                   ))}
                   {!day.transactions.length && !day.frozen && !day.today && <span className="text-gray-500 py-0.5">-</span>}

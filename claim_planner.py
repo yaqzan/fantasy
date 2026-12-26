@@ -15,7 +15,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import json
 from typing import Optional
 
@@ -646,9 +646,11 @@ def _split_doubtful(inst):
     return players, alias
 
 
-def _solve_one(inst: Instance, C, dstar, positions=False, time_limit=60, alias=None):
+def _solve_one(inst: Instance, C, dstar, positions=False, time_limit=60, alias=None, who=None):
     """One MILP with the healthy IL players' activation days fixed (dstar {q: day index, T = never}). Plan or None.
-    alias {key: name}: the copies of one doubtful free agent (_split_doubtful); at most one of them is added."""
+    alias {key: name}: the copies of one doubtful free agent (_split_doubtful); at most one of them is added.
+    who ({player added: day index}, {player dropped: day index}): exactly these moves, a day of None = the best one (IL moves
+    stay free); who None = anyone."""
     alias = alias or {}
     P, T, N, K, a_ = inst.players, inst.T, inst.N, inst.K, inst.avail
     names = list(P)
@@ -768,6 +770,21 @@ def _solve_one(inst: Instance, C, dstar, positions=False, time_limit=60, alias=N
     for ks in groups.values():   # one add per player across his copies (no re-adding my own drop)
         if len(ks) > 1:
             m.row(ks, ub=1.0)
+    if who is not None:   # by name: a doubtful free agent's copies count together
+        adds, drops = who
+        for name in {alias.get(p, p) for p in pl}:
+            keys = [p for p in pl if alias.get(p, p) == name]
+            if not P[keys[0]].owned:
+                n_adds = float(name in adds)
+                m.row([(('o', keys[0], 0), 0.0)] + [(k, c) for k, c in allk if alias.get(k[1], k[1]) == name
+                                                    and adds.get(name) in (None, k[2])], lb=n_adds, ub=n_adds)
+            stays = float((P[keys[0]].owned or name in adds) and name not in drops)
+            m.row([(('o', p, T - 1), 1.0) for p in keys], lb=stays, ub=stays)
+            day = drops.get(name)
+            if day is not None:   # mine up to the day before, gone from this one
+                m.row([(('o', p, day), 1.0) for p in keys], ub=0.0)
+                if day > 0:
+                    m.row([(('o', p, day - 1), 1.0) for p in keys], lb=1.0)
     for t in range(T):
         m.row([kc for p in pl for kc in act(p, t)], ub=N)
         ik = [(('i', p, t), 1.0) for p in pl if has(('i', p, t))]
@@ -855,7 +872,7 @@ def _solve_one(inst: Instance, C, dstar, positions=False, time_limit=60, alias=N
                       'vars': len(m.lb), 'rows': len(m.rows), 'penalty': pen, 'keep_end': keep_end})
 
 
-def solve(inst: Instance, positions=False, budget=SOLVE_BUDGET, full_limit=FULL_ENUM, split_doubt=True) -> Plan:
+def solve(inst: Instance, positions=False, budget=SOLVE_BUDGET, full_limit=FULL_ENUM, split_doubt=True, who=None) -> Plan:
     """Best plan over the healthy IL players' activation days d* (day 0 skipped while his game is on; 'never' = T).
     Activating on d* leaves him free to be dropped that day, which covers 'drop him'.
 
@@ -864,7 +881,8 @@ def solve(inst: Instance, positions=False, budget=SOLVE_BUDGET, full_limit=FULL_
     on a frozen day, so a common D is the natural candidate), then coordinate descent one player's day at a time from
     the best. `budget` seconds of wall clock (None = no limit): when it runs out the best plan so far is returned with
     meta['budget_hit'] = True. The first MILP always runs. split_doubt: doubtful free agents get one candidate per
-    add window (_split_doubtful), so his factor sits on the game after the day he is actually added."""
+    add window (_split_doubtful), so his factor sits on the game after the day he is actually added. who: _solve_one's;
+    RuntimeError when those moves are no longer possible (the budget then also bounds a search that finds nothing)."""
     alias = {}
     if split_doubt:
         players, alias = _split_doubtful(inst)
@@ -883,11 +901,11 @@ def solve(inst: Instance, positions=False, budget=SOLVE_BUDGET, full_limit=FULL_
     def run(combo):
         if combo in seen or state['hit']:
             return
-        if budget is not None and state['best'] is not None and time.time() - t0 > budget:
+        if budget is not None and (state['best'] is not None or who is not None) and seen and time.time() - t0 > budget:
             state['hit'] = True
             return
         left = 60 if (budget is None or state['best'] is None) else max(budget - (time.time() - t0), 1.0)
-        plan = _solve_one(inst, inst.claims_left, dict(zip(healthy, combo)), positions, time_limit=left, alias=alias)
+        plan = _solve_one(inst, inst.claims_left, dict(zip(healthy, combo)), positions, time_limit=left, alias=alias, who=who)
         seen[combo] = plan
         if plan is not None and (state['best'] is None or plan.objective > state['best'].objective + 1e-7):
             state['best'], state['combo'] = plan, combo
@@ -1143,11 +1161,12 @@ def end_state(roster, il, moves):
     return roster, il
 
 
-def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, roster_il=None, banned=None, stakes=True):
+def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None, roster_il=None, banned=None, stakes=True, held=None):
     """The /api/plan payload: the plan's moves per day, today's moves, win chance and points now vs with the plan.
     banned: {player: first day a claim on him can land} on top of Yahoo's waivers (a continued plan: the week before's
     late drops). stakes: weight the keep weeks by how much a point still matters in each matchup (week_stakes): the plan
-    is solved with the default weights, the stakes are read off that plan, then it is solved again with them."""
+    is solved with the default weights, the stakes are read off that plan, then it is solved again with them.
+    held: the ({add: day}, {drop: day}) last shown for this week, kept unless the new plan is clearly better (plan_hold)."""
     reason = unsupported_reason(lg, week_start, week_end)
     if reason:
         return {'supported': False, 'reason': reason}
@@ -1180,11 +1199,23 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
             inst, label = build_instance(lg, week, suffix, opponent, roster_il, keep_weights=weights, clear_returned=True)
             plan = solve(inst, positions=any(s != 'UTIL' for s in inst.slots))
             judged = score_judge(inst, plan, week)
+    import plan_hold
+    kept = plan_hold.choose(inst, plan, held, lambda who: solve(inst, positions=any(s != 'UTIL' for s in inst.slots), who=who))
+    if kept is not plan:
+        kept.meta['budget_hit'] |= plan.meta['budget_hit']   # measured against a search cut short: the warning stands
+        plan, judged = kept, score_judge(inst, kept, week)
     none = score_judge(inst, Plan(), week)
     real = realistic(lg, inst, none, _without_claims(inst, week, plan, judged), judged, rival)
     today_iso = today.isoformat()   # a week not started yet has no "today": its first day is just a day
     import waiver_bids
     bids = waiver_bids.prices(lg, [m['player'] for m in plan.moves if m['type'] == 'add' and m['player'] in inst.contested])
+    timing = {}
+    if week.week_start <= today and not roster_il:   # this week, from my real roster: its claims can be made now
+        try:
+            import claim_timing
+            timing = claim_timing.live_tags(inst, plan.moves, week)
+        except Exception as e:   # never block the plan on it
+            print(f'claim timing: {e}')
     days, n_add = [], 0
     for t, day in enumerate(inst.days):
         tx = []
@@ -1196,6 +1227,7 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
             tx.append({'type': m['type'], 'player': m['player'], 'note': _note(inst, m, n_add, lg.waivers['period_days'] + 1),
                        # a contested add is a FAAB bid: {bid, tops, by, left} (waiver_bids.prices); True = no FAAB to price
                        'bid': (bids.get(m['player']) or True) if m['type'] == 'add' and m['player'] in inst.contested else False,
+                       'timing': timing.get(m['player']) if m['type'] == 'add' else None,
                        'keep': round(d.keep, 1) if d and m['type'] in ('add', 'drop') else None})
         days.append({'date': day, 'frozen': bool(plan.frozen[t]), 'today': t == 0 and day == today_iso, 'transactions': tx})
     warnings = []
@@ -1274,11 +1306,14 @@ def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponen
             if before.get('supported'):
                 roster_il = (before['end_roster']['roster'], before['end_roster']['il'])
                 banned = carried_bans(before, lg)
-        result = week_plan(lg, timeframe, week_start, week_end, opponent, roster_il, banned)
+        import plan_hold
+        result = week_plan(lg, timeframe, week_start, week_end, opponent, roster_il, banned, held=plan_hold.load(key))
         if roster_il:
             result['continues_from'] = after[0].isoformat() if hasattr(after[0], 'isoformat') else str(after[0])
         if not degraded and not down():   # a plan built during a back-off is not held: the next call after it ends rebuilds
             _plans[key] = (time.time(), data, result)
+            if result['supported']:
+                plan_hold.save(key, result['week_end'], result['days'])
         return result
 
 
@@ -1286,16 +1321,28 @@ def main(league=None, timeframe=None):
     from leagues import get_league
     from fantasy_team_helper import get_current_fantasy_week_dates
     lg = get_league(league)
+    from lineup_optimizer import timeframe_suffix
+    from player_stats import default_stat_type
+    import plan_hold
     ws, we, opp = get_current_fantasy_week_dates(lg)
-    out = week_plan(lg, timeframe, ws, we, opp)
+    # the plan the page holds, read only: the terminal agrees with the page
+    held = plan_hold.load((lg.id, str(ws), timeframe_suffix(timeframe or default_stat_type(lg)), None))
+    out = week_plan(lg, timeframe, ws, we, opp, held=held)
     if not out['supported']:
         print(out['reason'])
         return
+    def when(tag):
+        if not tag:
+            return ''
+        if tag['early']:
+            return ' · early: role change'
+        at = f"{datetime.fromisoformat(tag['by']).astimezone():%a %H:%M}" if tag['by'] else tag['day']
+        return f" · by {at}" + (f", check {', '.join(tag['check'])}" if tag['check'] else '')
     sym = {'add': '+', 'drop': '-', 'il_in': 'IL<', 'il_out': 'IL>'}
     print(f"{lg.id} {out['week_start']}..{out['week_end']} vs {out['opponent']} ({out['opponent_points']:.0f}); "
           f"claims left {out['claims_left']}")
     for d in out['days']:
-        txt = '  '.join(f"{sym[x['type']]}{x['player']} ({x['note']})" for x in d['transactions']) or '.'
+        txt = '  '.join(f"{sym[x['type']]}{x['player']} ({x['note']}{when(x.get('timing'))})" for x in d['transactions']) or '.'
         print(f"{d['date'][5:]} {'FROZEN' if d['frozen'] else '      '} {txt}")
     print(f"now {out['now']['points']:.0f} FPTS, {out['now']['win_chance']:.1%} -> plan {out['plan']['points']:.0f} "
           f"FPTS, {out['plan']['win_chance']:.1%}; next 2 weeks {out['plan']['keep_total']:+.0f} FPTS of keep value  "

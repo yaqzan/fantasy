@@ -18,6 +18,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 | Claims already used this week | `fantasy_team_helper.claims_left` (Yahoo only) |
 | Per-day minutes factor (week minutes clock + teammates out / back, ESPN return dates, tonight's sheet) | `role_minutes.factors` via `Week.minutes_factor(suffix)`; model in rotation.md "Role-aware minutes", clock in projections.md "Week minutes" |
 | Week plan (ILP: adds, drops, IL moves, claim days; Yahoo daily points leagues) | `claim_planner.py` (`week_plan`, `solve`, `score_judge`, `keep_values`), `/api/plan`; card `components/WeekPlan.js` |
+| Week plan's memory (no swap on a tie) / "now" or "by <tip>" on each add | `plan_hold.py` / `claim_timing.py` |
 | Free agent form scan (terminal: last-3 / last-5 vs season, missing teammates + ESPN return dates, keep, claim day, my weakest) | `pickup_scan.py` |
 | Page | `frontend/src/components/LineupOptimizer.js`; API client `services/api.js` (`analyze`, `pickups`, `getPlan`) |
 | Crowded day: who to start (top of the Tonight tab on a conflict day; any daily-lineup league) | `start_day.py` (`status`, `lineups`), `/api/start-day[/status]`; `components/StartDay.js`, tab logic in `App.js` |
@@ -268,9 +269,21 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   1.0 gave up 21, 2.0 gave up 68; claims used stayed at 48 through 1.0. A last-day add worth under ~3.5 FPTS can stay out of the plan until its day is near (the wait counts from today; none in those 10 weeks). `.horizon/wait-cost-2026-12-24/`.
 - **Tie-breaks (FPTS):** 0.1 per day earlier on drops (prefer later; under `WAIT`, so an add's drop goes with it), 0.5 per drop, 0.25 per IL move (without
   it the solver moved an OUT player out of IL for a day to drop him later).
-- **Plans flip on ties (2026-12-25):** a rebuild after the lineup sheet showed a different drop than the terminal's plan; the two
-  plans were 0.01 FPTS apart in the objective (win chance .641 / .643), with or without the sheet, and a 5% move in the stakes weight
-  changed the winner. Not news about a player. Nothing on the page says a swap was a tie.
+- **The card holds its plan (2026-12-25, `plan_hold.py`):** a rebuild showed a different drop though the two plans were 0.01 FPTS apart in
+  the objective (win chance .641 / .643) and nothing had happened to either player. `week_plan(held=)` solves again for exactly
+  the moves last shown (`solve(who=)`: same players, same days, else the best days; IL moves free; today's numbers) and keeps them unless the new plan gains more than
+  `MARGIN` 2 FPTS, so holding never costs more than that. Moves already made drop out of the held set; a claimed pickup makes it
+  impossible, a one-day pickup whose game went by ends it, and a new plan that is only part of the held one (a pickup lost his point) always shows. Kept per league, week, stats choice and card in `.cache/held_plans.json`,
+  written by the server only; the terminal reads it. Margin, 25 rebuilds of a full week with 3% noise on every game: 20 flips at 0,
+  10 at 1, 5 at 2, 0 at 3 (0.6 FPTS given up on average); with 1% noise 17, then none from 1 up.
+- **When to make an add (2026-12-25, `claim_timing.py`, `transactions[].timing`):** owner: a breakout "sooner than later", a short-term
+  opportunity "not until after we're sure". `early` (chip "now", "early" on a later day) = a minutes surge (`role_minutes.surges`) that should last: no
+  teammate behind it is back, and no regular who missed those games (`causes`, `also_out`) is due within 14 days. `kind` none alone is not enough:
+  a teammate out most of the season and due tomorrow is no cause there (Okorie, Cunningham). A `benched` teammate (no Yahoo tag, not on ESPN's report for 7 days, not expected to play) does not count: that is a role change;
+  7 days because ESPN drops a hurt player once he is cleared, before he plays. Replay Nov 12 - Dec 16, all players: 235 of 2,679 surges read early
+  (327 without the 7 days, 87 if benched teammates counted); those a benching turned early kept .67 of the jump over 5 games, the waiting ones .58. Any other add shows "by <tip-off>": the first game the plan wants from him, or an
+  earlier game that day of a player leaving the lineup (locked at his tip), plus "check <teammate>" for those still out. ESPN down: the day alone, after one 4 s try. When every add on
+  today's row can wait past today it reads "Can wait", not "Do today". This week only; a waiver claim has no tag. It labels the plan and never changes it (`WAIT` still puts adds on the first free day).
 - **Assumes an atomic IL swap** (one player out of IL, another in, one submit on Yahoo; by Yahoo rule, unverified):
   the payload warns whenever a day has both.
 - **Rolling:** only today's moves (`do_today`) are actionable; the plan is re-solved on each load (60 s result cache).

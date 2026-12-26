@@ -278,6 +278,20 @@ def slate(day, force=False, poll=False):
         return cur
 
 
+def tip_offs(day):
+    """{team display name: ISO start} of one date for a page being built: the held slate, else one short try at ESPN outside the
+    slate lock, so an outage holds up neither the page nor the poller. Raises requests.RequestException."""
+    cur = _days.get(day)
+    if cur:
+        games = [(g['start'], [t['name'] for t in g['teams']]) for g in cur['scoreboard']]
+    else:
+        resp = requests.get(f'{ESPN}/scoreboard', params={'dates': day.strftime('%Y%m%d')}, timeout=4)
+        resp.raise_for_status()
+        games = [(e.get('date'), [c['team'].get('displayName') for c in e['competitions'][0]['competitors']])
+                 for e in resp.json().get('events', [])]
+    return {name: start.replace('Z', '+00:00') for start, names in games if start for name in names}
+
+
 def _tipped(cur):
     """The scheduled start times of a slate that have come (week_actuals.started), so one page rebuild per start time."""
     from week_actuals import started

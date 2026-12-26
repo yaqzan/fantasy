@@ -113,7 +113,7 @@ Owner: "isolate who's given new opportunities" and whether it lasts ("a missing 
   <= 2: out 1.05 / back .69 / mixed .87 / none .88; 3-5: .95 / .56 / .74 / .68; 6-10: .85 / .43 / .72 / .70; 11+: .78 / .37 / .61 / .58
   (shown capped at "all"). Bigger jumps (>= 8) hold a bit more. Last season's mpg blended into "before" (3/5/10 games) did not help.
   Reviewed by an Opus agent (`.horizon/minutes-surge/review/`): rule matches the backtest; the bucketing, stale skip and name clash are its fixes.
-- Payload `/api/fantasy` `surge` {min, recent, before, kind, hold, causes [{name, p, back}], why}; 5-min cache, ~0.4 s cold on the
+- Payload `/api/fantasy` `surge` {min, recent, before, kind, hold, causes and also_out [{name, p, back, benched}] (the last two for the week plan's "now" tag, `claim_timing.py`), why}; 5-min cache, ~0.4 s cold on the
   cached Season. UI: Player Rankings "+Nm" after the team (green; grey when the cause is back; tooltip = why) and filter
   "Minutes up"; Tonight cards a line under the name; surge players whose team plays tonight but who have no sheet entry yet (bench before the full sheet posts) get a "Lineup not posted yet" list under the cards (`plays_today`, no minutes/FPTS). Checked 2026-11-08: Walter Clayton Jr. +11.2 (22.5 vs 11.3), none, ~68% (Aldama
   out in every game, back 11-06, Clayton still 22.9); Danny Wolf +5.7 (20.7 vs 15.0), out (Demin back ~Nov 11, Saraf, Powell).
