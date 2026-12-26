@@ -39,9 +39,6 @@
 .mx-note { padding: 8px 0 0; text-align: center; }
 .mx-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 24px 0 8px; font-size: 14.5px; color: var(--t3); }
 .mx-head > b { font-size: 21px; font-weight: 600; }
-.mx-head > span { display: flex; gap: 12px; align-items: baseline; }
-.mx-worth { font-size: 15px; color: var(--t2); white-space: nowrap; }
-.mx-worth i { color: var(--t3); } .mx-worth b { font-size: 16.5px; }
 
 /* night strips */
 .mx-strip { display: inline-flex; gap: 2px; flex: none; margin-left: auto; }
@@ -64,6 +61,8 @@
 .mx-odds b { display: block; font-size: 66px; line-height: .95; font-weight: 700; letter-spacing: -.035em; }
 .mx-odds b.mx-long { font-size: 52px; }
 .mx-odds small { display: block; padding-top: 5px; font-size: 14px; color: rgb(var(--white) / .8); }
+.mx-before { display: block; padding-top: 7px; text-align: center; font-size: 13.5px; color: rgb(var(--white) / .72); }
+.mx-before b { font-weight: 600; }
 .mx-week { padding-top: 11px; }
 .mx-race + .mx-race { margin-top: 7px; }
 .mx-race > div:first-child { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 3px; font-size: 13px; color: rgb(var(--white) / .72); }
@@ -87,6 +86,8 @@
 .mx-quiet .mx-side > b, .mx-quiet .mx-side > b.mx-wide { font-size: 22px; font-weight: 600; color: var(--t2); }
 .mx-quiet .mx-side > b.mx-lo { font-weight: 400; color: var(--t3); }
 .mx-quiet .mx-odds b { font-size: 32px; font-weight: 600; }
+.mx-quiet .mx-before { padding-top: 4px; color: var(--t3); } .mx-quiet .mx-before b { color: var(--t2); }
+.mx-quiet.mx-ends { display: flex; font-size: 13.5px; color: var(--t3); } .mx-quiet.mx-ends b { font-size: 18px; font-weight: 600; }
 .mx-key { display: flex; align-items: baseline; margin-top: 9px; padding-top: 7px; border-top: 1px solid rgb(var(--white) / .16); white-space: nowrap; font-size: 14.5px; color: rgb(var(--white) / .85); }
 .mx-key > .mx-dot { margin-right: 7px; }
 .mx-key > span:not(.mx-end) { overflow: hidden; text-overflow: ellipsis; margin-right: 10px; }
@@ -107,6 +108,8 @@
 .mx-add { padding: 11px 12px; background: linear-gradient(100deg, color-mix(in srgb, var(--c) var(--mx-team), transparent), color-mix(in srgb, var(--c) var(--mx-teamend), transparent)); }
 .mx-add > .mx-ends:first-child { font-size: 14.5px; color: rgb(var(--white) / .8); }
 .mx-add > .mx-ends:first-child em { font-size: 17px; color: var(--t1); }
+.mx-gains { flex: none; text-align: right; } .mx-gains > span { display: block; }
+.mx-add .mx-gains em.mx-up { color: var(--up); } .mx-add .mx-gains em.mx-dn { color: var(--dn); }
 .mx-due { font-weight: 600; color: var(--at); }
 .mx-bid { margin-left: 6px; padding: 0 5px; border: 1px solid rgb(var(--yellow-500) / .6); background: rgb(var(--yellow-500) / .15); color: rgb(var(--yellow-300)); font-size: 13px; }
 .mx-big { font-size: 21px; font-weight: 700; color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -139,8 +142,6 @@
 .mx-drop .mx-nextdays .mx-strip i { background: var(--veil); }
 .mx-drop .mx-nextdays .mx-strip i.mx-on { background: rgb(var(--white) / .2); color: var(--t1); }
 .mx-more { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 18px; color: var(--t3); }
-.mx-title { font-size: 13px; color: var(--t3); white-space: nowrap; }
-.mx .mx-title em { font-style: normal; font-weight: 600; }
 .mx-under { padding: 0 0 10px; }
 .mx-other { display: block; width: 100%; padding: 9px 0 8px; border-top: 1px solid var(--line); }
 small + .mx-other { border: 0; }
@@ -154,7 +155,6 @@ button.mx-other { min-height: 44px; }
 .mx-keep b, .mx-keep small { display: block; } .mx-keep b { font-size: 15.5px; font-weight: 600; }
 .mx-kept { min-height: 44px; font-weight: 500; } .mx-kept span { margin-left: auto; font-weight: 400; color: var(--t3); }
 .mx-toggle { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; font-size: 14.5px; color: var(--t3); }
-.mx-toggle > span:last-child { display: flex; align-items: center; gap: 8px; }
 .mx-moves > h4 { padding: 8px 0 6px; }
 .mx-later { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 4px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--t3); }
 .mx-later > b { font-weight: 500; color: var(--t2); }

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { PlayerName } from '../PlayerCard';
 import WaiverChip from '../WaiverChip';
-import { aura, Chevron, clockTime, dayDate, dayLong, dayShort, Dot, Hurt, Lock, pctText, signed, Strip, teamStyle, tone } from './parts';
+import { aura, Chevron, clockTime, dayDate, dayLong, dayShort, Dot, Hurt, Lock, signed, Strip, teamStyle, tone } from './parts';
 
 const SWING = 2;   // under 2 between "sits" and "plays" the teammate is not worth a mark on the night
 
@@ -16,7 +16,6 @@ const Bid = ({ bid }) => {
 };
 
 const Diff = ({ d }) => { const v = Math.round(d * 100); return <span className={tone(v)}>{v ? `${signed(v)}%` : 'same'}</span>; };
-export const Worth = ({ from, to }) => (from == null || to == null ? null : <span className="mx-worth">{pctText(from)} <i>→</i> <b>{pctText(to)}</b></span>);
 
 const delta = (v) => { const n = Math.round(v); return n ? <em className={n > 0 ? 'mx-up' : 'mx-dn'}>{signed(n)}</em> : null; };
 
@@ -80,11 +79,11 @@ const OtherRow = ({ name, p, diff, days, plays, onPick }) => {
   );
 };
 
-// What the swap does to my title chance over the rest of the season, in points of it.
-export const Title = ({ t }) => {
-  if (t == null) return null;
-  const v = Math.round(t * 1000) / 10;
-  return <span className="mx-title" title="Rest of season, this swap alone">title <em className={tone(v)}>{v ? `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%` : 'same'}</em></span>;
+// What the swap does to my title chance over the rest of the season, in points of it. undefined = still being priced: the line is held for it.
+const Title = ({ t }) => {
+  if (t === null) return null;
+  const v = Math.round((t || 0) * 1000) / 10;
+  return <span title="Rest of season, this swap alone">{t === undefined ? '…' : v ? <em className={tone(v)}>{v > 0 ? '+' : '−'}{Math.abs(v).toFixed(1)}%</em> : 'no change'} to title</span>;
 };
 
 // One pickup: the player coming in on his team's colour, night by night; under it, dimmer, the one who makes room. Tapped: who else, and
@@ -101,7 +100,10 @@ const Move = ({ m, points, stripDays, teamDays }) => {
         <div className="mx-add" style={teamStyle(add.team)}>
           <span className="mx-ends">
             <span className="mx-due">{m.due}{m.bid && <Bid bid={m.bid} />}{m.waiver && <WaiverChip day={m.waiver} className="ml-1.5" />}</span>
-            {m.gain != null && Math.round(m.gain * 100) >= 1 && <span><em style={aura(m.gain * 100 / 3)}>{signed(m.gain * 100)}%</em> to win</span>}
+            <span className="mx-gains">
+              {m.gain != null && Math.round(m.gain * 100) >= 1 && <span><em style={aura(m.gain * 100 / 3)}>{signed(m.gain * 100)}%</em> to win</span>}
+              {points && <Title t={m.title} />}
+            </span>
           </span>
           <span className="mx-ends"><span className="mx-big"><PlayerName name={add.name} /></span><Total p={add} days={days} points={points} /></span>
           <Tiles p={add} days={days} points={points} next={next} />
@@ -113,7 +115,7 @@ const Move = ({ m, points, stripDays, teamDays }) => {
             <Tiles p={drop} days={days} points={points} next={next} />
           </div>
         ) : <div className="mx-drop"><span className="mx-big"><small>into an open spot</small></span></div>}
-        <span className="mx-more"><Title t={m.title} /><Chevron open={open} /></span>
+        <span className="mx-more"><Chevron open={open} /></span>
       </div>
       {open && (
         <div className="mx-under">
@@ -147,19 +149,19 @@ export const PlanDays = ({ days }) => days.map(d => (
 const Loading = () => <div className="mx-wait" role="status" aria-label="Loading" />;
 
 // The moves by the day they are due. `groups`: [{date, moves, notes}]; `later`: next week's plan.
-const Moves = ({ left, from, to, groups, kept, onUndo, points, stripDays, teamDays, later, loading, error, warnings, empty }) => {
+const Moves = ({ left, groups, kept, onUndo, points, stripDays, teamDays, later, loading, error, warnings, empty }) => {
   const [open, setOpen] = useState(false);
   const showLater = open || later?.lead;
   return (
     <section aria-label="Moves" className="mx-moves">
-      <h3 className="mx-head"><b>Moves</b><span>{left}<Worth from={from} to={to} /></span></h3>
+      <h3 className="mx-head"><b>Moves</b><span>{left}</span></h3>
       {kept.map(n => <button key={n} className="mx-kept" onClick={() => onUndo(n)}><Lock closed />{n} kept<span>undo</span></button>)}
       {error && <p className="mx-warn">{error}</p>}
       {loading && <Loading />}
       {groups.map(g => (
         <div key={g.date} className="mx-day">
           <h4 className={g.moves.length || g.notes.length ? '' : 'mx-idle'}><b>{g.title || dayLong(g.date)}</b>{!g.moves.length && !g.notes.length && <span>nothing due</span>}</h4>
-          {g.notes.map(n => <div key={n.name + n.text} className="mx-il"><b><PlayerName name={n.name} /></b> {n.text} <Title t={n.title} /></div>)}
+          {g.notes.map(n => <div key={n.name + n.text} className="mx-il"><b><PlayerName name={n.name} /></b> {n.text}{n.text === 'drop' && <> <Title t={n.title} /></>}</div>)}
           {g.moves.map(m => <Move key={m.id} m={m} points={points} stripDays={stripDays} teamDays={teamDays} />)}
         </div>
       ))}
@@ -167,8 +169,8 @@ const Moves = ({ left, from, to, groups, kept, onUndo, points, stripDays, teamDa
       {warnings.map(w => <p key={w} className="mx-warn">{w}</p>)}
       {later && later.days.length > 0 && (
         <>
-          {later.lead ? <h4 className="mx-ends"><b>Next week’s plan</b><Worth from={later.from} to={later.to} /></h4>
-            : <button className="mx-toggle" onClick={() => setOpen(!open)} aria-expanded={open}><span>Next week’s plan</span><span><Worth from={later.from} to={later.to} /> <Chevron open={open} /></span></button>}
+          {later.lead ? <h4><b>Next week’s plan</b></h4>
+            : <button className="mx-toggle" onClick={() => setOpen(!open)} aria-expanded={open}><span>Next week’s plan</span><Chevron open={open} /></button>}
           {showLater && <PlanDays days={later.days} />}
         </>
       )}

@@ -1,6 +1,6 @@
 """Title chance per player and per move of the week plan: what each add and drop does to my title odds over the rest of
 the season (season_odds.SeasonOdds; owner 2026-12-26: a pickup can help this week and cost the title). `values` is what
-the week plan weighs past this week; `ask` is the tag under each of its swaps.
+the week plan weighs past this week; `ask` is the page's title chance and the number on each of its swaps.
 
 A season model takes ~40 s and season_odds changes a module constant, so the API (`ask`) starts
 `python title_odds.py <league>` hidden and reads what it wrote (.cache/title_odds_<league>.json). Each priced week plan
@@ -157,14 +157,12 @@ def ask(lg, plan):
     yet: starts the run and says running (one at a time per league). A run that failed is not retried for the same plan."""
     if lg.missing('season_odds') or not plan.get('supported'):
         return {'supported': False}
-    moves = moves_of(plan)
-    if not moves:
-        return {'supported': True, 'running': False, 'moves': []}
+    moves = moves_of(plan)   # none: the title chance alone
     from trade_board import roster_fingerprint
     job = {'roster': start_roster(plan), 'moves': moves, 'skip': sorted(streamed(plan))}
     raw = json.dumps([datetime.now().date().isoformat(), roster_fingerprint(lg), job], sort_keys=True)
     job['key'] = hashlib.sha1(raw.encode('utf-8')).hexdigest()[:20]
-    job['week'], job['log'] = plan['week_start'], not plan.get('continues_from')
+    job['week'], job['log'] = plan['week_start'], bool(moves) and not plan.get('continues_from')
     with _lock:   # requests run side by side: one writes the job and starts the run
         done = _read(path(lg.id, 'json'), {})
         if job['key'] in done:

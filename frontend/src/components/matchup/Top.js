@@ -37,6 +37,14 @@ const Side = ({ name, value, other, sub, points }) => (
   </div>
 );
 
+// My side without the moves: the big numbers have them in. Nothing when they change neither number.
+const Before = ({ m }) => {
+  if (!m.before) return null;
+  const proj = (v) => (m.points ? whole(v) : v.toFixed(1)), pct = (v) => (v == null ? '' : pctText(v));
+  if (proj(m.before.projected) === proj(m.projected[0]) && pct(m.before.chance) === pct(m.chance)) return null;
+  return <span className="mx-before">Before moves <b>{proj(m.before.projected)}</b> projected{m.before.chance != null && <>, <b>{pct(m.before.chance)}</b> to win</>}</span>;
+};
+
 // The categories as tiles, your chance in each; tapped, both sides' numbers.
 const Categories = ({ cats, quiet, format }) => {
   const [numbers, setNumbers] = useState(false);
@@ -75,6 +83,7 @@ export const ThisWeek = ({ m, format }) => {
         )}
         {m.now[1] != null ? <Side name={m.who} value={m.now[1]} other={m.now[0]} sub={proj(m.projected[1])} points={m.points} /> : <div className="mx-side"><span>{m.who}</span></div>}
       </div>
+      <Before m={m} />
       {m.days && <div className="mx-week"><Race days={m.days} who={m.who} points={m.points} /></div>}
       {m.cats && <Categories cats={m.cats} format={format} />}
       {m.notes?.length > 0 && <p className="mx-note">{m.notes.join(' · ')}</p>}
@@ -93,6 +102,7 @@ export const NextWeek = ({ m, stage }) => {
         {m.chance != null && <span className="mx-odds"><b>{pctText(m.chance)}</b></span>}
         {m.projected[1] != null ? <Side name={m.who} value={m.projected[1]} other={m.projected[0]} points={m.points} /> : <span className="mx-side"><span>{m.who}</span></span>}
       </span>
+      <Before m={m} />
       {open && m.cats && <Categories cats={m.cats} quiet />}
     </>
   );
@@ -105,6 +115,17 @@ export const NextWeek = ({ m, stage }) => {
           {stage.cut != null && <span className="mx-end">cut after {stage.ends} <b className="mx-dn">{pctText(stage.cut)}</b></span>}
         </div>
       )}
+    </section>
+  );
+};
+
+// My chance of the title, this week's moves made (title_odds.py: the rest of the season). Priced behind the plan, ~40 s the first time: … till then.
+export const TitleChance = ({ base, after }) => {
+  const pct = (v) => `${(v * 100).toFixed(1)}%`;
+  return (
+    <section aria-label="Title" className="mx-top mx-quiet mx-ends">
+      <span>To win the title</span>
+      {base == null ? <b>…</b> : <span>{pct(base) !== pct(after) && <small>{pct(base)} before moves </small>}<b>{pct(after)}</b></span>}
     </section>
   );
 };

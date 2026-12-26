@@ -4,7 +4,7 @@ import useRosterRefresh from '../useRosterRefresh';
 import useLeagueViewState, { statOptions, validStat } from '../useLeagueViewState';
 import { WeekSelect, defaultWeekStart, selectClass, shortDate, weekDays } from '../weeks';
 import RosterStatus from './RosterStatus';
-import { ThisWeek, NextWeek } from './matchup/Top';
+import { ThisWeek, NextWeek, TitleChance } from './matchup/Top';
 import Moves, { dueText } from './matchup/Moves';
 import { Calendar, Night } from './matchup/Lineup';
 import Roster, { FindFreeAgent } from './matchup/Roster';
@@ -105,11 +105,12 @@ const LineupOptimizer = ({ config, onEditLeague, synced }) => {
       if (!live) return;
       if (o.running && ++tries < 30) timer = setTimeout(ask, 6000);
       else setOdds(o);
-    }).catch(() => {});   // the moves stand without it
+    }).catch(() => { if (live) setOdds({}); });   // the moves stand without it
     ask();
     return () => { live = false; clearTimeout(timer); };
   }, [shown, week, stat]);
-  const titleOf = (add, drop) => (kept.length ? null : odds?.moves?.find(m => m.add === add && m.drop === drop)?.title ?? null);
+  // undefined = still being priced, null = no number for it
+  const titleOf = (add, drop) => (kept.length ? null : !odds ? undefined : odds.moves?.find(m => m.add === add && m.drop === drop)?.title ?? null);
 
   // Category leagues: the claim still to make, this week's while one is left, else next week's.
   const claimWeek = settled && (data.claims_left > 0 || !nextWeek ? week : nextWeek);
@@ -173,22 +174,24 @@ const LineupOptimizer = ({ config, onEditLeague, synced }) => {
   const today = progress.today || data.week_start;
   const nameOf = (d, v) => (d.opponent === 'league average' ? 'League avg' : v?.person || d.opponent || 'No opponent');
 
-  // ---- the two matchups
-  const matchup = (d, side, p, v) => {
+  // ---- the two matchups: every number has the moves in it; `before` = mine without them (`was`: the category side with no claim)
+  const matchup = (d, side, p, v, was) => {
     if (points) {
       const f = side.categories.FPTS || {};
       const fair = f.theirs != null;
       const projected = p ? [p.plan.points, fair ? p.opponent_points : null] : [f.mine, f.theirs];
-      return { points, who: nameOf(d, v), projected, chance: !fair ? null : p ? p.plan.win_chance : f.chance, started: [f.now_mine, f.now_theirs] };
+      return { points, who: nameOf(d, v), projected, chance: !fair ? null : p ? p.plan.win_chance : f.chance, started: [f.now_mine, f.now_theirs],
+        before: p?.days.some(x => x.transactions.length) ? { projected: p.now.points, chance: fair ? p.now.win_chance : null } : null };
     }
     const n = d.categories.length, cats = side.categories, fair = side.expected != null;
     return { points, who: nameOf(d, v), projected: [fair ? side.expected : 0, fair ? n - side.expected : null], chance: weekChance(side, false),
       started: d.current.leading == null ? [] : [d.current.leading, n - d.current.leading],
+      before: was && fair ? { projected: was.expected, chance: weekChance(was, false) } : null,
       cats: fair && Object.keys(cats).sort((a, b) => cats[b].chance - cats[a].chance).map(k => ({
         key: k, label: labels[k]?.label || k, chance: cats[k].chance, mine: cats[k].now_mine ?? cats[k].mine, theirs: cats[k].now_theirs ?? cats[k].theirs })) };
   };
   const view1 = plan?.view || what1?.view || data.view, view2 = planNext?.view || what2?.view || next?.view;
-  const top = matchup(data, what1 || data.current, plan, data.view);
+  const top = matchup(data, what1 || data.current, plan, data.view, what1 && data.current);
   const fresh = !progress.started || top.started[0] == null;
   const canonOff = [['', data.canon?.diff_mine], ['their ', data.canon?.diff_theirs]].flatMap(([w, o]) => Object.entries(o || {}).filter(([, v]) => Math.abs(v) > 0.0015).map(([k, v]) => `${w}${k} ${v > 0 ? '+' : ''}${v}`));
   const notes = [
@@ -197,7 +200,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced }) => {
     progress.started && progress.canon === false && 'played lineups guessed',
     progress.started && progress.canon === true && canonOff.length > 0 && !(progress.live > 0) && `differs from the league site: ${canonOff.join(', ')}`,
   ].filter(Boolean);
-  const second = next && matchup(next, what2 || next.current, planNext, next.view);
+  const second = next && matchup(next, what2 || next.current, planNext, next.view, what2 && next.current);
   const stageRow = stage?.weeks && {
     cut: stage.cut_chance, ends: shortDate(stage.weeks[stage.weeks.length - 1].end),
     after: stage.weeks.filter(w => w.start > (nextWeek || week)).map(w => ({ week: w.week, who: w.person || w.opponent, chance: w.win_before }))[0] };
@@ -267,12 +270,11 @@ const LineupOptimizer = ({ config, onEditLeague, synced }) => {
   const waiting = points ? !held.settled && !plan && !held.plan : !picks;
   const movesSection = (
     <Moves left={left > 0 || points ? `${left} left` : `opens ${dayLong(nextWeek || week).split(' ')[0]}`} kept={kept} onUndo={(n) => setKept(kept.filter(k => k !== n))}
-      from={!moves.length ? null : points ? plan.now.win_chance : base} to={!moves.length ? null : points ? plan.plan.win_chance : claim.win_chance}
       groups={groups} points={points} stripDays={ahead} teamDays={Object.fromEntries(Object.keys({ ...data.team_days, ...next?.team_days }).map(t => [t, plays(t)]))}
       loading={waiting} error={held.error || picks?.error || (held.plan && !held.plan.supported ? held.plan.reason : null)}
       warnings={[...(healthyIl.length ? [`${healthyIl.join(', ')}: healthy but in IL, so the lineup is frozen and adds are blocked`] : []), ...(plan?.warnings || [])]}
       empty={moves.length || side.length || held.error || picks?.error || (points && !plan) ? null : left > 0 || !points ? 'No move helps' : 'No claims left this week'}
-      later={planNext && { days: planDays(planNext), from: planNext.now.win_chance, to: planNext.plan.win_chance, lead: left === 0 }} />
+      later={planNext && { days: planDays(planNext), lead: left === 0 }} />
   );
 
   // ---- roster
@@ -310,6 +312,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced }) => {
         <div>
           <ThisWeek format={format} m={{ ...top, fresh, now: fresh ? top.projected : top.started, days: view1?.days, notes }} />
           {second && <NextWeek m={second} stage={stageRow} />}
+          {shown?.supported && (!odds || odds.base != null) && <TitleChance base={odds?.base} after={odds?.after} />}
           {movesSection}
         </div>
         <div className="mx-side2">
