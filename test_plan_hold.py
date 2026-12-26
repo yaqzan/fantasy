@@ -54,22 +54,22 @@ def test_a_role_change_goes_early_and_a_fill_in_waits_for_the_news():
     moves = [{'t': 0, 'type': 'drop', 'player': 'A'}, {'t': 0, 'type': 'add', 'player': 'New'}]
     tips = {('n', DAYS[1]): '2026-12-27T03:30:00+00:00', ('a', DAYS[1]): '2026-12-27T00:00:00+00:00'}
     tag = lambda surge, waivers=(), returns=(): claim_timing.tags(inst, moves, lambda p: surge, waivers, date(2026, 12, 25),  # noqa: E731
-                                                      lambda team, day: tips.get((team, day)), lambda p, day: returns).get('New')
-    star = lambda back: [{'name': 'Star', 'p': 0.5, 'back': back, 'benched': False}]  # noqa: E731
+                                                      lambda team, day: tips.get((team, day)), lambda p, day: returns, lambda j, day: j == 1).get('New')
+    star = lambda back: [{'id': 1, 'name': 'Star', 'p': 0.5, 'back': back, 'benched': False}]  # noqa: E731
     fill_in = lambda back: {'kind': 'out', 'causes': star(back), 'also_out': []}  # noqa: E731
-    late = {'early': False, 'day': DAYS[1], 'by': tips['n', DAYS[1]], 'check': ['Star']}
+    late = {'early': False, 'day': DAYS[1], 'by': tips['n', DAYS[1]], 'check': [{'name': 'Star', 'out': True}]}
     assert tag(fill_in('2026-12-26')) == late
     assert tag(fill_in(None)) == late                               # no date: not known to be long
     assert tag(fill_in('2027-02-01'))['early']
-    jumped = tag({'kind': 'none', 'causes': [], 'also_out': []}, returns=[('Star', 4.0, '2026-12-27')])
+    jumped = tag({'kind': 'none', 'causes': [], 'also_out': []}, returns=[('Star', 4.0, '2026-12-27', 1)])
     assert jumped['early'] and not jumped['check']                  # his minutes jumped with Star playing
     assert tag({'kind': 'none', 'causes': [], 'also_out': star('2026-12-27')}) == late   # out for long, back in two days (Okorie)
-    back = [{'name': 'Star', 'p': 0.05, 'back': None, 'benched': False}]
+    back = [{'id': 1, 'name': 'Star', 'p': 0.05, 'back': None, 'benched': False}]
     for kind, causes, also_out in (('none', [], back), ('back', back, [])):   # he returned: the fill-in is over, not lasting
         assert tag({'kind': kind, 'causes': causes, 'also_out': also_out}) == {**late, 'check': []}
     assert tag({'kind': 'out', 'causes': [{**star(None)[0], 'benched': True}], 'also_out': []})['early']   # the coach's choice, not an injury
     assert tag(None) == {**late, 'check': []}
-    assert tag(None, returns=[('Star', 4.0, '2026-12-27'), ('Gone', 4.0, '2027-02-01')]) == late   # hurt last night: no jump in his minutes yet
+    assert tag(None, returns=[('Star', 4.0, '2026-12-27', 1), ('Gone', 4.0, '2027-02-01', 2)]) == late   # hurt last night: no jump in his minutes yet
     assert tag(None, {'New'}) is None                               # a waiver claim settles the day he clears
     inst.players['A'].game = [False, True, True]                    # the drop plays that day, earlier: locked at his tip-off
     assert tag(None)['by'] == tips['a', DAYS[1]]

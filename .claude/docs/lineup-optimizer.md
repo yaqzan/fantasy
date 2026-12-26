@@ -282,7 +282,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   a teammate out most of the season and due tomorrow is no cause there (Okorie, Cunningham). A `benched` teammate (no Yahoo tag, not on ESPN's report for 7 days, not expected to play) does not count: that is a role change;
   7 days because ESPN drops a hurt player once he is cleared, before he plays. Replay Nov 12 - Dec 16, all players: 235 of 2,679 surges read early
   (327 without the 7 days, 87 if benched teammates counted); those a benching turned early kept .67 of the jump over 5 games, the waiting ones .58. Any other add shows "by <tip-off>": the first game the plan wants from him, or an
-  earlier game that day of a player leaving the lineup (locked at his tip), plus "check <teammate>" for those still out,
+  earlier game that day of a player leaving the lineup (locked at his tip), plus a dot and the name (`check`: {name, out}; red = ruled out of that game now, amber = questionable: `role_minutes.ruled_out`, tonight's sheet for a game today, else Yahoo, except ESPN's questionable beats a Yahoo O) of each teammate still out,
   and (owner 2026-12-25, a fill-in whose minutes have not jumped yet) every hurt teammate the minutes model says costs him 2.5+ minutes that night by playing
   (`role_minutes.costly_returns`: 25%+ to sit, not certain, not out 14+ days). Replay Nov 8 - Dec 24: he got 2.6 more minutes when
   the named teammate sat. These names never cancel `early`: players they would have held back kept .94 of their jump over 5 games. ESPN down: the day alone, after one 4 s try. When every add on

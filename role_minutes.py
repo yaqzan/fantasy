@@ -660,11 +660,25 @@ def _label(s, team, j, p):
     return full if any(_short(s.names.get(q, '')) == _short(full) for q in s.members_now(team) | {p} if q != j) else _short(full)
 
 
+def ruled_out(j, day, today):
+    """Player j is out for his team's game on `day` as far as anyone says now, not questionable: inactive on tonight's sheet (a game
+    today only), else Yahoo's status and ESPN's report, read as the Tonight tab does (nba_rotation._apply_espn_status)."""
+    from fantasy_team_helper import espn_day_to_day
+    if day == today and not tonight_sheet(today).get(j, (True,))[0]:
+        return True
+    s = season(today)
+    status = s and s.injury.get(j)
+    if j in espn_day_to_day(today) or status in DAY_TO_DAY_CHANCE:
+        return False
+    rep = context(today)['reports'].get(j) or {}
+    return status in OUT_STATUSES or (rep.get('status') == 'Out' and (rep.get('return_date') or date.max) > day)
+
+
 COST_MIN, COST_CHANCE = 2.5, 0.25   # minutes a night (about as many FPTS); under this chance to sit he is as good as back
 
 
 def costly_returns(p, day, today):
-    """[(name, minutes, ISO return date or None)], most minutes first: the hurt teammates who may or may not play on `day` and who
+    """[(name, minutes, ISO return date or None, player id)], most minutes first: the hurt teammates who may or may not play on `day` and who
     cost player p COST_MIN+ minutes when they do (the model's night with him in against the one with him out). Hurt = on ESPN's
     report in the last LISTED_DAYS days or tagged by Yahoo. [] when his team does not play that day."""
     s = season(today)
@@ -681,7 +695,7 @@ def costly_returns(p, day, today):
         cost = sits['delta'][WEEK] - plays['delta'][WEEK] if plays and sits else 0.0
         if cost >= COST_MIN:
             back = (ctx['reports'].get(j) or {}).get('return_date')
-            out.append((_label(s, team, j, p), round(cost, 1), back.isoformat() if back else None))
+            out.append((_label(s, team, j, p), round(cost, 1), back.isoformat() if back else None, j))
     return sorted(out, key=lambda x: -x[1])
 
 
@@ -693,7 +707,7 @@ def _listed(today):
 
 
 def surges(today=None, fresh=False):
-    """{pid: {'min', 'recent', 'before', 'kind', 'hold', 'causes': [{'name', 'p', 'back', 'benched'}], 'also_out', 'why'}} for players whose
+    """{pid: {'min', 'recent', 'before', 'kind', 'hold', 'causes': [{'id', 'name', 'p', 'back', 'benched'}], 'also_out', 'why'}} for players whose
     last SURGE_GAMES games average >= SURGE_MIN minutes more than their earlier games this season. kind: 'out' (every
     cause likely out next game, p >= .5: tonight's sheet, ESPN date, Yahoo status, streak), 'back' (none is), 'mixed',
     'none' (no absence behind it: a role change). also_out: causes-shaped, the regulars who missed 2+ of those games but had missed
@@ -733,7 +747,7 @@ def surges(today=None, fresh=False):
             rep = ctx['reports'].get(j) or {}
             back = rep.get('return_date')
             pj = s.p_out(j, team, nxt, 1, ctx) if nxt else 1.0
-            row = {'name': _label(s, team, j, p),
+            row = {'id': j, 'name': _label(s, team, j, p),
                    'p': round(pj, 2), 'back': back.isoformat() if back else None,
                    'benched': pj >= 0.5 and j not in listed and not s.injury.get(j)}
             if j in causes:

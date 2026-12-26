@@ -6,6 +6,7 @@ late as it costs nothing, once the news on the teammate he stands in for is in.
 - else he can wait until `by`: the tip-off of the first game the plan wants from him, or of a player leaving that day's lineup if
   that is sooner (a tipped player is locked). `check`: the teammates still out who may be back within LONG_DAYS, and those the
   minutes model says would cost him real minutes in that game (role_minutes.costly_returns: a fill-in with no jump yet).
+  Each is {'name', 'out'}: ruled out of that game as of now, else questionable (the card's red or amber dot).
 """
 from __future__ import annotations
 
@@ -25,8 +26,8 @@ def soon(back, today):
 
 
 def to_check(surge, today):
-    """The teammates still out whose return could end his bigger role soon; no return date counts as soon."""
-    return [c['name'] for c in absent(surge) if c['p'] >= 0.5 and soon(c['back'], today)]
+    """{id: name} of the teammates still out whose return could end his bigger role soon; no return date counts as soon."""
+    return {c['id']: c['name'] for c in absent(surge) if c['p'] >= 0.5 and soon(c['back'], today)}
 
 
 def early(surge, today):
@@ -45,9 +46,9 @@ def deadline(inst, moves, add, tip):
     return day, None if None in tips or not tips else min(tips, key=datetime.fromisoformat)
 
 
-def tags(inst, moves, surge_of, on_waivers, today, tip, returns):
+def tags(inst, moves, surge_of, on_waivers, today, tip, returns, ruled_out):
     """{player added: {'early', 'day', 'by', 'check'}}. A waiver claim gets none: it is settled the day he clears.
-    returns(player, ISO day): role_minutes.costly_returns."""
+    returns(player, ISO day): role_minutes.costly_returns; ruled_out(player id, ISO day)."""
     out = {}
     for m in moves:
         if m['type'] != 'add' or m['player'] in on_waivers:
@@ -56,8 +57,9 @@ def tags(inst, moves, surge_of, on_waivers, today, tip, returns):
         day, by = deadline(inst, moves, m, tip)
         now, check = early(surge, today), to_check(surge, today)
         if not now:   # a teammate who played while his minutes jumped does not undo the jump: those kept .94 of it over 5 games
-            check += [name for name, _, back in returns(m['player'], inst.days[day]) if soon(back, today) and name not in check]
-        out[m['player']] = {'early': now, 'day': inst.days[day], 'by': by, 'check': check}
+            check |= {pid: name for name, _, back, pid in returns(m['player'], inst.days[day]) if soon(back, today) and pid not in check}
+        out[m['player']] = {'early': now, 'day': inst.days[day], 'by': by,
+                            'check': [{'name': name, 'out': ruled_out(pid, inst.days[day])} for pid, name in check.items()]}
     return out
 
 
@@ -80,4 +82,5 @@ def live_tags(inst, moves, week):
     on_waivers = {p for p, d in week.waivers.items() if d >= week.start_day}
     pid = lambda p: week.stats.get(p, {}).get('NBA_ID')  # noqa: E731
     return tags(inst, moves, lambda p: surges.get(pid(p)), on_waivers, week.today, tip,
-                lambda p, day: role_minutes.costly_returns(pid(p), date.fromisoformat(day), week.today))
+                lambda p, day: role_minutes.costly_returns(pid(p), date.fromisoformat(day), week.today),
+                lambda j, day: role_minutes.ruled_out(j, date.fromisoformat(day), week.today))

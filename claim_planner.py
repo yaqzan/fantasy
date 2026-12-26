@@ -1337,7 +1337,7 @@ def main(league=None, timeframe=None):
         if tag['early']:
             return ' · early: role change'
         at = f"{datetime.fromisoformat(tag['by']).astimezone():%a %H:%M}" if tag['by'] else tag['day']
-        return f" · by {at}" + (f", check {', '.join(tag['check'])}" if tag['check'] else '')
+        return f" · by {at}" + (f", check {', '.join(c['name'] + (' (out)' if c['out'] else '') for c in tag['check'])}" if tag['check'] else '')
     sym = {'add': '+', 'drop': '-', 'il_in': 'IL<', 'il_out': 'IL>'}
     print(f"{lg.id} {out['week_start']}..{out['week_end']} vs {out['opponent']} ({out['opponent_points']:.0f}); "
           f"claims left {out['claims_left']}")

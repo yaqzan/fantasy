@@ -26,13 +26,18 @@ const BidChip = ({ bid }) => {
 };
 
 // When to make an add (claim_timing.py): a role change at once, a fill-in by the last tip-off that costs nothing, after a
-// look at the teammate whose return ends his minutes.
+// look at the teammate whose return ends his minutes (red dot: out, amber: questionable).
 const TimingChip = ({ timing, today }) => {
   if (timing.early) return <span className="ml-1 rounded px-1 border border-nba-orange text-gray-100 font-semibold" title="Role change">{today ? 'now' : 'early'}</span>;
   const at = timing.by ? new Date(timing.by).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : weekdayLetter(timing.day);
   return (
     <span className="ml-1 text-gray-300">
-      by {at}{timing.check.length > 0 && <span className="text-amber-300" title="Back = fewer minutes"> · check {timing.check.join(', ')}</span>}
+      by {at}
+      {timing.check.map(({ name, out }) => (
+        <span key={name} className="ml-1.5 inline-block text-gray-100" title={`${out ? 'Out' : 'Questionable'}. Back = fewer minutes`}>
+          <span className={`inline-block w-2 h-2 mr-1 rounded-full ${out ? 'bg-red-500' : 'bg-amber-400'}`} role="img" aria-label={out ? 'Out' : 'Questionable'} />{name}
+        </span>
+      ))}
     </span>
   );
 };
