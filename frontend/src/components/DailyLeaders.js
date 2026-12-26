@@ -184,7 +184,7 @@ const GameProgress = ({ p }) => {
 };
 
 // Tonight's live board (Tonight.js). `onBoard(window)` passes on the server's board_window after every load, whichever day is
-// shown; nothing after a failed one. A new `wake` number makes it load again. The board shows only the lines that stand out (standsOut) until "Show all".
+// shown; nothing after a failed one. A new `wake` number makes it load again. Past phone widths the board shows only the lines that stand out (standsOut) until "Show all".
 const DailyLeaders = ({ players, config, onBoard, wake }) => {
   const points = config?.capabilities?.scoring === 'points';
   const [{ owner: savedOwner, sort: pickedSort }, setView] = useLeagueViewState(config?.league?.id, 'daily', { owner: 'all' });
@@ -257,7 +257,8 @@ const DailyLeaders = ({ players, config, onBoard, wake }) => {
   const game = (data?.games || []).find(g => g.id === gameId) || null;
   const pool = (data?.players || []).filter(p => inGame(game, p));
   const matched = sortRows(ownerFilter, pool.filter(p => keepRow(ownerFilter, p)), sort);
-  const cutting = !showAll && ownerOn.length === 0 && gameId === null;
+  const phone = window.matchMedia?.('(max-width: 639px)').matches;   // phones get the whole box score (owner, 2026-12-25)
+  const cutting = !phone && !showAll && ownerOn.length === 0 && gameId === null;
   const rows = cutting ? matched.filter(standsOut(pool, points)) : matched;
   const hidden = matched.length - rows.length;
   const byPace = sort === 'pace';

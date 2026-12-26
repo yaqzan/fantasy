@@ -81,7 +81,7 @@ page left open is not stuck on an old answer; one that has run out reloads the b
 decisions stay hidden until it has loaded, and the order changes only on opening or returning to the page or after a minute
 without a touch. The order used to hang on "today's stat lines", which put the pickups on top after midnight Eastern and on
 stepping to another date. The blocks swap by CSS `order` so the board never remounts (keeps its fetch and refresh
-timer). The board shows only the standouts (`standsOut` in `dailyLeaders.js`; owner: "the players at the top are most
+timer). **Phones show the whole box score** (owner, 2026-12-25: "I always have to expand it"); wider screens show only the standouts (`standsOut` in `dailyLeaders.js`; owner: "the players at the top are most
 important and only if they hit a certain threshold"): my players (`isMine`, any league: the gold rows), free agents with a pickup signal (`isPickup`), and
 nights of summed category z +1 or more (`LIVE_MIN_Z`), or the top 10 by FPTS in points leagues (`LIVE_TOP_FPTS`). A
 "Show all N" button under it lifts the cut for the visit (no way back but leaving the tab); an Avail/Mine chip or a tapped game shows everything it
