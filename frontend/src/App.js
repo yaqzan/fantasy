@@ -7,6 +7,7 @@ import Standings from './components/Standings';
 import Trades from './components/Trades';
 import LeagueSettings from './components/LeagueSettings';
 import DraftDay from './components/DraftDay';
+import PullToSync from './components/PullToSync';
 import { BottomNav, TopNav, BOTTOM_NAV_HEIGHT } from './components/AppNav';
 import { boardLeads } from './dailyLeaders';
 import {
@@ -25,7 +26,7 @@ const ALL_TABS = [
 ];
 // Start (start_day.py): a day with more healthy players than active slots puts "who to start" at the top of Tonight
 // and lights its tab. Re-asked every 5 minutes: tip-off or an injury can end the conflict.
-function useStartStatus(leagueId) {
+function useStartStatus(leagueId, synced) {
   const [status, setStatus] = useState(null);
   const [asked, setAsked] = useState(null);   // the league the status answers (or failed for): until then the tab is undecided
   useEffect(() => {
@@ -38,6 +39,12 @@ function useStartStatus(leagueId) {
     const timer = setInterval(() => { if (!document.hidden) load(); }, 300000);
     return () => { cancelled = true; clearInterval(timer); };
   }, [leagueId]);
+  useEffect(() => {   // a pull-down sync: the new roster may make or end a conflict
+    if (!synced) return undefined;
+    let cancelled = false;
+    getStartDayStatus().then(s => { if (!cancelled) setStatus(s); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [synced]);
   return [status, asked === leagueId];
 }
 
@@ -99,7 +106,11 @@ function App() {
   // Each league has its own Draft Day plan, or none (capability draft_plan).
   const draftPlan = draftMode && caps.draft_plan && draftPlanData?.league === leagueId ? draftPlanData : null;
 
-  const [startStatus, startKnown] = useStartStatus(leagueId);
+  // A pull-down sync (PullToSync) reports twice: my roster, then the whole league. Matchup and Standings reload in place both
+  // times; Tonight and Trades start over on the first only, so nothing blanks half a minute into reading.
+  const [synced, setSynced] = useState(0);
+  const [restarts, setRestarts] = useState(0);
+  const [startStatus, startKnown] = useStartStatus(leagueId, synced);
   const startToday = Boolean(startStatus?.supported && startStatus.conflict);
   const TABS = ALL_TABS.filter(([key, , mode]) => (mode === 'season' ? !draftMode : mode === 'draft' ? draftMode && caps.draft_plan : true));
   const dots = { tonight: startToday };
@@ -214,31 +225,7 @@ function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveDraft, leagueId, caps.auction]);
 
-  // Pull down at the top of the page to reload (touch only; installed web apps have no browser refresh).
-  const [pull, setPull] = useState(0);
-  useEffect(() => {
-    let startY = null;
-    let dist = 0;
-    const onStart = (e) => { startY = window.scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; dist = 0; };
-    const onMove = (e) => {
-      if (startY === null) return;
-      dist = Math.max(0, e.touches[0].clientY - startY);
-      setPull(Math.min(dist, 90));
-    };
-    const onEnd = () => {
-      if (startY !== null && dist > 70) loadData(false);
-      startY = null; dist = 0; setPull(0);
-    };
-    window.addEventListener('touchstart', onStart, { passive: true });
-    window.addEventListener('touchmove', onMove, { passive: true });
-    window.addEventListener('touchend', onEnd);
-    return () => {
-      window.removeEventListener('touchstart', onStart);
-      window.removeEventListener('touchmove', onMove);
-      window.removeEventListener('touchend', onEnd);
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const handleSynced = (whole) => { loadData(false); setSynced(n => n + 1); if (!whole) setRestarts(n => n + 1); };
 
   if (loading || landing) {
     return (
@@ -310,11 +297,7 @@ function App() {
          style={{ '--nav-phone': navPad, paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
       {header}
       {leagueModalView}
-      {pull > 0 && (
-        <div className="text-center text-xs text-gray-400 py-1" style={{ height: pull / 3 }}>
-          {pull > 70 ? 'Release to refresh' : 'Pull to refresh'}
-        </div>
-      )}
+      <PullToSync key={leagueId} onSynced={handleSynced} />
       <main key={leagueId} className="max-w-full mx-auto px-2 sm:px-4 lg:px-6 pt-2 sm:pt-1 pb-[calc(var(--nav-h)+0.75rem)] sm:pb-4">
         {loadError && (
           <div className="mb-4 p-3 rounded bg-red-900/40 border border-red-700 text-red-200 text-sm">{loadError}</div>
@@ -331,8 +314,8 @@ function App() {
           </button>
         } />
 
-        {activeTab === 'tonight' && <Tonight players={players} config={config} startStatus={startToday ? startStatus : null} />}
-        {activeTab === 'lineup' && <LineupOptimizer config={config} onEditLeague={editLeague} />}
+        {activeTab === 'tonight' && <Tonight key={restarts} players={players} config={config} startStatus={startToday ? startStatus : null} />}
+        {activeTab === 'lineup' && <LineupOptimizer config={config} onEditLeague={editLeague} synced={synced} />}
         {activeTab === 'players' && (
           <Players
             players={players}
@@ -344,8 +327,8 @@ function App() {
             onUndraftPlayer={refreshAfter(undraftPlayer)}
           />
         )}
-        {activeTab === 'standings' && <Standings config={config} teams={fantasyTeams} onTeamUpdate={refreshData} refreshTrigger={players.length} />}
-        {activeTab === 'trades' && <Trades config={config} />}
+        {activeTab === 'standings' && <Standings config={config} teams={fantasyTeams} onTeamUpdate={refreshData} refreshTrigger={`${players.length}-${synced}`} />}
+        {activeTab === 'trades' && <Trades key={restarts} config={config} />}
         {activeTab === 'draft' && TABS.some(([key]) => key === 'draft') && <DraftDay />}
       </main>
       <BottomNav tabs={TABS} active={activeTab} onSelect={setActiveTab} dot={dots} />

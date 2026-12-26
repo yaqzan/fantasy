@@ -30,7 +30,7 @@ const OUT_STATUS = ['O', 'INJ', 'OFS'];
 const change = (d) => { const v = Math.round(d * 100); return v ? `${signed(v)}%` : 'same'; };
 const txOf = (plan, type) => (plan?.days || []).flatMap(d => d.transactions.filter(t => t.type === type).map(t => ({ ...t, date: d.date })));
 
-const LineupOptimizer = ({ config, onEditLeague }) => {
+const LineupOptimizer = ({ config, onEditLeague, synced }) => {
   const league = config.league;
   const weeks = useMemo(() => league?.weeks || [], [league]);
   const points = config.capabilities?.scoring === 'points';
@@ -76,6 +76,8 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
     return () => { token.current++; };
   }, [week, nextWeek, stat, reload]);
   useRosterRefresh(getSelectedLeague(), !!data, () => { quiet.current = true; setReload(n => n + 1); });
+  const seen = useRef(synced);
+  useEffect(() => { if (seen.current !== synced) { seen.current = synced; quiet.current = true; setReload(n => n + 1); } }, [synced]);
 
   // The plan of both weeks with `names` kept; asked once per set, for the page or for the price of keeping someone.
   const keyOf = (names) => [...names].sort().join('|');
@@ -302,7 +304,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
   };
   return (
     <div className="mx">
-      <RosterStatus />
+      <RosterStatus key={synced} />
       {problem}
       <div className="mx-cols">
         <div>

@@ -44,7 +44,7 @@ CORS(app, resources={
 })
 
 
-PUBLIC_WRITES = {'/api/roster-sync', '/api/calculate-zscores', '/api/calculate-auction-values'}   # no stored change a visitor could abuse
+PUBLIC_WRITES = {'/api/roster-sync', '/api/roster-sync/league', '/api/calculate-zscores', '/api/calculate-auction-values'}   # no stored change a visitor could abuse
 OWNER_HOSTS = (f'127.0.0.1:{PORT}', f'localhost:{PORT}')
 
 
@@ -814,6 +814,21 @@ def roster_sync():
     league = current_league()
     changes = live_roster.refresh_my_team(league)
     return jsonify({'version': live_roster.version(league.id), 'changes': changes, 'status': live_roster.status(league.id)})
+
+
+@fantasy_api.route('/roster-sync/league', methods=['GET', 'POST'])
+def league_sync():
+    """The long pull-down (frontend PullToSync). POST: my roster now, then the whole league in the background (rate limits:
+    live_roster). GET: whether that is still running, or failed. Copies what the platform shows; a visitor can only start it."""
+    import live_roster
+    league = current_league()
+    if request.method == 'GET':
+        return jsonify({'running': live_roster.league_syncing(league), 'failed': live_roster.league_failed(league)})
+    changes = live_roster.refresh_my_team(league, ttl=15)
+    status = live_roster.status(league.id)
+    running = not status['error'] and live_roster.sync_league(league)
+    return jsonify({'version': live_roster.version(league.id), 'changes': changes, 'status': status, 'running': running,
+                    'failed': live_roster.league_failed(league)})
 
 
 @fantasy_api.route('/cache/after-pull', methods=['POST'])

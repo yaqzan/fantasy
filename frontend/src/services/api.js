@@ -60,6 +60,14 @@ export const syncRoster = (leagueId) => {
   return promise;
 };
 
+// The long pull-down (PullToSync): my roster now, the whole league behind it. `running` until that is done.
+export const syncLeague = async (leagueId) => {
+  const answer = (await api.post('/roster-sync/league')).data;
+  rosterSyncs[String(leagueId)] = { at: Date.now(), promise: Promise.resolve(answer) };   // a page opened next compares against this one
+  return answer;
+};
+export const leagueSyncing = async () => (await api.get('/roster-sync/league')).data;   // {running, failed}
+
 // The backend's error message, when it sent one.
 // Draft Day tab: targets, max bids and past-auction evidence (the owner's gitignored draft_day.json).
 export const getDraftDay = async () => (await api.get('/draft-day')).data;

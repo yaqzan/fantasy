@@ -9,9 +9,13 @@ When the platform can't be reached (the home server's login expired, or the site
 answer says so (`status`): the page shows a note, and an expired login pushes once through Pharos (`incident`:
 re-pushed after 12 h, and "recovered" when a refresh works again). The hourly tasks still run: they cover every other
 team, free agents, waivers, positions and the transaction log, and keep the DB warm when nobody has the app open."""
+import os
+import subprocess
+import sys
 import threading
 import time
 
+ROOT = os.path.dirname(os.path.abspath(__file__))
 _lock = threading.Lock()
 FAIL_BACKOFF = 60   # seconds a failed refresh is not retried
 _versions = {}   # str(league id) -> number of refreshes that changed the DB's roster
@@ -50,8 +54,8 @@ def _incident(lg, failing):
         print(f'roster refresh: pharos: {e}')
 
 
-def refresh_my_team(lg):
-    """Refresh my roster from the platform. Returns the change lines ([] = already equal, None = throttled / failed /
+def refresh_my_team(lg, ttl=60):
+    """Refresh my roster from the platform, at most once per `ttl` seconds. Returns the change lines ([] = already equal, None = throttled / failed /
     not a Yahoo or Fantrax league); `status(lg.id)` says whether the last attempt failed and why."""
     key = str(lg.id)
     with _lock:   # one platform call at a time: a second caller waits, then hits the throttle
@@ -61,10 +65,10 @@ def refresh_my_team(lg):
         try:
             if lg.platform == 'yahoo':
                 import pull_yahoo
-                changes = pull_yahoo.sync_my_team(lg)
+                changes = pull_yahoo.sync_my_team(lg, ttl)
             elif lg.platform == 'fantrax':
                 import pull_fantrax
-                changes = pull_fantrax.sync_my_team(lg)
+                changes = pull_fantrax.sync_my_team(lg, ttl)
             else:
                 return None
         except SyncFailed as e:
@@ -82,3 +86,48 @@ def refresh_my_team(lg):
             import page_cache
             page_cache.after_pull('my roster')
         return changes
+
+
+# ---- the whole league, on the owner's long pull-down (2026-12-26): the hourly task's own command, run now
+FULL_EVERY = 600   # seconds between full syncs of a platform started from the site: anyone can pull, and a Yahoo one is ~27 calls
+LOGS = os.path.join('ops', 'windows', 'logs')
+_full_lock = threading.Lock()
+_full = {}   # platform -> {'proc', 'at'}
+
+
+def league_syncing(lg):
+    """A sync of every team in this league's platform is running: ours or the hourly task's."""
+    import pulls
+    ours = _full.get(lg.platform)
+    return bool(ours and ours['proc'].poll() is None) or lg.platform in pulls.running()
+
+
+def league_failed(lg):
+    """No full sync has gone through since the last one started here. The pulls touch their .ok stamp only when every league
+    came in; the exit code is no guide (Fantrax down exits 0)."""
+    ours = _full.get(lg.platform)
+    if not ours or league_syncing(lg):
+        return False
+    stamp = os.path.join(ROOT, LOGS, f'{lg.platform}.log.ok')
+    return not os.path.exists(stamp) or os.path.getmtime(stamp) < ours['at']
+
+
+def sync_league(lg):
+    """Start the full sync (rosters, waivers, statuses, bids) in its own process; it ends by rebuilding the cached pages
+    (pulls.pull). Returns whether one is running: False when the last one started under FULL_EVERY ago and is over."""
+    command = {'yahoo': ['pull_yahoo.py', 'sync', '--league', str(lg.platform_league_id)],
+               'fantrax': ['pull_fantrax.py', 'rosters']}.get(lg.platform)
+    if not command or not lg.platform_league_id:
+        return False
+    with _full_lock:
+        if league_syncing(lg):   # two at once would write the same rows
+            return True
+        if time.time() - _full.get(lg.platform, {'at': 0})['at'] < FULL_EVERY:
+            return False
+        os.makedirs(os.path.join(ROOT, LOGS), exist_ok=True)
+        at = time.time()
+        proc = subprocess.Popen([sys.executable, *command, '--apply', '--log', os.path.join(LOGS, f'{lg.platform}.log')], cwd=ROOT,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        _full[lg.platform] = {'proc': proc, 'at': at}
+        return True

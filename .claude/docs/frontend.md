@@ -30,6 +30,13 @@ from `favicon.svg` on an opaque tile by that script (Edge/Chrome headless + Pill
 touch icons and shows a letter instead. `public/manifest.json` must exist: a missing file gets
 `index.html` from `serve_frontend`. Tile colour is `TILE` in the script.
 
+## Pull down to sync
+
+`PullToSync.js` (touch, every tab; owner 2026-12-26: "drag down to refresh but not super easily accessible"): one finger starting with the page
+at its very top, 220 px down, held there 0.7 s, then let go. Nothing shows before 90 px; a sheet, menu or scrolled list keeps its own drag. Runs
+`POST /api/roster-sync/league` (ops.md): my roster (~2 s), then the whole league behind it. The page updates after each: Matchup and Standings in
+place, Tonight and Trades start over after the first only. "Only your roster synced" = the league part failed or took over 3 minutes.
+
 ## Live draft refresh
 
 Draft mode (and, in draft season, a league with a draft plan) reloads players and teams every 60s (App.js; skipped while the tab is hidden), because
