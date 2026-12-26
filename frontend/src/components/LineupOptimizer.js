@@ -233,7 +233,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
     return list.map(m => {
       const tx = adds[m.add] || {}, date = tx.timing && !tx.timing.early ? tx.timing.day : m.date;
       const until = txOf(plan, 'drop').find(t => t.player === m.add)?.date;   // dropped again this week: only the nights he is mine
-      return { id: m.add, date, at: tx.timing?.by || '', due: dueText(tx.timing), bid: tx.bid, gain: m.gain, title: titleOf(m.add, m.drop || null), add: info(plan.view, m.add), drop: m.drop && info(plan.view, m.drop),
+      return { id: m.add, date, at: tx.timing?.early ? '' : tx.timing?.by || '', due: dueText(tx.timing), bid: tx.bid, gain: m.gain, title: titleOf(m.add, m.drop || null), add: info(plan.view, m.add), drop: m.drop && info(plan.view, m.drop),
         waiver: tx.bid && !tx.timing ? m.date : null, days: daysLeft.filter(d => d >= date && (!until || d < until)), next: until ? null : stripNext, keep: m.drop && keepOf(m.drop),
         others: m.alternatives.map(a => ({ name: a.name, p: info(plan.view, a.name), diff: a.win_chance - plan.plan.win_chance })) };
     });
@@ -255,7 +255,7 @@ const LineupOptimizer = ({ config, onEditLeague }) => {
   const dates = points ? daysLeft : [...new Set([...moves.map(m => m.date), ...side.map(s => s.date)])].sort();
   const lastDue = [...moves.map(m => m.date), ...side.map(s => s.date)].sort().pop();
   const groups = dates.filter(d => d <= lastDue || (moves.length > 0 && daysLeft.length <= 3))
-    .map(date => ({ date, title: date === progress.today ? 'Today' : null, moves: moves.filter(m => m.date === date).sort((a, b) => a.at.localeCompare(b.at)), notes: side.filter(s => s.date === date) }));
+    .map(date => ({ date, title: date === progress.today ? 'Today' : null, moves: moves.filter(m => m.date === date).sort((a, b) => a.at.localeCompare(b.at) || (b.title || 0) - (a.title || 0) || (b.gain || 0) - (a.gain || 0)), notes: side.filter(s => s.date === date) }));
   const planDays = (p) => (p?.days || []).map(d => {
     const names = (type) => d.transactions.filter(t => t.type === type).map(t => t.player);
     return { date: d.date, adds: names('add').map(n => info(p.view, n)), drops: names('drop').map(n => info(p.view, n)), back: names('il_out'), il: names('il_in') };

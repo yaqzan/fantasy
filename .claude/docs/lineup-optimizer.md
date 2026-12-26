@@ -328,7 +328,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   and (owner 2026-12-25, a fill-in whose minutes have not jumped yet) every hurt teammate the minutes model says costs him 2.5+ minutes that night by playing
   (`role_minutes.costly_returns`: 25%+ to sit, not certain, not out 14+ days). Replay Nov 8 - Dec 24: he got 2.6 more minutes when
   the named teammate sat. These names never cancel `early`: players they would have held back kept .94 of their jump over 5 games. ESPN down: the day alone, after one 4 s try. When every add on
-  today's row can wait past today it reads "Can wait", not "Do today". This week only; a waiver claim has no tag. It labels the plan and never changes it (`WAIT` still puts adds on the first free day).
+  today's row can wait past today it reads "Can wait", not "Do today". Cards in a day: "now" first, then by deadline, ties by title chance, then win chance (owner 2026-12-26: DiVincenzo, "now", sat under Strus, "by 10:30"). This week only; a waiver claim has no tag. It labels the plan and never changes it (`WAIT` still puts adds on the first free day).
 - **Assumes an atomic IL swap** (one player out of IL, another in, one submit on Yahoo; by Yahoo rule, unverified):
   the payload warns whenever a day has both.
 - **Rolling:** only today's moves (`do_today`) are actionable; the plan is re-solved on each load (60 s result cache).
