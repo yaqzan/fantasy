@@ -61,10 +61,14 @@ down 80px to close; Esc, the scrim or x also close). `GET /api/player-card?id=` 
 
 ## Tabs (owner, 2026-12-08; reshaped 2026-12-09)
 
-Five tabs, the same on every screen (`App.js` `ALL_TABS`, `components/AppNav.js`). The app always opens on **Tonight**
-(owner, 2026-12-25; `/draft` opens Draft in draft mode, else Players). Desktop: a row under the header (draft-mode pill at its right), **Tonight, Matchup,
+Five tabs, the same on every screen (`App.js` `ALL_TABS`, `components/AppNav.js`). The app opens on **Tonight**
+(owner, 2026-12-25; `/draft` opens Draft in draft mode, else Players), except **on a phone outside game hours with no
+lineup conflict today: Matchup** (owner, 2026-12-26: who to start only matters with a conflict). `landingTab` decides once
+per page load, under the loading screen: never a tab drawn and then swapped (owner). Game hours = `boardLeads`, conflict =
+`/api/start-day/status`; either one unreadable (or no answer in 5 s) = Tonight. Returning to an open page keeps its tab.
+Desktop: a row under the header (draft-mode pill at its right), **Tonight, Matchup,
 Players, Standings, Trades**. Phones: a fixed bottom bar (icons + labels, `BOTTOM_NAV_HEIGHT`) ordered **Standings, Players,
-Tonight, Matchup, Trades** (`PHONE_ORDER`, owner 2026-12-25: the default in the middle); the page pads its bottom by it and
+Tonight, Matchup, Trades** (`PHONE_ORDER`, owner 2026-12-25: Tonight in the middle); the page pads its bottom by it and
 exposes `--nav-h` so full-height boxes (DraftBoard) stop above it.
 Draft mode shows **Draft** (with a draft plan), Players, Standings, Trades. **Draft mode exists only in draft season** (owner,
 2026-12-08; `player_stats.draft_window`, in the `/api/fantasy` config): 30 days before the stored opening day to the day

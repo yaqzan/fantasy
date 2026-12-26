@@ -27,7 +27,7 @@ const Dot = ({ className = '' }) => (
 // Phone bar height without the home-indicator inset: App pads the page by this much (and DraftBoard's fit reads it).
 export const BOTTOM_NAV_HEIGHT = '3.75rem';
 
-// Phone bar order (owner, 2026-12-25): Tonight, the tab the app opens on, in the middle. Draft mode's tab stays first.
+// Phone bar order (owner, 2026-12-25): Tonight in the middle. Draft mode's tab stays first.
 const PHONE_ORDER = ['draft', 'standings', 'players', 'tonight', 'lineup', 'trades'];
 
 export const BottomNav = ({ tabs, active, onSelect, dot = {} }) => (

@@ -8,6 +8,7 @@ import Trades from './components/Trades';
 import LeagueSettings from './components/LeagueSettings';
 import DraftDay from './components/DraftDay';
 import { BottomNav, TopNav, BOTTOM_NAV_HEIGHT } from './components/AppNav';
+import { boardLeads } from './dailyLeaders';
 import {
   getPlayers, getFantasyTeams, draftPlayer, undraftPlayer,
   getLeagues, activateLeague, getSelectedLeague, setSelectedLeague, errorMessage, getDraftDay, getStartDayStatus
@@ -40,15 +41,28 @@ function useStartStatus(leagueId) {
   return [status, asked === leagueId];
 }
 
+const PHONE = '(max-width: 639px)';   // below Tailwind's sm: the screens with the bottom bar
+const LANDING_WAIT_MS = 5000;         // no lineup-conflict answer by then: open on Tonight
+
+// The tab a fresh open lands on; null = not known yet (the loading screen stays up, so no tab is drawn and then swapped).
+// Tonight, except on a phone outside game hours with no lineup conflict today: then Matchup (owner, 2026-12-26). A
+// conflict or board window that can't be read is Tonight.
+function landingTab({ draftMode, draftPlan, boardWindow, startKnown, startStatus }) {
+  if (draftMode) return draftPlan ? 'draft' : 'players';
+  if (!window.matchMedia(PHONE).matches || boardLeads(boardWindow) !== false) return 'tonight';
+  if (!startKnown) return null;
+  return startStatus && !startStatus.conflict ? 'lineup' : 'tonight';
+}
+
 function App() {
   const [players, setPlayers] = useState([]);
   const [fantasyTeams, setFantasyTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [config, setConfig] = useState({});
-  // The app opens on Tonight (owner, 2026-12-25); /draft opens the Draft Day tab directly (Flask serves index.html
+  // null until landingTab decides, once per page load; /draft opens the Draft Day tab directly (Flask serves index.html
   // for every non-API path).
   const [activeTab, setActiveTabState] = useState(
-    window.location.pathname.replace(/\/+$/, '') === '/draft' ? 'draft' : 'tonight');
+    window.location.pathname.replace(/\/+$/, '') === '/draft' ? 'draft' : null);
   const setActiveTab = (tab) => {
     setActiveTabState(tab);
     const path = tab === 'draft' ? '/draft' : '/';
@@ -85,14 +99,28 @@ function App() {
   // Each league has its own Draft Day plan, or none (capability draft_plan).
   const draftPlan = draftMode && caps.draft_plan && draftPlanData?.league === leagueId ? draftPlanData : null;
 
-  const [startStatus] = useStartStatus(leagueId);
+  const [startStatus, startKnown] = useStartStatus(leagueId);
   const startToday = Boolean(startStatus?.supported && startStatus.conflict);
   const TABS = ALL_TABS.filter(([key, , mode]) => (mode === 'season' ? !draftMode : mode === 'draft' ? draftMode && caps.draft_plan : true));
   const dots = { tonight: startToday };
   useEffect(() => {
-    if (!loading && !TABS.some(([key]) => key === activeTab)) setActiveTab(draftMode && caps.draft_plan ? 'draft' : 'players');
+    if (!loading && activeTab && !TABS.some(([key]) => key === activeTab)) setActiveTab(draftMode && caps.draft_plan ? 'draft' : 'players');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftMode, caps.draft_plan, loading]);
+
+  const landing = !loading && activeTab === null && Boolean(currentLeague && config.league);
+  useEffect(() => {
+    if (!landing) return;
+    const tab = landingTab({ draftMode, draftPlan: caps.draft_plan, boardWindow: config.board_window, startKnown, startStatus });
+    if (tab) setActiveTab(tab);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landing, startKnown, startStatus]);
+  useEffect(() => {
+    if (!landing) return undefined;
+    const timer = setTimeout(() => setActiveTab('tonight'), LANDING_WAIT_MS);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landing]);
 
   useEffect(() => {
     loadLeagues();
@@ -212,7 +240,7 @@ function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (loading) {
+  if (loading || landing) {
     return (
       <div className="min-h-screen bg-gray-900 flex items-center justify-center">
         <div className="text-center">

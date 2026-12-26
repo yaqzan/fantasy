@@ -69,7 +69,7 @@ stats) is shared by all leagues.
   values the league no longer has (a category, a week, a position chip). `<main key={leagueId}>`
   remounts every tab on a switch, so each reads its own league's state. Draft mode is per league
   too (`fantasy.draftMode.<league>`); off unless toggled on. The app opens on Tonight (live board +
-  start + pickups; frontend.md "Tabs"); draft mode has no Tonight and falls back to Draft, or to Players without a draft plan.
+  start + pickups), or on Matchup on a quiet phone (frontend.md "Tabs"); draft mode has neither and opens Draft, or Players without a draft plan.
 - **Scoring mode.** `settings.scoring`: `{type: 'categories'|'points', points: {stat: weight}}`. A points
   league's only category is `FPTS`: `player_stats.add_fantasy_points` folds the league's weights
   (`POINT_STATS` keys) into a per-game `FPTS{n}` for every timeframe, then z-scores, totals, weekly
