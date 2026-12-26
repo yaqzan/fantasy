@@ -203,7 +203,7 @@ _ctx_lock = threading.Lock()
 
 def context(lg, suffix, n=SAMPLE_WEEKS):
     from live_roster import version
-    key = (lg.id, suffix, n, version(lg.id))   # holds every roster: a refresh of mine is a new context
+    key = (lg.id, suffix, n, version(lg))   # holds every roster: a refresh of mine is a new context
     with _ctx_lock:
         hit = _ctx.get(key)
         if hit and time.time() - hit.built < CTX_TTL:

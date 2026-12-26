@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Players from './components/Players';
 import Header from './components/Header';
 import LineupOptimizer from './components/LineupOptimizer';
@@ -10,9 +10,11 @@ import DraftDay from './components/DraftDay';
 import PullToSync from './components/PullToSync';
 import { BottomNav, TopNav, BOTTOM_NAV_HEIGHT } from './components/AppNav';
 import { boardLeads } from './dailyLeaders';
+import onReturn from './onReturn';
 import {
   getPlayers, getFantasyTeams, draftPlayer, undraftPlayer,
-  getLeagues, activateLeague, getSelectedLeague, setSelectedLeague, errorMessage, getDraftDay, getStartDayStatus
+  getLeagues, activateLeague, getSelectedLeague, setSelectedLeague, errorMessage, getDraftDay, getStartDayStatus,
+  getRosterVersion, syncRoster
 } from './services/api';
 
 // Five tabs on every screen (owner, 2026-12-08): [key, label, mode]. mode 'season' = hidden in draft mode, 'draft' =
@@ -110,6 +112,7 @@ function App() {
   // times; Tonight and Trades start over on the first only, so nothing blanks half a minute into reading.
   const [synced, setSynced] = useState(0);
   const [restarts, setRestarts] = useState(0);
+  const shown = useRef({});   // {league, version}: my roster as the pages hold it
   const [startStatus, startKnown] = useStartStatus(leagueId, synced);
   const startToday = Boolean(startStatus?.supported && startStatus.conflict);
   const TABS = ALL_TABS.filter(([key, , mode]) => (mode === 'season' ? !draftMode : mode === 'draft' ? draftMode && caps.draft_plan : true));
@@ -174,15 +177,20 @@ function App() {
   const fetchData = () => Promise.all([getPlayers(), getFantasyTeams()]);
 
   const loadData = async (showLoading = true, started = null) => {
+    const id = getSelectedLeague();
     try {
       if (showLoading) setLoading(true);
       setLoadError(null);
       const [playersData, teamsData] = await (started || fetchData());
+      if (getSelectedLeague() !== id) return;   // the league was switched meanwhile: its own load fills the page
       setPlayers(playersData.players || []);
       setFantasyTeams(teamsData.teams || []);
       setConfig(playersData.config || {});
+      if (shown.current.league !== id) shown.current = { league: id, version: getRosterVersion(id) };
     } catch (error) {
       console.error('Error loading data:', error);
+      if (getSelectedLeague() !== id) return;
+      shown.current = { league: id, version: null };   // still the old page: coming back to the app loads it again
       setLoadError(errorMessage(error));
     } finally {
       if (showLoading) setLoading(false);
@@ -225,7 +233,32 @@ function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveDraft, leagueId, caps.auction]);
 
-  const handleSynced = (whole) => { loadData(false); setSynced(n => n + 1); if (!whole) setRestarts(n => n + 1); };
+  const handleSynced = (whole, version) => {
+    if (!whole) { shown.current.version = version; setRestarts(n => n + 1); }
+    loadData(false);
+    setSynced(n => n + 1);
+  };
+
+  // Coming back to the app checks my roster on Yahoo / Fantrax (owner, 2026-12-26: a pickup made there showed only after a
+  // reload). Nothing on the page moves unless it changed. Not in a draft: it would take hand-entered players off my board.
+  useEffect(() => {
+    if (!leagueId || liveDraft) return undefined;
+    let gone = false, asking = false;
+    const off = onReturn(async () => {
+      if (asking || getSelectedLeague() !== leagueId) return;   // another tab switched the league: requests follow that one
+      asking = true;
+      let answer = null;
+      for (let i = 0; i < 3 && !answer && !gone; i++) {
+        if (i) await new Promise(r => setTimeout(r, 3000));   // a waking phone's connection
+        if (gone || getSelectedLeague() !== leagueId) break;
+        answer = await syncRoster(leagueId);
+      }
+      asking = false;
+      if (!gone && answer && shown.current.league === leagueId && answer.version !== shown.current.version) handleSynced(false, answer.version);
+    });
+    return () => { gone = true; off(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leagueId, liveDraft]);
 
   if (loading || landing) {
     return (
@@ -297,7 +330,7 @@ function App() {
          style={{ '--nav-phone': navPad, paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
       {header}
       {leagueModalView}
-      <PullToSync key={leagueId} onSynced={handleSynced} />
+      <PullToSync key={`pull ${leagueId}`} onSynced={handleSynced} />
       <main key={leagueId} className="max-w-full mx-auto px-2 sm:px-4 lg:px-6 pt-2 sm:pt-1 pb-[calc(var(--nav-h)+0.75rem)] sm:pb-4">
         {loadError && (
           <div className="mb-4 p-3 rounded bg-red-900/40 border border-red-700 text-red-200 text-sm">{loadError}</div>

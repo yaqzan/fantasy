@@ -793,15 +793,15 @@ def _roster_version_at_start():
     produced meanwhile (that would pass old data off as new: frontend useRosterRefresh)."""
     import live_roster
     try:
-        g.roster_version = live_roster.version(current_league().id)
+        g.roster_version = live_roster.version(current_league())
     except Exception:   # no such league: the request itself errors elsewhere
         g.roster_version = None
 
 
 @fantasy_api.after_request
 def _roster_version_header(response):
-    """X-Roster-Version: how many times my roster changed under this league via /roster-sync, as of the request's start;
-    a page loaded under an older number reloads in place (frontend useRosterRefresh)."""
+    """X-Roster-Version: my roster in this league (live_roster.version) as of the request's start; a page loaded under
+    another one reloads in place (frontend useRosterRefresh)."""
     if g.get('roster_version') is not None:
         response.headers['X-Roster-Version'] = str(g.roster_version)
     return response
@@ -813,7 +813,7 @@ def roster_sync():
     import live_roster
     league = current_league()
     changes = live_roster.refresh_my_team(league)
-    return jsonify({'version': live_roster.version(league.id), 'changes': changes, 'status': live_roster.status(league.id)})
+    return jsonify({'version': live_roster.version(league), 'changes': changes, 'status': live_roster.status(league.id)})
 
 
 @fantasy_api.route('/roster-sync/league', methods=['GET', 'POST'])
@@ -824,10 +824,10 @@ def league_sync():
     league = current_league()
     if request.method == 'GET':
         return jsonify({'running': live_roster.league_syncing(league), 'failed': live_roster.league_failed(league)})
-    changes = live_roster.refresh_my_team(league, ttl=15)
+    changes = live_roster.refresh_my_team(league)
     status = live_roster.status(league.id)
     running = not status['error'] and live_roster.sync_league(league)
-    return jsonify({'version': live_roster.version(league.id), 'changes': changes, 'status': status, 'running': running,
+    return jsonify({'version': live_roster.version(league), 'changes': changes, 'status': status, 'running': running,
                     'failed': live_roster.league_failed(league)})
 
 

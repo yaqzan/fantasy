@@ -211,7 +211,7 @@ _ctx_lock = threading.Lock()
 def context(lg, suffix):
     import trade_finder as tf
     from live_roster import version
-    key = (lg.id, suffix, version(lg.id))
+    key = (lg.id, suffix, version(lg))
     with _ctx_lock:
         hit = _ctx.get(key)
         if hit and time.time() - hit.built < CTX_TTL:

@@ -15,7 +15,7 @@ const ownsDrag = (el) => {
   return false;
 };
 
-// onSynced(whole): my roster is in, then (whole) the rest of the league. Keyed by league: a switch drops the old one's sync.
+// onSynced(whole, version): my roster (its version) is in, then (whole) the rest of the league. Keyed by league: a switch drops the old one's sync.
 const PullToSync = ({ onSynced }) => {
   const [pull, setPull] = useState(0);
   const [armed, setArmed] = useState(false);
@@ -34,7 +34,7 @@ const PullToSync = ({ onSynced }) => {
         const answer = await syncLeague(getSelectedLeague());
         if (gone) return;
         if (answer.status?.error) { say(answer.status.error === 'login' ? 'Login expired' : 'League site not answering'); return; }
-        synced.current(false);
+        synced.current(false, answer.version);
         let rest = answer;
         if (answer.running) {
           for (let i = 0; rest.running && i < POLLS; i++) {

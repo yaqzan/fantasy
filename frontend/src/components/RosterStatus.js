@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { getSelectedLeague, syncRoster } from '../services/api';
+import onReturn from '../onReturn';
 
 // One quiet line when my roster could not be refreshed from the platform (the home server's saved login expired, or the
 // site is down): the page is showing the last synced copy. Nothing renders while refreshes work (live_roster.status).
@@ -7,8 +8,10 @@ const RosterStatus = () => {
   const [status, setStatus] = useState(null);
   useEffect(() => {
     let cancelled = false;
-    syncRoster(getSelectedLeague()).then(answer => { if (!cancelled) setStatus(answer?.status || null); });
-    return () => { cancelled = true; };
+    const ask = () => syncRoster(getSelectedLeague()).then(answer => { if (!cancelled && answer) setStatus(answer.status); });
+    ask();
+    const off = onReturn(ask);
+    return () => { cancelled = true; off(); };
   }, []);
   if (!status || !status.error) return null;
   return (

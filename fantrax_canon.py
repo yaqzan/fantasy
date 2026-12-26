@@ -93,6 +93,11 @@ canon.register(sys.modules[__name__])
 _claims = {}   # (fantrax league id, team id) -> (fetched at, claims left)
 
 
+def forget_claims(league, team_id):
+    """My roster just changed: the count from before the pickup would be built into the page (pull_fantrax.sync_my_team)."""
+    _claims.pop((league.platform_league_id, team_id), None)
+
+
 def claims_remaining(league, team_id):
     """Claims `team_id` has left in Fantrax's CURRENT period ("Claims Remaining (Week)" on the roster page), or None
     (not Fantrax, no id, unreachable). Fantrax only answers for the current period; cached LIVE_TTL, backs off like load()."""

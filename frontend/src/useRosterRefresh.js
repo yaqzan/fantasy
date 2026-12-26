@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { getRosterVersion, syncRoster } from './services/api';
 
-// A page loads the DB's roster first. The refresh of MY roster from Yahoo / Fantrax (one call per league per minute,
+// A page loads the DB's roster first. The refresh of MY roster from Yahoo / Fantrax (one shared call per league,
 // shared by every page and by RosterStatus, which may start it at mount) is compared once the page's data is in
 // (`ready`): `onChange` runs when the refresh changed the roster after that data was loaded, so the page reloads in
 // place. A failed refresh does nothing.

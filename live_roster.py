@@ -1,9 +1,9 @@
 """The platform (Yahoo / Fantrax) is the source of truth for my roster; the DB is a cache of it.
 
 Pages load the DB's roster first. The page then calls `/api/roster-sync` (`refresh_my_team`): one platform call
-(throttled 60 s per league, one at a time) writes Yahoo's / Fantrax's roster (and Yahoo's IL slots and pickups used)
-into the DB. When it changed anything the league's `version` goes up; every /api response carries `X-Roster-Version`,
-and a page whose data was loaded under an older version reloads in place (frontend `useRosterRefresh`).
+(throttled `TTL` s per league, one at a time) writes Yahoo's / Fantrax's roster (and Yahoo's IL slots and pickups used)
+into the DB. Every /api response carries `X-Roster-Version` (`version`: my roster as the DB holds it), and a page whose data
+was loaded under another version reloads in place (frontend `useRosterRefresh`, and `App.js` when the owner comes back to the app).
 
 When the platform can't be reached (the home server's login expired, or the site is down) the DB copy stands and the
 answer says so (`status`): the page shows a note, and an expired login pushes once through Pharos (`incident`:
@@ -14,11 +14,12 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 _lock = threading.Lock()
 FAIL_BACKOFF = 60   # seconds a failed refresh is not retried
-_versions = {}   # str(league id) -> number of refreshes that changed the DB's roster
+TTL = 15   # seconds between two platform calls for my roster: long enough to stop a burst, short enough to see a pickup just made
 _status = {}     # str(league id) -> {'error': None | 'login' | 'down', 'detail': str, 'error_at': epoch}
 
 
@@ -34,8 +35,16 @@ def classify(message):
     return 'login' if any(w in m for w in ('not logged in', 'log in to fantrax.com')) else 'down'
 
 
-def version(league_id):
-    return _versions.get(str(league_id), 0)
+def version(lg):
+    """A number for my roster as the DB holds it now: players, IL slots, pickups used. Read from the rows, not counted here, so a
+    pickup the hourly task (another process) wrote first changes it too, and an API restart doesn't."""
+    from fantasy_database import FantasyTeamPlayer
+    from fantasy_team_helper import get_team_by_abv
+    team = get_team_by_abv(lg, lg.my_team)
+    if team is None:
+        return 0
+    rows = FantasyTeamPlayer.select(FantasyTeamPlayer.player_id, FantasyTeamPlayer.il).where(FantasyTeamPlayer.fantasy_team_id == team.id).tuples()
+    return zlib.crc32(repr((sorted((pid, bool(il)) for pid, il in rows), team.adds_used, team.adds_week)).encode())
 
 
 def status(league_id):
@@ -54,8 +63,8 @@ def _incident(lg, failing):
         print(f'roster refresh: pharos: {e}')
 
 
-def refresh_my_team(lg, ttl=60):
-    """Refresh my roster from the platform, at most once per `ttl` seconds. Returns the change lines ([] = already equal, None = throttled / failed /
+def refresh_my_team(lg):
+    """Refresh my roster from the platform, at most once per `TTL` seconds. Returns the change lines ([] = already equal, None = throttled / failed /
     not a Yahoo or Fantrax league); `status(lg.id)` says whether the last attempt failed and why."""
     key = str(lg.id)
     with _lock:   # one platform call at a time: a second caller waits, then hits the throttle
@@ -65,10 +74,10 @@ def refresh_my_team(lg, ttl=60):
         try:
             if lg.platform == 'yahoo':
                 import pull_yahoo
-                changes = pull_yahoo.sync_my_team(lg, ttl)
+                changes = pull_yahoo.sync_my_team(lg, TTL)
             elif lg.platform == 'fantrax':
                 import pull_fantrax
-                changes = pull_fantrax.sync_my_team(lg, ttl)
+                changes = pull_fantrax.sync_my_team(lg, TTL)
             else:
                 return None
         except SyncFailed as e:
@@ -82,7 +91,6 @@ def refresh_my_team(lg, ttl=60):
         _status[key] = {'error': None, 'detail': ''}
         _incident(lg, False)   # every good refresh: survives a restart or a 'down' between the failure and the recovery
         if changes:
-            _versions[key] = version(key) + 1
             import page_cache
             page_cache.after_pull('my roster')
         return changes

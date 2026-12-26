@@ -42,7 +42,7 @@
   | Nightly NBA stats | once the night is final, retried every 30 min | own process |
   | ESPN injuries / depth charts / tonight's lineups | every 3 h / 20 h / 10 min, and at server start | API, rotation poller (rebuilds only if one changed) |
   | Tip-offs, final box scores, corrections | as games start and end; +30 min, +3 h, 9 am ET | API, Daily Leaders poller |
-  | My roster | when a page opens (60 s throttle), on the pull-down (15 s) | API |
+  | My roster | when a page opens, on coming back to the app, on the pull-down (all: 15 s throttle per league) | API |
   | Whole league, on the pull-down (`live_roster.sync_league`) | the hourly task's own command, at most every 10 min per platform, never beside a running one: visitors can start it too, and a Yahoo one is ~27 calls | own process |
   | `pull_api_data.py`, `pull_projections.py`, `import_projections.py` by hand | - | own process |
 

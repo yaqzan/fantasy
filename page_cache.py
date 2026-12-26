@@ -1,7 +1,7 @@
 """Lineup Optimizer page cache. /api/analyze (the matchup and the what-if previews), /api/pickups, /api/plan (the week plan and
 next-week plan), /api/stage-plan and the Start tab's badge serve a stored response until something the answer depends on changes (`fingerprint`):
 the NBA date, every shared table's last write in MySQL (injuries, Yahoo statuses, lines, depth charts, stats, projections) bar
-SKIP_TABLES, this league's own rows (rosters, IL, flags, waivers, bids, results) and rules, my roster version (live_roster),
+SKIP_TABLES, this league's own rows (rosters, IL, flags, waivers, bids, results) and rules,
 tonight's NBA lineup sheet, and which games of today and yesterday have tipped off or have their final box score in.
 
 A game's live score doesn't count (owner 2026-12-24: "keep the cache even during live games and it gets busted when a new game
@@ -86,11 +86,10 @@ def _stored_inputs(league):
 def fingerprint(league):
     """(hash, settled): everything outside the request that the matchup, pickups and week plan read (see the module note)."""
     import daily_leaders
-    import live_roster
     import role_minutes
     today = daily_leaders.nba_today()
     stored, settled = _stored_inputs(league)
-    parts = {**stored, 'today': today.isoformat(), 'roster': live_roster.version(league.id),
+    parts = {**stored, 'today': today.isoformat(),
              'sheet': sorted((str(k), v) for k, v in role_minutes.tonight_sheet(today).items()),
              'games': daily_leaders.game_marks()}
     return hashlib.sha1(json.dumps(parts, default=str).encode('utf-8')).hexdigest(), settled

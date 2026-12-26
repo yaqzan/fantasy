@@ -525,6 +525,8 @@ def sync_my_team(league, ttl=60):
     have = {pid for pid, f in held.items() if f.fantasy_team_id_id == team.id}
     adds, drops = [want[pid] for pid in want if pid not in have], [players[pid] for pid in have - set(want) if pid in players]
     if adds or drops:
+        import fantrax_canon
+        fantrax_canon.forget_claims(league, team.platform_team_id)
         with DB.atomic():
             FantasyTeamPlayer.delete().where((FantasyTeamPlayer.fantasy_team_id == team.id)
                                              & FantasyTeamPlayer.player_id.in_([p.id for p in drops] or [0])).execute()

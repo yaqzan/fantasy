@@ -37,6 +37,10 @@ at its very top, 220 px down, held there 0.7 s, then let go. Nothing shows befor
 `POST /api/roster-sync/league` (ops.md): my roster (~2 s), then the whole league behind it. The page updates after each: Matchup and Standings in
 place, Tonight and Trades start over after the first only. "Only your roster synced" = the league part failed or took over 3 minutes.
 
+**Coming back to the app** (`onReturn.js`: phone app or tab shown again, window focused; owner 2026-12-26) checks my roster on every tab (`App.js`,
+`POST /api/roster-sync`, 3 tries while a waking phone reconnects) and updates the page the same way as the pull's first step, only when the roster
+version differs from the one on screen. Other teams, waivers and scores are not part of it. Off while a draft board is up (it would remove hand-entered players). Opening the app checks on Matchup only.
+
 ## Live draft refresh
 
 Draft mode (and, in draft season, a league with a draft plan) reloads players and teams every 60s (App.js; skipped while the tab is hidden), because

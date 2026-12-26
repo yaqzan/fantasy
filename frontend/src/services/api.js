@@ -38,8 +38,8 @@ api.interceptors.request.use((config) => {
 });
 
 // Roster freshness: pages load the DB's roster, then ask the backend to refresh MY roster from Yahoo / Fantrax
-// (/roster-sync). Every response carries X-Roster-Version (how often a refresh changed the DB); a page whose data was
-// loaded under an older number reloads in place (useRosterRefresh).
+// (/roster-sync). Every response carries X-Roster-Version (my roster as the DB holds it); a page whose data was
+// loaded under another one reloads in place (useRosterRefresh; App.js on coming back to the app).
 const rosterVersions = {};   // league -> the version on the latest data response for it (a late reply of another league can't leak in)
 api.interceptors.response.use((response) => {
   const v = Number(response.headers?.['x-roster-version']);
@@ -50,12 +50,13 @@ api.interceptors.response.use((response) => {
 });
 export const getRosterVersion = (leagueId) => rosterVersions[String(leagueId ?? '')] ?? 0;
 
-const rosterSyncs = {};   // league -> { at, promise }: one platform refresh per league per minute, shared by every component
+const rosterSyncs = {};   // league -> { at, promise }: one platform refresh per league per 20 s (the server allows one per 15), shared by every component
 export const syncRoster = (leagueId) => {
   const key = String(leagueId);
   const hit = rosterSyncs[key];
-  if (hit && Date.now() - hit.at < 60000) return hit.promise;
-  const promise = api.post('/roster-sync').then(r => r.data).catch(() => null);   // {version, changes, status}; a failed call leaves the DB data standing
+  if (hit && Date.now() - hit.at < 20000) return hit.promise;
+  // {version, changes, status}; a failed call leaves the DB data standing, and the next one asks again
+  const promise = api.post('/roster-sync', null, { timeout: 20000 }).then(r => r.data).catch(() => { delete rosterSyncs[key]; return null; });
   rosterSyncs[key] = { at: Date.now(), promise };
   return promise;
 };
