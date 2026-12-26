@@ -218,6 +218,11 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   position proxy adds little. Down-weighting an incumbent's pre-trade games (x.5 / x.25) makes rest-of-season MAE worse
   (+.10 / +.28 min). Starters (28+) down 7+ over 3 games after such a trade (n=41): 31.9 before, 21.6 over the 3, then 25.7
   next 5 (week clock 26.6) and 26.5 for the season (projection 27.8): most of the dip comes back, the model ~1 min high.
+  - **Faster correction for disrupted players only (owner asked 2026-12-26; `arrivals3.py`): worse, don't add it.** Minutes
+    down 5+ since a trade, FPTS/g, 2023-25. Teams that added 15+, after 3 games: model 25.5, since the trade 19.9, then 25.1
+    over the next 5 (n=50) and 27.8 for the season (n=39). Forgetting pre-trade games x.5 / x.25 (with or without the
+    prior) or pulling toward the since-trade average: no next-5 gain that holds across k = 2, 3, 5, 10, and season MAE
+    worse or unchanged (x.5 at k=3: +0.38 [+.03,+.73]).
   The old form (per stat `(K x prior + games + R x last 10) / (K + n + R x n10)`, 2026-10-24) is the "live" column above; before it,
   a "Recent form" default (half season, half last 10, no prior) was 25-59% worse than either.
 - **Running projection v2 (2026-12-08; research `.horizon/running-projection-v2/`: NOTES.md has the table, out/f*.md the runs).**
