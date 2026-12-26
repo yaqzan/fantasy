@@ -268,6 +268,9 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   1.0 gave up 21, 2.0 gave up 68; claims used stayed at 48 through 1.0. A last-day add worth under ~3.5 FPTS can stay out of the plan until its day is near (the wait counts from today; none in those 10 weeks). `.horizon/wait-cost-2026-12-24/`.
 - **Tie-breaks (FPTS):** 0.1 per day earlier on drops (prefer later; under `WAIT`, so an add's drop goes with it), 0.5 per drop, 0.25 per IL move (without
   it the solver moved an OUT player out of IL for a day to drop him later).
+- **Plans flip on ties (2026-12-25):** a rebuild after the lineup sheet showed a different drop than the terminal's plan; the two
+  plans were 0.01 FPTS apart in the objective (win chance .641 / .643), with or without the sheet, and a 5% move in the stakes weight
+  changed the winner. Not news about a player. Nothing on the page says a swap was a tie.
 - **Assumes an atomic IL swap** (one player out of IL, another in, one submit on Yahoo; by Yahoo rule, unverified):
   the payload warns whenever a day has both.
 - **Rolling:** only today's moves (`do_today`) are actionable; the plan is re-solved on each load (60 s result cache).
