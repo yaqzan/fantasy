@@ -19,7 +19,7 @@ One line per term this app uses its own way. Rename a concept, edit its line.
 - **Canon**: lineups and stats the platform itself counted for played days, not our guess (`canon.py`)
 
 ## Week plan
-- **Keep value**: two things. FPTS a player adds over the four weeks after this one (later ones weighted less), above a replacement (`keep_values`); FPTS/g deciding who is too good to drop (`keepers.py`)
+- **Keep value**: two things. what holding a player past this week is worth: in this week's plan his share of my title chance (`title_odds.values`, 100 FPTS a point), in next week's plan (and as the fallback) the FPTS he adds over the four weeks after, above a replacement (`keep_values`); FPTS/g deciding who is too good to drop (`keepers.py`)
 - **Stakes**: 0.25-4x on a later week's keep value: how much a point matters there vs this week (`week_stakes`)
 - **Continued plan**: next week's plan, from the roster this week's plan ends with (`end_state`)
 - **Frozen day**: untagged player left in IL: Yahoo's stored lineup plays, adds blocked (`score_judge`)

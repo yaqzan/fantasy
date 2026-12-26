@@ -907,9 +907,11 @@ def _week_plan(league):
             return {'error': str(e)}, 422
     def cacheable(body):   # a plan built on copied lineups (a Yahoo read failed), cut by the solve budget or missing its view is not kept
         return (body.get('view') or not body.get('supported')) and not (body.get('solver') or {}).get('budget_hit') and \
+            not body.get('title_pending') and \
             not any("stored lineups could not be read" in w for w in body.get('warnings') or [])
+    import title_odds
     return page_cache.serve(league, ('plan', str(week_start), str(opponent), timeframe,
-                                     str(after[0]) if after else None, keep), build, cacheable)
+                                     str(after[0]) if after else None, keep, title_odds.held_stamp(league.id)), build, cacheable)
 
 
 @fantasy_api.route('/trade-board')

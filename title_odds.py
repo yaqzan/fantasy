@@ -1,12 +1,14 @@
-"""Title chance per move of the week plan: what each add and drop does to my title odds over the rest of the season
-(season_odds.SeasonOdds; owner 2026-12-26: a pickup can help this week and cost the title).
+"""Title chance per player and per move of the week plan: what each add and drop does to my title odds over the rest of
+the season (season_odds.SeasonOdds; owner 2026-12-26: a pickup can help this week and cost the title). `values` is what
+the week plan weighs past this week; `ask` is the tag under each of its swaps.
 
 A season model takes ~40 s and season_odds changes a module constant, so the API (`ask`) starts
 `python title_odds.py <league>` hidden and reads what it wrote (.cache/title_odds_<league>.json). Each priced week plan
 (not next week's) also goes to .cache/title_odds_history.jsonl.
 
-    python title_odds.py <league>          price the job the API wrote
-    python title_odds.py <league> --now    price this week's plan and print it
+    python title_odds.py <league>                  price the plan the API wrote down
+    python title_odds.py <league> --values <stamp>   price every player the plan could hold or add
+    python title_odds.py <league> --now            price this week's plan and print it
 """
 import hashlib
 import json
@@ -21,6 +23,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 STALE_LOCK = 600     # a run older than this died with an earlier server process
 SIMS = 100_000
 KEPT = 20            # priced plans remembered
+TITLE_FPTS = 100     # this week's points that move the title about 1 point of chance (+20 = +0.24, +40 = +0.38, 2026-12-26)
+VALUE_POOL = 60      # best free agents priced
 _procs = {}
 _tried = {}          # (league, key): when a run for it was last started
 _lock = threading.Lock()
@@ -97,14 +101,55 @@ def _write(file, data):
     os.replace(tmp, file)
 
 
-def running(league_id):
-    proc = _procs.get(league_id)
+def running(league_id, lock='lock'):
+    proc = _procs.get((league_id, lock))
     if proc is not None:
         if proc.poll() is None:
             return True
-        _procs.pop(league_id, None)
-    lock = path(league_id, 'lock')
-    return os.path.exists(lock) and time.time() - os.path.getmtime(lock) < STALE_LOCK
+        _procs.pop((league_id, lock), None)
+    file = path(league_id, lock)
+    return os.path.exists(file) and time.time() - os.path.getmtime(file) < STALE_LOCK
+
+
+def _start(lg, key, args, lock, log_ext, job=None):
+    """Start this file in its own hidden process for `key`, one at a time per league and `lock`. True = one is running;
+    False = a run for this key failed or died lately (not started again for STALE_LOCK). Call with `_lock` held."""
+    if running(lg.id, lock):
+        return True
+    if time.time() - _tried.get((lg.id, key), 0) < STALE_LOCK:
+        return False
+    _tried[(lg.id, key)] = time.time()
+    if job is not None:
+        _write(path(lg.id, 'job.json'), job)
+    os.makedirs(os.path.join(ROOT, '.cache'), exist_ok=True)
+    with open(path(lg.id, log_ext), 'w', encoding='utf-8') as log:
+        _procs[(lg.id, lock)] = subprocess.Popen([sys.executable, os.path.abspath(__file__), lg.id, *args], cwd=ROOT,
+                                                 stdout=log, stderr=subprocess.STDOUT, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
+                                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    return True
+
+
+def held_stamp(league_id):
+    """Which values are stored: the plan's caches key on it, so new ones rebuild the plan."""
+    return _read(path(league_id, 'values.json'), {}).get('stamp')
+
+
+def values(lg):
+    """({player: share of title chance he is worth}, nothing to plan with yet): mine = what I lose dropping him, a free
+    agent = what I gain adding him. Priced for today's rosters in the background (~3 min); until then, or if that fails,
+    the last values stored. (None, True) while the first run ever goes; (None, False) when the league has no season odds
+    or no run has worked: the plan then weighs its own four weeks."""
+    if lg.missing('season_odds'):
+        return None, False
+    from trade_board import roster_fingerprint
+    stamp = f'{datetime.now().date().isoformat()}:{roster_fingerprint(lg)}'
+    cached = _read(path(lg.id, 'values.json'), {})
+    held = cached.get('values')
+    if cached.get('stamp') == stamp:
+        return held, False
+    with _lock:
+        started = _start(lg, stamp, ['--values', stamp], 'values.lock', 'values.log')
+    return held, held is None and started
 
 
 def ask(lg, plan):
@@ -124,18 +169,9 @@ def ask(lg, plan):
         done = _read(path(lg.id, 'json'), {})
         if job['key'] in done:
             return {'supported': True, 'running': False, **done[job['key']]}
-        if running(lg.id):
+        if _start(lg, job['key'], [], 'lock', 'log', job):
             return {'supported': True, 'running': True}
-        # a run that failed, or died before writing anything, is not started again for STALE_LOCK
-        if time.time() - _tried.get((lg.id, job['key']), 0) < STALE_LOCK:
-            return {'supported': True, 'running': False, 'moves': []}
-        _tried[(lg.id, job['key'])] = time.time()
-        _write(path(lg.id, 'job.json'), job)
-        with open(path(lg.id, 'log'), 'w', encoding='utf-8') as log:
-            _procs[lg.id] = subprocess.Popen([sys.executable, os.path.abspath(__file__), lg.id], cwd=ROOT, stdout=log,
-                                             stderr=subprocess.STDOUT, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
-                                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    return {'supported': True, 'running': True}
+    return {'supported': True, 'running': False, 'moves': []}
 
 
 # ---------------------------------------------------------------- the run
@@ -159,9 +195,49 @@ def run_job(lg):
         os.remove(lock)
 
 
+def value_players(lg, so=None):
+    """`values`' numbers, computed."""
+    from fantasy_team_helper import get_available_players
+    from season_odds import SeasonOdds
+    so = so or SeasonOdds(lg, log=lambda *_: None)
+    me = lg.my_team
+    weeks = [w for w in so.wk if w not in so.so_far]
+    first = so.wk[weeks[0]]
+
+    def title(players):
+        deltas = {w: {me: so.team_week(w, me, players)[0] - so.mw[w][me][0]} for w in weeks}
+        return float(so.run(deltas, sims=SIMS)['title'][so.ix[me]])
+    worth = lambda p: (first.stats[p].get('FPTS_projected') or 0.0) * (first.avail or {}).get(p, (0.86,))[0]  # noqa: E731
+    free = sorted(get_available_players(lg, first.stats), key=worth, reverse=True)[:VALUE_POOL]
+    mine = list(so.rosters[me])
+    base = title(mine)
+    out = {p: title(mine + [p]) - base for p in free}
+    # pickups overlap (with DiVincenzo in, Strus added nothing, though alone he added 1.6 points): the plan adds these up,
+    # so everyone but the best is priced with the best already on the roster
+    if out:
+        best = max(out, key=out.get)
+        with_best = title(mine + [best])
+        out.update({p: title(mine + [best, p]) - with_best for p in free if p != best and out[p] > 0})
+    out.update({p: base - title([q for q in mine if q != p]) for p in mine})
+    return {p: round(v, 4) for p, v in out.items()}
+
+
+def run_values(lg, stamp):
+    lock = path(lg.id, 'values.lock')
+    with open(lock, 'w'):
+        pass
+    try:
+        _write(path(lg.id, 'values.json'), {'stamp': stamp, 'values': value_players(lg)})
+    finally:
+        os.remove(lock)
+
+
 def main():
     import leagues
     lg = leagues.get_league(sys.argv[1])
+    if '--values' in sys.argv:
+        run_values(lg, sys.argv[sys.argv.index('--values') + 1])
+        return
     if '--now' not in sys.argv:
         run_job(lg)
         return

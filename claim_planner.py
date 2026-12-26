@@ -312,7 +312,7 @@ def keep_values(lg, week, suffix, names, notes, weights=None):
     return {p: keep_of(fpg(p), plays(p), repl_for(p)) for p in names if p in stats}
 
 
-def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, clear_returned=False):
+def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, clear_returned=False, title=None):
     """The live Instance for my team's week, through the repo's own Week (`week`, already loaded). `roster_il`: (active, IL)
     to start from instead of today's (next week's plan continues from this week's end state). `keep_weights`: keep_values'
     per-week weights (week_plan's stakes); None = KEEP_WEEK_WEIGHTS. clear_returned: the week plan's rule for a week
@@ -516,8 +516,13 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
     for p, d in players.items():   # everyone else's (the trade finder plans every roster; my pickups in a continued plan): the market rule
         if d.owned and p not in mine_db and market > 0 and fpg_of(p) > market + band:
             d.undroppable = True
-    for p, k in keep_values(lg, week, suffix, list(players), notes, keep_weights).items():
-        players[p].keep = k
+    if title is not None:   # the season view (title_odds.values): what each is worth in title chance, in this week's FPTS
+        from title_odds import TITLE_FPTS
+        for p, d in players.items():
+            d.keep = TITLE_FPTS * 100 * max(title.get(p, 0.0), 0.0)
+    else:
+        for p, k in keep_values(lg, week, suffix, list(players), notes, keep_weights).items():
+            players[p].keep = k
     live_const = sum(d.fpts * d.live_share for d in players.values() if d.locked_start)
     inst = Instance(league=lg.id, week_start=week.week_start.isoformat(), week_end=week.week_end.isoformat(),
                     suffix=suffix, days=[d.isoformat() for d in days], slots=slots, open_slots=open_slots,
@@ -526,6 +531,7 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
                     healthy_in_il=sorted(p for p in il if p in players and not players[p].il_ok),
                     claims_left=C, N=lg.roster_size, K=lg.il_slots, avail=AVAILABILITY, my_carried=carried, live_const=live_const,
                     opp_mean=theirs['FPTS'][0], opp_var=theirs['FPTS'][1], notes=notes, contested=contested)
+    inst.titled = title is not None
     later = range(1 if days and days[0] == today else 0, T)   # today has its own weights
     own = [d.rate[t] if d.rate else 1.0 for d in players.values() if d.owned and not d.il and not d.out for t in later if d.game[t]]
     inst.cover = AVAILABILITY * sum(own) / len(own) if own else AVAILABILITY
@@ -1000,6 +1006,8 @@ def score_judge(inst: Instance, plan: Plan, week, rules=True):
 
 # ---------------------------------------------------------------- the page's payload
 
+TITLE_ASSUMPTION = ('Past this week a player counts for what he adds to my title chance over the rest of the season '
+                    '(title_odds.py), at 100 points of this week for each point of chance; a drop gives it up.')
 ASSUMPTIONS = [
     'Adds use the week\'s claims; drops and IL moves are free.',
     'A player is worth his next four weeks too, later ones less (keep: his FPTS per game above a free agent you could claim '
@@ -1142,7 +1150,11 @@ def unsupported_reason(lg, week_start, week_end):
 def _note(inst, m, n_add, drop_days):
     d = inst.players.get(m['player'])
     kind = m['type']
-    keep = f' · keep {d.keep:.0f}' if d.keep >= 0.5 else ''
+    if getattr(inst, 'titled', False):
+        from title_odds import TITLE_FPTS
+        keep = f' · title {d.keep / TITLE_FPTS:.1f}' if d.keep >= TITLE_FPTS / 10 else ''
+    else:
+        keep = f' · keep {d.keep:.0f}' if d.keep >= 0.5 else ''
     if kind == 'add':
         games = sum(1 for t in range(m['t'], inst.T) if d.game[t])
         return f"claim {n_add} · {games} game{'s' if games != 1 else ''} left · {d.fpts:.1f} FPTS/g{keep}"
@@ -1187,8 +1199,13 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
         return {'supported': False, 'reason': 'No players on your team in this league yet.'}
     for p, d in (banned or {}).items():
         week.waivers[p] = max(week.waivers.get(p) or d, d)
+    import title_odds
+    # past this week, players count for their title chance (owner 2026-12-26). This week's plan only: a later week's games
+    # would count twice (in its own points and in the season's), and a title point costs ~2.5x the FPTS there.
+    title, title_pending = (None, False) if roster_il else title_odds.values(lg)
+
     def build(**weights):
-        inst, label = build_instance(lg, week, suffix, opponent, roster_il, clear_returned=True, **weights)
+        inst, label = build_instance(lg, week, suffix, opponent, roster_il, clear_returned=True, title=title, **weights)
         for p in keep:
             if p in inst.players:
                 inst.players[p].undroppable = True
@@ -1210,7 +1227,8 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
                                 *end_state(*(roster_il or lo._active_roster(lg)), plan.moves), week.week_start, today)
         except Exception as e:   # never block the plan on it: the default weights stand
             inst.notes.append(f'stakes failed ({e}): default keep weights')
-        if stake and any(abs(r - 1) > 0.05 for r in stake['ratios']):
+        # title values already carry what later weeks are worth: only the four-week keep is re-weighted by stakes
+        if title is None and stake and any(abs(r - 1) > 0.05 for r in stake['ratios']):
             weights = tuple(w * r for w, r in zip(KEEP_WEEK_WEIGHTS, stake['ratios']))
             inst, label = build(keep_weights=weights)
             plan = solve(inst, positions=any(s != 'UTIL' for s in inst.slots))
@@ -1248,6 +1266,9 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
                        'keep': round(d.keep, 1) if d and m['type'] in ('add', 'drop') else None})
         days.append({'date': day, 'frozen': bool(plan.frozen[t]), 'today': t == 0 and day == today_iso, 'transactions': tx})
     warnings = []
+    title_missing = title is None and not roster_il and not title_pending and not lg.missing('season_odds')
+    if title_missing:
+        warnings.append('No title values: this plan only counts the next four weeks.')
     if inst.stored_source == 'copied':
         warnings.append('Yahoo\'s stored lineups could not be read: frozen days assume today\'s best lineup.')
     if plan.meta.get('budget_hit'):
@@ -1265,6 +1286,9 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
         print(f'plan view: {type(e).__name__}: {e}')
     return {
         'view': view,
+        'title_missing': title_missing,   # a fallback plan is shown, never held
+        'title_pending': title_pending,   # not cached while true: the next call plans with the values
+        'titled': title is not None,
         'end_roster': {'roster': end_active, 'il': end_il},
         'supported': True, 'week_start': inst.week_start, 'week_end': inst.week_end, 'today': inst.days[0],
         'opponent': label, 'claims_left': inst.claims_left,
@@ -1278,7 +1302,8 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
         # the keep weeks' matchups and how much a point there counted against one this week (ratio; 1 = the default)
         'stakes': {'win_chance': round(real['plan'][1], 4), 'weeks': stake['weeks']} if stake else None,
         'days': days, 'do_today': days[0]['transactions'],
-        'warnings': warnings, 'assumptions': [a.format(drop_days=lg.waivers['period_days'] + 1, capture=STREAM_CAPTURE) for a in ASSUMPTIONS],
+        'warnings': warnings, 'assumptions': [a.format(drop_days=lg.waivers['period_days'] + 1, capture=STREAM_CAPTURE) for a in
+                                              ([ASSUMPTIONS[0], TITLE_ASSUMPTION, *ASSUMPTIONS[2:]] if title is not None else ASSUMPTIONS)],
         'solver': {'solves': plan.meta['solves'], 'solve_s': plan.meta['total_s'], 'dstar': plan.meta['dstar'],
                    'search': plan.meta['search'], 'budget_hit': plan.meta['budget_hit'],
                    'pool': len(inst.free_agents()), 'seconds': round(time.time() - started, 2)},
@@ -1316,7 +1341,8 @@ def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponen
     from player_stats import default_stat_type
     # the suffix, not the request's raw timeframe: /api/plan is public, and every made-up string would hold a plan for good
     key = (lg.id, str(week_start), timeframe_suffix(timeframe or default_stat_type(lg)), str(after[0]) if after else None)
-    data = page_cache.fingerprint(lg)
+    import title_odds
+    data = (page_cache.fingerprint(lg), title_odds.held_stamp(lg.id))
     if keep:
         if not _keep_waiting.acquire(blocking=False):   # /api/plan is public: a short queue, one what-if solve at a time
             raise RuntimeError('Busy with other what-ifs: try again in a moment.')
@@ -1355,9 +1381,10 @@ def cached_week_plan(lg, timeframe=None, week_start=None, week_end=None, opponen
         result = week_plan(lg, timeframe, week_start, week_end, opponent, roster_il, banned, held=plan_hold.load(key))
         if roster_il:
             result['continues_from'] = after[0].isoformat() if hasattr(after[0], 'isoformat') else str(after[0])
-        if not degraded and not down() and (result.get('view') or not result['supported']):   # a plan built during a back-off is not held: the next call after it ends rebuilds
+            result['title_pending'] = before.get('title_pending', False)   # it starts from that plan's roster
+        if not degraded and not down() and (result.get('view') or not result['supported']) and not result.get('title_pending'):   # a plan built during a back-off is not held: the next call after it ends rebuilds
             _plans[key] = (time.time(), data, result)
-            if result['supported']:
+            if result['supported'] and not result.get('title_missing'):
                 plan_hold.save(key, result['week_end'], result['days'])
         return result
 
@@ -1389,9 +1416,10 @@ def main(league=None, timeframe=None):
     for d in out['days']:
         txt = '  '.join(f"{sym[x['type']]}{x['player']} ({x['note']}{when(x.get('timing'))})" for x in d['transactions']) or '.'
         print(f"{d['date'][5:]} {'FROZEN' if d['frozen'] else '      '} {txt}")
+    kept = (f"title value {out['plan']['keep_total'] / 10000:+.1%}" if out.get('titled') else
+            f"next 4 weeks {out['plan']['keep_total']:+.0f} FPTS of keep value")
     print(f"now {out['now']['points']:.0f} FPTS, {out['now']['win_chance']:.1%} -> plan {out['plan']['points']:.0f} "
-          f"FPTS, {out['plan']['win_chance']:.1%}; next 4 weeks {out['plan']['keep_total']:+.0f} FPTS of keep value  "
-          f"({out['solver']['solves']} solves, {out['solver']['seconds']} s)")
+          f"FPTS, {out['plan']['win_chance']:.1%}; {kept}  ({out['solver']['solves']} solves, {out['solver']['seconds']} s)")
     for w in out['warnings']:
         print('!', w)
 

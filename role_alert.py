@@ -203,11 +203,9 @@ def _load_state():
 
 def _lines(season, day):
     from fantasy_database import GameLine
-    from nba_rotation import NORM   # a game ESPN folded in tonight carries its codes (NY, SA) until the NBA's row replaces it
     q = (GameLine.select(GameLine.player_id, GameLine.team, GameLine.game_date.alias('date'), GameLine.min)
          .where(GameLine.season == season, GameLine.game_date <= day, GameLine.min > 0))
-    lines = pd.DataFrame(list(q.dicts()), columns=['player_id', 'team', 'date', 'min'])
-    return lines.assign(team=lines.team.map(lambda t: NORM.get(t, t)))
+    return pd.DataFrame(list(q.dicts()), columns=['player_id', 'team', 'date', 'min'])
 
 
 def _league(lg, rostered=None):

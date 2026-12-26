@@ -85,6 +85,7 @@ def fold_espn(day, lines, season=None):
     Returns (folded, skipped). Skips (and leaves to the NBA pull) a player whose stored history
     doesn't account for every game he already played this season, and the whole night if the
     table is missing an earlier game night: totals are never built on a gap."""
+    from nba_rotation import NORM
     season = season or season_label()
     first = Game.select(Game.date).where(Game.date >= f'{YEAR_START}-07-01').order_by(Game.date).scalar()
     nights = {d for (d,) in Game.select(Game.date).where((Game.date >= first) & (Game.date < day)).distinct().tuples()} if first else set()
@@ -109,7 +110,9 @@ def fold_espn(day, lines, season=None):
         with DB.atomic():
             GameLine.replace(
                 player_id=pid, game_date=day, season=season, source='espn', game_id=f"espn{line['game_id']}",
-                team=line['team'], w=line['W'], min=line['MIN'],
+                # stored in the NBA's team codes: ESPN's GS / SA / NY read as a trade, so the keep rule locked Santos and
+                # the week plan could not drop him (2026-12-26)
+                team=NORM.get(line['team'], line['team']), w=line['W'], min=line['MIN'],
                 **{c.lower(): int(line[c] or 0) for c in BOX}, blka=line['BLKA'], tech=line['TECH'],
             ).execute()
             recompute(player, season)

@@ -158,6 +158,14 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   04's form (0.86 on the starters + dw on the bench) double-counted `w_n S_n` and dropped `w_13 S_13`: up to 216 FPTS/day off.
   v carries no 0.86 (it lives in the weights) or it is counted twice; it does carry his own rate / 0.86. Plus each player's keep value on o[last day]
   (mine at the week's end); `model_fpts` and the judge exclude it, so "points" and win chance stay this week's.
+- **Past this week the current plan counts title chance, not four weeks (owner 2026-12-26;** they saw Hayes and Strus
+  where DiVincenzo was the better title move). `title_odds.values`: each player's share of my title chance over the
+  season (dropping him, or adding him; free agents other than the best are priced with the best already on the roster,
+  as pickups overlap), x 100 x `TITLE_FPTS` 100 = FPTS (measured: +20 this week = +0.24 point of title, +40 = +0.38).
+  Replaces the keep value and the stakes re-solve for this week's plan; next week's plan keeps them (its games would
+  count twice, and a title point costs ~2.5x the FPTS there). Priced in its own process (~3 min) per day and rosters;
+  meanwhile the last values are used; injury news alone does not re-price. It costs this week: the first day's plan took
+  Courtside's win chance from 57% to 51% for +2.8 points of title.
 - **Keep value (2026-11-04, `keep_values`):** before it, a player with no games left looked worthless, so plans sold
   roster quality for one-game streams (Jalen Green, ROS rank 77, dropped on the week's last day: the old objective
   was an exact tie between dropping him and a streamer). keep = max(his FPTS/g - replacement, 0) x the games he is
