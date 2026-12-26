@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import pandas as pd
 
 import role_alert as ra
+import role_minutes as rm
 
 D = date(2027, 1, 1)
 
@@ -23,6 +24,32 @@ def test_flags_only_a_free_riser_whose_teammate_newly_went_missing():
     assert not ra.openings(_lines(base), day, {2, 3}, rate, line=40.0)       # does not project high enough
     assert not ra.openings(_lines({**base, 1: [34] * 6}), day, {2, 3}, rate, line=20.0)              # nobody missing
     assert not ra.openings(_lines({**base, 1: [34, 0, 0, 0, 0, 0]}), day, {2, 3}, rate, line=20.0)   # long gone: not news
+
+
+def test_a_returning_scorer_is_flagged_before_he_plays():
+    """Owner 2026-12-25: DiVincenzo came back free after 31 games and nothing said so."""
+    lines = _lines({1: [30] * 8, 2: [30, 30, 0, 0, 0, 0, 0, 0]})
+    today, gtd = D + timedelta(days=8), {'fantasy_status': 'GTD', 'return_date': D + timedelta(days=8),
+                                         'comment': 'He is listed as questionable for tonight.'}
+    call = lambda rep, full=33.0: ra.returns(lines, today, {2: 'DEN'}, {2: rep}, {2}, {2: full}, line=30.0)
+    assert [(f['kind'], f['missed'], f['listed']) for f in call(gtd)] == [('due', 6, 'questionable')]
+    assert not call({**gtd, 'fantasy_status': 'OUT'})                                # not due yet
+    assert not call({**gtd, 'comment': 'He is listed as doubtful for tonight.'})
+    assert not call(gtd, full=20.0)                                                  # not worth a roster spot
+    played = ra.returns(_lines({1: [30] * 8, 2: [30, 30, 0, 0, 0, 0, 0, 24]}), D + timedelta(days=7), {2: 'DEN'}, {},
+                        {2}, {2: 33.0}, line=30.0)
+    assert [(f['kind'], f['min']) for f in played] == [('back', 24.0)]              # the report never said so
+
+
+def test_a_game_time_returner_is_not_rated_out():
+    """Bug 2026-12-24: questionable after 31 games read as 94% out, and again once he had played."""
+    s = rm.Season.__new__(rm.Season)
+    s.m, s.injury, s.played_today = rm.load_model(), {}, set()
+    s.H, s.streak, s._sched = lambda p: 30.0, {('MIN', 1): 31}, {'MIN': [D, D + timedelta(days=2)]}
+    rep = {'status': 'Out', 'fantasy_status': 'GTD', 'return_date': D, 'quality': 'short', 'comment': 'questionable'}
+    assert s.p_out(1, 'MIN', D, 1, {'today': D, 'reports': {1: rep}}) < 0.5
+    s.played_today = {1}                                                             # off the report, his final in
+    assert s.p_out(1, 'MIN', D + timedelta(days=2), 2, {'today': D, 'reports': {}}) < 0.2
 
 
 def test_no_spam_one_push_a_day_and_no_repeat_within_cooldown():

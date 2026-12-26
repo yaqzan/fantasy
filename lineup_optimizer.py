@@ -62,7 +62,7 @@ RETURN_MIN_CHANCE = 0.5   # a returning player's game counts (at its chance) onl
 def returning_players(stats, injured, schedule, today, dates=None):
     """{name: {day: chance he plays}} for the Out players (Yahoo O/INJ) ESPN gives a return date: each of his team's
     games from today, 1 - role_minutes Season.p_out (ESPN's date with the SLIP spread, tonight's NBA sheet; after a short
-    date the absence-streak table for his first game on/after it, then `back()`, ~.75 to play for rotation players). A game under RETURN_MIN_CHANCE is left out (0): a long shot still
+    date the absence-streak table for his first game on/after it, then `back()`, ~.75 to play for rotation players; a game-time probable / questionable note after 5+ missed games beats the table, injury_reports.GTD_PLAYS). A game under RETURN_MIN_CHANCE is left out (0): a long shot still
     ranks at his full score in a daily lineup and would push a healthy bench player out of the layers. An Out
     player with no ESPN date is here only while the absence is fresh (24+ minute players first tagged Out played the next team
     game 55%, the ones after 66-68%: 2026-12-21, n=136); a longer one is out all week. {} when the model can't be built.

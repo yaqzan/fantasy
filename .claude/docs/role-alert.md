@@ -1,7 +1,8 @@
 # Role alert (`role_alert.py`)
 
 Owner (2026-12-23): year-round push when an injury opens minutes for a free agent who now projects to score a decent
-amount; the bar is set by how often it fires. Points leagues with daily lineups (category leagues not covered).
+amount; the bar is set by how often it fires. Points leagues with daily lineups (category leagues not covered). Also
+pushes a scorer coming back from a long absence ("Return push" below).
 
 - **Trigger** (after one game): free and not out; minutes 8+ above his earlier games for the team (overtime scaled to
   48); a 22+ MPG teammate missed that game, had played one of the 3 before, and has left the team, or is listed Out
@@ -32,6 +33,22 @@ amount; the bar is set by how often it fires. Points leagues with daily lineups 
   top 190 as rostered, no injury reports, so no "still out" filter.
 - This season (`replay_live.py`): the real code, each day's real Courtside rosters and ESPN report, Yahoo tags blanked
   (no history). It uses today's projections, which know who broke out, so only its frequency is quoted.
+
+## Return push (`returns`, owner 2026-12-25)
+
+DiVincenzo (32.6 FPTS/g in 2025-26) sat 31 games, was moved to questionable on Dec 24 and scored 29 on Dec 25 while
+free: the role rule needs 3+ earlier games, and nothing else watched the wire.
+
+- **Trigger:** free; missed `MISSED_MIN` 5+ team games; healthy FPTS/g >= the role bar (this season's 10+ games before
+  the absence, else last season's 20+, else the preseason line: the running projection is cut to injury-year minutes and
+  would not clear it); ESPN game-time (not doubtful) for a game by tomorrow, or he has just played. A note with no
+  probable / questionable word mostly means he still sits (13 of 48 played), so the push then quotes ESPN's date only.
+- Sent before the role push, own cooldown, no one-a-day cap. Yahoo out tags don't exclude him.
+- **Frequency** (`.horizon/role-alert/replay_return.py`: the live code on each day's snapshot and real rosters, Nov 3 -
+  Dec 25): 4 pushes, all 'due', about one a fortnight. Layoff table below: `.horizon/role-alert/ramp.py`.
+- **Minutes after a long layoff** (2019-20..2025-26 without 2020-21, players at 22+ MPG, season debut after 20+ team
+  games missed, n=32): game 1 60% of old minutes (median), games 2-5 66%, 6-15 77%, 16-30 79%. Opening at 20-28 min
+  (n=9): 79%, 81%, 93%, 88%. Not in the projection yet.
 
 ## Why one game
 

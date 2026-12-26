@@ -30,7 +30,20 @@ BLOCK_COOLDOWN = 6 * 3600       # after a 403/429
 LONG_DAYS = 7                   # a stated absence this long or longer is a real estimate ("long")
 LONG_WORDS = re.compile(r'week|surgery|re-?evaluat|indefinite|season|month|fracture|torn|tear|sprain', re.I)
 
+# Chance a player GTD_MIN_MISSED+ team games out plays his first game while ESPN has him Out + game-time (2026-27
+# snapshots to Dec 25: probable 15/17, questionable 30/46, doubtful 0/12, so doubtful stays on the absence table).
+GTD_PLAYS = {'probable': 0.88, 'questionable': 0.65}
+GTD_MIN_MISSED = 5
+
 _state = {'last': 0.0, 'blocked_until': 0.0}
+
+
+def gtd_word(row):
+    """'probable' / 'doubtful' / 'questionable' for a game-time (GTD) row, from the note; None otherwise."""
+    if not row or row.get('fantasy_status') != 'GTD':
+        return None
+    note = (row.get('comment') or '').lower()
+    return next((w for w in ('probable', 'doubtful', 'questionable') if w in note), None)
 
 
 def fetch():
@@ -213,6 +226,7 @@ def latest(today=None, max_age_days=2):
         r['quality'] = quality(r)
         if r['player_id'] in reported:
             r['return_date'], r['quality'] = reported[r['player_id']], 'long'
+            r['fantasy_status'] = None   # ESPN's game-time note was about its own, earlier date
         out[r['player_id']] = r
     return out
 

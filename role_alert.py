@@ -1,4 +1,9 @@
-"""Role alert: a Pharos push when an absence raises a free agent's minutes and he now projects as a starter.
+"""Role alert: a Pharos push when an absence raises a free agent's minutes and he now projects as a starter, or a
+free agent who scores like one is coming back from a long absence.
+
+The return push (owner 2026-12-25: Donte DiVincenzo came back free and nothing said so): a free agent who missed
+MISSED_MIN+ team games, scores BAR x the starter line when healthy, and is questionable / probable on ESPN for a game
+by tomorrow (or has just played). It goes before the role push and has its own cooldown, no one-a-day cap.
 
 Year-round (owner 2026-12-23: "if an injury is reported and someone's minutes uptick and is projected to score a
 decent amount we can alert", the amount set by how often it fires). Points leagues with daily lineups. A player is
@@ -21,9 +26,11 @@ import argparse
 import json
 import os
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
+
+import injury_reports
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, '.cache', 'role_alert.json')
@@ -33,6 +40,8 @@ JUMP = 8.0          # minutes above his earlier games
 CAUSE_MIN = 22.0    # the absent teammate's recent minutes
 MAX_MISSED = 3      # the absence is new: he played one of the team's last this-many games before the window
 BAR = 0.95          # x the last-starter line: just under 2 pushes a week (role-alert.md)
+MISSED_MIN = 5      # team games missed in a row that make a return news (about one return push a fortnight)
+FULL_GAMES = 10     # games this season before the absence that stand for "healthy"; else last season's 20+
 TOP = 3             # names in one push
 COOLDOWN = 14       # days before the same player can be pushed again
 ACTIVE_HOURS = (8, 23)   # local hours a push may go out
@@ -82,6 +91,39 @@ def openings(lines, day, free, rate, line, window=WINDOW, jump=JUMP, cause_min=C
                             'exp_min': round(float(exp_min), 1), 'exp_fpts': round(float(exp), 1),
                             'causes': [int(q) for q in sorted(causes, key=causes.get, reverse=True)]})
     return sorted(out, key=lambda x: -x['exp_fpts'])
+
+
+def returns(lines, today, teams, reports, free, full, line, bar=BAR, missed_min=MISSED_MIN):
+    """Free agents coming back from a long absence. Pure.
+
+    lines as openings', up to `today`. teams: {player_id: team now}. reports: {player_id: ESPN row}. full:
+    {player_id: FPTS/g healthy}. 'due' = ESPN has him game-time for a game by tomorrow (before he plays), 'back' = he
+    has just played. [{player_id, kind, full, missed, min | listed + date}], best first."""
+    team_dates = {t: sorted(g.date.unique()) for t, g in lines.groupby('team')}
+    games = {pid: dict(zip(g.date, g['min'])) for pid, g in lines[lines.player_id.isin(free)].groupby('player_id')}
+    out = []
+    for pid in free:
+        if full.get(pid, 0) < bar * line:
+            continue
+        mine = sorted(games.get(pid, {}))
+        dates = team_dates.get(teams.get(pid), [])
+        new = [d for d in mine if (today - d).days <= 1]
+        first = new[0] if new else today + timedelta(days=1)   # the game that ends the absence
+        last = next((d for d in reversed(mine) if d < first), None)
+        missed = sum((last is None or d > last) and d < first for d in dates)
+        if missed < missed_min:
+            continue
+        found = {'player_id': int(pid), 'full': round(float(full[pid]), 1), 'missed': int(missed)}
+        if new:
+            out.append({**found, 'kind': 'back', 'min': float(games[pid][new[-1]])})
+            continue
+        r = reports.get(pid) or {}
+        back, word = r.get('return_date'), injury_reports.gtd_word(r)
+        if r.get('fantasy_status') != 'GTD' or not back or not 0 <= (back - today).days <= 1 or word == 'doubtful':
+            continue
+        # no word in the note = mostly still sits (13 of 48 played, 2026-27 to Dec 25): quote ESPN's date, claim nothing more
+        out.append({**found, 'kind': 'due', 'date': back, 'listed': word or 'ESPN date'})
+    return sorted(out, key=lambda x: -x['full'])
 
 
 def still_out(left_team, listed_out, p_next):
@@ -136,6 +178,21 @@ def message(sent, names):
             ' · '.join(f"{names.get(f['player_id'], f['player_id'])} {one(f)}" for f in sent))
 
 
+def return_message(sent, names):
+    """(title, body) for returns(), the role push's shape: the name heads it, the numbers follow."""
+    name = names.get(sent[0]['player_id'], sent[0]['player_id'])
+
+    def one(f):
+        news = (f"{f['listed']} {f['date']:%b} {f['date'].day}" if f['kind'] == 'due'
+                else f"played {f['min']:.0f} min")
+        return f"~{f['full']:.0f} pts healthy, {news} after {f['missed']} games out"
+    verb = 'coming back' if sent[0]['kind'] == 'due' else 'is back'
+    if len(sent) == 1:
+        return f'{name} {verb}', one(sent[0])
+    return (f'{name} + {len(sent) - 1} coming back',
+            ' · '.join(f"{names.get(f['player_id'], f['player_id'])} {one(f)}" for f in sent))
+
+
 def _load_state():
     try:
         with open(STATE, encoding='utf-8') as f:
@@ -146,26 +203,19 @@ def _load_state():
 
 def _lines(season, day):
     from fantasy_database import GameLine
+    from nba_rotation import NORM   # a game ESPN folded in tonight carries its codes (NY, SA) until the NBA's row replaces it
     q = (GameLine.select(GameLine.player_id, GameLine.team, GameLine.game_date.alias('date'), GameLine.min)
          .where(GameLine.season == season, GameLine.game_date <= day, GameLine.min > 0))
-    return pd.DataFrame(list(q.dicts()), columns=['player_id', 'team', 'date', 'min'])
+    lines = pd.DataFrame(list(q.dicts()), columns=['player_id', 'team', 'date', 'min'])
+    return lines.assign(team=lines.team.map(lambda t: NORM.get(t, t)))
 
 
-def live(lg, today, rostered=None):
-    """(openings for this league from the latest game nights, {player_id: name}). rostered: names, for a replay."""
-    from fantasy_database import FantasyTeamPlayer, GameLine, Player
-    from fantasy_team_helper import OUT_STATUSES, league_team_ids
-    from peewee import fn
+def _league(lg, rostered=None):
+    """(stats, {id: Player}, {name: id}, rostered names, last-starter line), None when the league can't be judged."""
+    from fantasy_database import FantasyTeamPlayer, Player
+    from fantasy_team_helper import league_team_ids
     from player_stats import league_player_stats
-    from projections import season_label
-    import role_minutes
 
-    season = season_label(today)
-    recent = [r.game_date for r in (GameLine.select(GameLine.game_date).where(GameLine.season == season, GameLine.game_date <= today)
-                                    .distinct().order_by(GameLine.game_date.desc()).limit(2))]
-    days = [d for d in recent if (today - d).days <= 1]   # last night, plus tonight's finals: older is stale
-    if not days:
-        return [], {}
     stats = league_player_stats(lg)
     players = {p.id: p for p in Player.select()}
     by_name = {p.name: p.id for p in players.values()}
@@ -173,18 +223,72 @@ def live(lg, today, rostered=None):
     if rostered is None:
         rostered = {r.player_name for r in FantasyTeamPlayer.select().where(FantasyTeamPlayer.fantasy_team_id.in_(teams))}
     if not rostered:   # an unsynced or undrafted league would read everyone as free
-        return [], {}
-    rate, projected = {}, []
-    for name, s in stats.items():
-        fp, mins, pid = s.get('FPTS_projected'), s.get('MIN_projected'), by_name.get(name)
-        if fp:
-            projected.append(fp)
-        if pid and fp and mins and mins >= 4:
-            rate[pid] = fp / mins
+        return None
+    projected = [s['FPTS_projected'] for s in stats.values() if s.get('FPTS_projected')]
     n = len(teams) * len(lg.slots)
     if len(projected) < n:
+        return None
+    return stats, players, by_name, rostered, sorted(projected, reverse=True)[n - 1]
+
+
+def coming_back(lg, today, rostered=None):
+    """(returns() for this league today, {player_id: name}). Runs on days without games too."""
+    from fantasy_database import GameLine, PlayerSeason
+    from leagues import fantasy_points
+    from player_card import _line
+    from projections import season_label
+    import role_minutes
+
+    known = _league(lg, rostered)
+    if known is None:
         return [], {}
-    line = sorted(projected, reverse=True)[n - 1]
+    stats, players, by_name, rostered, line = known
+    model = role_minutes.season(today)
+    if model is None:
+        raise RuntimeError('role_minutes model unavailable: cannot tell which team he is on')
+    season = season_label(today)
+    prev = f'{int(season[:4]) - 1}-{season[2:4]}'
+    free = {pid for name, pid in by_name.items() if name not in rostered}
+
+    before = {}
+    for r in GameLine.select().where(GameLine.season == season, GameLine.min > 0, GameLine.game_date < today - timedelta(days=1)):
+        before.setdefault(r.player_id, []).append(fantasy_points(_line(r), lg.point_weights))
+    last = {}   # last season, summed over his teams
+    for r in PlayerSeason.select().where(PlayerSeason.season == prev):
+        gp, tot = last.get(r.player_id, (0, 0.0))
+        line_tot = {k: getattr(r, k.lower(), None) for k in lg.point_weights}
+        last[r.player_id] = (gp + (r.gp or 0), tot + fantasy_points(line_tot, lg.point_weights))
+
+    def healthy(pid):
+        if len(before.get(pid, ())) >= FULL_GAMES:
+            return sum(before[pid]) / len(before[pid])
+        gp, tot = last.get(pid, (0, 0.0))
+        return tot / gp if gp >= 20 else (stats.get(players[pid].name) or {}).get('FPTS_proj') or 0.0
+    full = {pid: healthy(pid) for pid in free}
+    found = returns(_lines(season, today), today, model.roster, role_minutes.context(today)['reports'], free, full, line)
+    return found, {pid: p.name for pid, p in players.items()}
+
+
+def live(lg, today, rostered=None):
+    """(openings for this league from the latest game nights, {player_id: name}). rostered: names, for a replay."""
+    from fantasy_database import GameLine
+    from fantasy_team_helper import OUT_STATUSES
+    from projections import season_label
+    import role_minutes
+
+    season = season_label(today)
+    recent = [r.game_date for r in (GameLine.select(GameLine.game_date).where(GameLine.season == season, GameLine.game_date <= today)
+                                    .distinct().order_by(GameLine.game_date.desc()).limit(2))]
+    days = [d for d in recent if (today - d).days <= 1]   # last night, plus tonight's finals: older is stale
+    known = days and _league(lg, rostered)
+    if not known:
+        return [], {}
+    stats, players, by_name, rostered, line = known
+    rate = {}
+    for name, s in stats.items():
+        fp, mins, pid = s.get('FPTS_projected'), s.get('MIN_projected'), by_name.get(name)
+        if pid and fp and mins and mins >= 4:
+            rate[pid] = fp / mins
     free = {pid for name, pid in by_name.items() if name not in rostered and players[pid].injury_status not in OUT_STATUSES}
     found = {}
     for day in days:   # both, newest first: a late final must not push last night's games out of view
@@ -211,31 +315,37 @@ def live(lg, today, rostered=None):
     return found, {pid: p.name for pid, p in players.items()}
 
 
-def run(lg, apply, log, now=None):
-    from daily_leaders import nba_today
-    now = now or datetime.now()
-    today = nba_today()
+def _send(key, found, names, words, today, apply, log, now, daily):
+    """Push what is due of `found` under state[key]. daily: at most one push a day."""
     state = _load_state()
-    found, names = live(lg, today)
-    send, why = due(found, state.get(lg.id, {}), today)
+    seen = state.get(key, {})
+    send, why = due(found, seen if daily else {'players': seen.get('players', {})}, today)
     if not send:
-        log(f'{lg.id}: {why} ({len(found)} qualifying)')
+        log(f'{key}: {why} ({len(found)} qualifying)')
         return
-    title, body = message(send, names)
+    title, body = words(send, names)
     if not apply:
-        log(f'{lg.id}: would push [{title}] {body}')
+        log(f'{key}: would push [{title}] {body}')
         return
     if not ACTIVE_HOURS[0] <= now.hour < ACTIVE_HOURS[1]:
-        log(f'{lg.id}: held for daytime: {body}')
+        log(f'{key}: held for daytime: {body}')
         return
     import pharos
     status, _ = pharos.send(title, body, source='fantasy', channel='digest')
     if status in ('sent', 'muted', 'dry_run'):   # recorded before anything else can fail, or it goes out again next hour
-        state[lg.id] = record(state.get(lg.id, {}), send, today)
+        state[key] = record(seen, send, today)
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
         with open(STATE, 'w', encoding='utf-8') as f:
             json.dump(state, f)
-    log(f'{lg.id}: pushed [{title}] {body} -> {status}')
+    log(f'{key}: pushed [{title}] {body} -> {status}')
+
+
+def run(lg, apply, log, now=None):
+    from daily_leaders import nba_today
+    now = now or datetime.now()
+    today = nba_today()
+    _send(f'{lg.id}:return', *coming_back(lg, today), return_message, today, apply, log, now, daily=False)
+    _send(lg.id, *live(lg, today), message, today, apply, log, now, daily=True)
 
 
 def main():

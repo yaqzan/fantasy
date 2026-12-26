@@ -29,6 +29,8 @@ from pathlib import Path
 
 import numpy as np
 
+from injury_reports import GTD_MIN_MISSED, GTD_PLAYS, gtd_word
+
 MODEL_PATH = Path(__file__).parent / 'role_minutes_model.json'
 NBA_TO_TEAMS_ABV = {'BKN': 'BRK', 'CHA': 'CHO', 'PHX': 'PHO'}
 DAY_TO_DAY_CHANCE = {'P': 0.9, 'Q': 0.5, 'DTD': 0.5, 'GTD': 0.5, 'D': 0.2}   # Yahoo status -> chance he plays (optimizer's table)
@@ -121,6 +123,9 @@ class Season:
                 for p in g:
                     g[p] = (g[p][0] * 240.0 / tot, g[p][1])
         self.lines = lines
+        # played today already (a final is in): the walk stops at yesterday, but his absence is over (p_out)
+        self.played_today = {r.player_id for r in GameLine.select(GameLine.player_id).where(
+            (GameLine.season == season) & (GameLine.game_date == self.today) & (GameLine.min > 0))}
         self.key = (len(lines), max((d for _, d in lines), default=None))
         self.depth_on = depth
         try:
@@ -349,7 +354,7 @@ class Season:
             if starter and not self.injury.get(p) and ctx.get('reports') and p not in ctx['reports']:
                 return 0.0
         h = self.H(p) or 0.0
-        streak = self.streak.get((team, p), 0)
+        streak = 0 if p in self.played_today else self.streak.get((team, p), 0)
         ab = self.m['absence']
         kk = max(1, min(k, len(ab['base']['10'])))
 
@@ -371,6 +376,10 @@ class Season:
         if rep and rep.get('status') == 'Out' and rep.get('return_date'):
             q = rep.get('quality')
             ret = rep['return_date']
+            # game-time after a long absence: the streak table read it as ~94% out (DiVincenzo, 2026-12-24)
+            plays = GTD_PLAYS.get(gtd_word(rep)) if streak >= GTD_MIN_MISSED else None
+            if plays and d >= ret:
+                return 1 - plays if d <= next((x for x in self.schedule(team) if x >= ret), d) else back()
             if q == 'long':
                 return 1.0 - _slip_cdf((d - ret).days)
             base = table(max(streak, 1))
