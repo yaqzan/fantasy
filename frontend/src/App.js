@@ -10,7 +10,7 @@ import DraftDay from './components/DraftDay';
 import { BottomNav, TopNav, BOTTOM_NAV_HEIGHT } from './components/AppNav';
 import {
   getPlayers, getFantasyTeams, draftPlayer, undraftPlayer,
-  getLeagues, activateLeague, getSelectedLeague, setSelectedLeague, errorMessage, getDraftDay, getDefaultTab, getStartDayStatus
+  getLeagues, activateLeague, getSelectedLeague, setSelectedLeague, errorMessage, getDraftDay, getStartDayStatus
 } from './services/api';
 
 // Five tabs on every screen (owner, 2026-12-08): [key, label, mode]. mode 'season' = hidden in draft mode, 'draft' =
@@ -22,9 +22,6 @@ const ALL_TABS = [
   ['draft', 'Draft', 'draft'], ['tonight', 'Tonight', 'season'], ['lineup', 'Matchup', 'season'],
   ['players', 'Players'], ['standings', 'Standings'], ['trades', 'Trades'],
 ];
-// Keys of the tabs that were merged away, for links, bookmarks and the server default that still name them.
-const MERGED = { start: 'tonight', daily: 'tonight', projections: 'players', league: 'standings', teams: 'standings', pickups: 'lineup' };
-
 // Start (start_day.py): a day with more healthy players than active slots puts "who to start" at the top of Tonight
 // and lights its tab. Re-asked every 5 minutes: tip-off or an injury can end the conflict.
 function useStartStatus(leagueId) {
@@ -48,18 +45,11 @@ function App() {
   const [fantasyTeams, setFantasyTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [config, setConfig] = useState({});
-  // /draft opens the Draft Day tab directly (Flask serves index.html for every non-API path).
-  // Otherwise the server picks (null until it answers): Tonight from the first tip-off until
-  // 8 am Eastern the next morning, Player Rankings the rest of the time. A click always wins.
+  // The app opens on Tonight (owner, 2026-12-25); /draft opens the Draft Day tab directly (Flask serves index.html
+  // for every non-API path).
   const [activeTab, setActiveTabState] = useState(
-    window.location.pathname.replace(/\/+$/, '') === '/draft' ? 'draft' : null);
-  useEffect(() => {
-    if (activeTab !== null) return;
-    getDefaultTab().then(tab => setActiveTabState(prev => prev ?? (MERGED[tab] || tab))).catch(() => setActiveTabState(prev => prev ?? 'players'));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const setActiveTab = (key) => {
-    const tab = MERGED[key] || key;
+    window.location.pathname.replace(/\/+$/, '') === '/draft' ? 'draft' : 'tonight');
+  const setActiveTab = (tab) => {
     setActiveTabState(tab);
     const path = tab === 'draft' ? '/draft' : '/';
     if (window.location.pathname !== path) window.history.replaceState(null, '', path);
@@ -100,9 +90,9 @@ function App() {
   const TABS = ALL_TABS.filter(([key, , mode]) => (mode === 'season' ? !draftMode : mode === 'draft' ? draftMode && caps.draft_plan : true));
   const dots = { tonight: startToday };
   useEffect(() => {
-    if (!loading && activeTab !== null && !TABS.some(([key]) => key === activeTab)) setActiveTab(draftMode && caps.draft_plan ? 'draft' : 'players');
+    if (!loading && !TABS.some(([key]) => key === activeTab)) setActiveTab(draftMode && caps.draft_plan ? 'draft' : 'players');
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftMode, caps.draft_plan, loading, activeTab === null]);
+  }, [draftMode, caps.draft_plan, loading]);
 
   useEffect(() => {
     loadLeagues();

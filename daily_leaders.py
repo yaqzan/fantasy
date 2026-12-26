@@ -317,7 +317,7 @@ MORNING_AFTER_HOUR = 8      # Eastern: a game night lasts until this hour the ne
 
 
 def board_window():
-    """{from, until} (ISO): the box scores lead Tonight, and the app opens there, from the first scheduled tip-off to
+    """{from, until} (ISO): the box scores lead Tonight from the first scheduled tip-off to
     MORNING_AFTER_HOUR. from None = no games; past `until` the answer is out of date; None = slates not read yet. The page
     compares it with its own clock, so an old answer still switches on time. Poller's cache only, no lock: /api/fantasy
     must not wait on ESPN."""
@@ -467,15 +467,6 @@ def _fold(day, game, lines):
             _forget_stats()
     except Exception as e:
         print(f'daily leaders: fold {game["id"]}: {e}')
-
-
-def default_tab():
-    """'tonight' while the box scores lead that page (board_window), else 'players' (mornings, afternoons
-    before tip-off, days without games)."""
-    for day in _polled_days():
-        slate(day)
-    w = board_window()
-    return 'tonight' if w and w['from'] and datetime.fromisoformat(w['from']) <= datetime.now(NBA_TZ) else 'players'
 
 
 SCOREBOARD_FLIP_HOUR = 12  # Eastern: last night's games until noon, then tonight's slate

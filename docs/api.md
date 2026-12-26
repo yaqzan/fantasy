@@ -68,4 +68,4 @@ path serves the web app. Requests and answers are JSON. Errors are `{"error": ".
 | `PUT /api/projections/teams` | your adjustment to a team's wins |
 | `GET /api/daily-leaders` | a day's box scores, scored by the league (`?date=YYYY-MM-DD`, `refresh=1` to refetch) |
 
-The app also uses `GET /api/default-tab`, `GET /api/draft-day` and `POST /api/cache/after-pull` for itself.
+The app also uses `GET /api/draft-day` and `POST /api/cache/after-pull` for itself.

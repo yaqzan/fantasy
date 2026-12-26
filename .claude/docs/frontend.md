@@ -61,14 +61,15 @@ down 80px to close; Esc, the scrim or x also close). `GET /api/player-card?id=` 
 
 ## Tabs (owner, 2026-12-08; reshaped 2026-12-09)
 
-Five tabs, the same on every screen (`App.js` `ALL_TABS`, `components/AppNav.js`): **Tonight, Matchup, Players,
-Standings, Trades**. Desktop: a row under the header (draft-mode pill at its right). Phones: a fixed bottom bar (icons + labels,
-`BOTTOM_NAV_HEIGHT`); the page pads its bottom by it and exposes `--nav-h` so full-height boxes (DraftBoard) stop above it.
+Five tabs, the same on every screen (`App.js` `ALL_TABS`, `components/AppNav.js`). The app always opens on **Tonight**
+(owner, 2026-12-25; `/draft` opens Draft in draft mode, else Players). Desktop: a row under the header (draft-mode pill at its right), **Tonight, Matchup,
+Players, Standings, Trades**. Phones: a fixed bottom bar (icons + labels, `BOTTOM_NAV_HEIGHT`) ordered **Standings, Players,
+Tonight, Matchup, Trades** (`PHONE_ORDER`, owner 2026-12-25: the default in the middle); the page pads its bottom by it and
+exposes `--nav-h` so full-height boxes (DraftBoard) stop above it.
 Draft mode shows **Draft** (with a draft plan), Players, Standings, Trades. **Draft mode exists only in draft season** (owner,
 2026-12-08; `player_stats.draft_window`, in the `/api/fantasy` config): 30 days before the stored opening day to the day
 before it. Outside it the switches (desktop pill, phone menu), the Draft tab and the live draft reload are gone, whatever
-was stored. Next season's window opens once its schedule is pulled (`python pull_api_data.py --season 2027-28`). Merged pages and where they went (`MERGED` maps the old
-keys, e.g. a server default or a bookmark): Start and Live (Daily Leaders, `daily`) -> Tonight (below); Projections ->
+was stored. Next season's window opens once its schedule is pulled (`python pull_api_data.py --season 2027-28`). Merged pages and where they went: Start and Live (Daily Leaders) -> Tonight (below); Projections ->
 Players (`Players.js`, a Rankings | Projections `Segmented` switch inside the Rankings toolbar so the search box keeps its
 slot); Team Standings + the Fantasy Teams panel / phone Teams tab (`league`, `teams`) -> Standings; Weekly Pickups -> Matchup.
 
@@ -87,8 +88,7 @@ nights of summed category z +1 or more (`LIVE_MIN_Z`), or the top 10 by FPTS in 
 "Show all N" button under it lifts the cut for the visit (no way back but leaving the tab); an Avail/Mine chip or a tapped game shows everything it
 matches. The number beside a line is the player's rank in the league (Player Rankings' #, `playerRanks`), never his place in
 tonight's list, in either sort (owner, 2026-12-25: "4th best fantasy player" matters, "4th best performer today" doesn't);
-'–' = outside the 400 the players list carries. Measured 2026-12-06 (155 lines): +1 z keeps 34-47 in the category leagues. The server opens the app on
-Tonight in the same window (`daily_leaders.default_tab`).
+'–' = outside the 400 the players list carries. Measured 2026-12-06 (155 lines): +1 z keeps 34-47 in the category leagues.
 
 **Trades** (`Trades.js`, owner 2026-12-09): a tab in every league; the offer board (`TradeBoard.js`) where the league
 has `trade_finder` (Courtside, points), a "not built for this league yet" note elsewhere until it is built out.

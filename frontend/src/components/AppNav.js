@@ -1,6 +1,6 @@
 import React from 'react';
 
-// The five tabs (owner, 2026-12-08; Tonight + Live merged and Standings / Trades split 2026-12-09): the same set on every screen. Desktop: a row under the header. Phones: a bottom
+// The five tabs (owner, 2026-12-08; Tonight + Live merged and Standings / Trades split 2026-12-09): the same set on every screen, ordered differently on phones. Desktop: a row under the header. Phones: a bottom
 // bar (thumb reach, always visible), so the old sideways-scrolling tab row is gone. `dot` lights a tab that needs a
 // look (Tonight on a day with a lineup decision).
 
@@ -27,11 +27,14 @@ const Dot = ({ className = '' }) => (
 // Phone bar height without the home-indicator inset: App pads the page by this much (and DraftBoard's fit reads it).
 export const BOTTOM_NAV_HEIGHT = '3.75rem';
 
+// Phone bar order (owner, 2026-12-25): Tonight, the tab the app opens on, in the middle. Draft mode's tab stays first.
+const PHONE_ORDER = ['draft', 'standings', 'players', 'tonight', 'lineup', 'trades'];
+
 export const BottomNav = ({ tabs, active, onSelect, dot = {} }) => (
   <nav className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-gray-800/95 backdrop-blur border-t border-gray-700"
        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
     <div className="flex" style={{ height: BOTTOM_NAV_HEIGHT }}>
-      {tabs.map(([key, label]) => (
+      {[...tabs].sort(([a], [b]) => PHONE_ORDER.indexOf(a) - PHONE_ORDER.indexOf(b)).map(([key, label]) => (
         <button key={key} onClick={() => onSelect(key)} aria-current={active === key ? 'page' : undefined}
                 className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium touch-manipulation ${
                   active === key ? 'text-nba-orange' : 'text-gray-400'}`}>
