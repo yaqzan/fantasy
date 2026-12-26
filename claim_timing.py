@@ -1,8 +1,9 @@
 """When to make each add of the week plan (owner 2026-12-25): a real role change at once, before a rival; a short-term fill-in as
 late as it costs nothing, once the news on the teammate he stands in for is in.
 
-- early: a player to keep, worth KEEP_NOW of title chance (owner 2026-12-26: "it would typically be a race to get him"), or
-  his minutes jumped (role_minutes.surges) and it should last: no teammate behind it is back, and none who missed those games
+- early: a scorer coming back from a long absence, counted as a breakout (owner 2026-12-26: "he's just kind of returning
+  from injury. That should be counted the same way"; role_alert.returns, back within LONG_DAYS), or a player worth KEEP_NOW of
+  title chance, or his minutes jumped (role_minutes.surges) and it should last: no teammate behind it is back, and none who missed those games
   is due back within LONG_DAYS.
 - else he can wait until `by`: the tip-off of the first game the plan wants from him, or of a player leaving that day's lineup if
   that is sooner (a tipped player is locked). `check`: the teammates still out who may be back within LONG_DAYS, and those the
@@ -86,7 +87,15 @@ def live_tags(inst, moves, week):
     on_waivers = {p for p, d in week.waivers.items() if d >= week.start_day}
     pid = lambda p: week.stats.get(p, {}).get('NBA_ID')  # noqa: E731
     from title_odds import TITLE_FPTS   # a title-priced plan's keep is share x 100 x TITLE_FPTS
-    keeper = lambda p: getattr(inst, 'titled', False) and inst.players[p].keep >= KEEP_NOW * 100 * TITLE_FPTS  # noqa: E731
+    import role_alert
+    try:   # a returner has no minutes jump to read: no earlier games to jump from
+        found, names = role_alert.coming_back(week.league, week.today, recent=LONG_DAYS)
+        back = {names.get(f['player_id']) for f in found}
+    except Exception as e:   # the other rules still stand
+        print(f'claim timing: returners: {e}')
+        back = set()
+    keeper = lambda p: p in back or (  # noqa: E731
+        getattr(inst, 'titled', False) and inst.players[p].keep >= KEEP_NOW * 100 * TITLE_FPTS)
     return tags(inst, moves, lambda p: surges.get(pid(p)), on_waivers, week.today, tip,
                 lambda p, day: role_minutes.costly_returns(pid(p), date.fromisoformat(day), week.today),
                 lambda j, day: role_minutes.ruled_out(j, date.fromisoformat(day), week.today), keeper)

@@ -93,12 +93,12 @@ def openings(lines, day, free, rate, line, window=WINDOW, jump=JUMP, cause_min=C
     return sorted(out, key=lambda x: -x['exp_fpts'])
 
 
-def returns(lines, today, teams, reports, free, full, line, bar=BAR, missed_min=MISSED_MIN):
+def returns(lines, today, teams, reports, free, full, line, bar=BAR, missed_min=MISSED_MIN, recent=1):
     """Free agents coming back from a long absence. Pure.
 
     lines as openings', up to `today`. teams: {player_id: team now}. reports: {player_id: ESPN row}. full:
     {player_id: FPTS/g healthy}. 'due' = ESPN has him game-time for a game by tomorrow (before he plays), 'back' = he
-    has just played. [{player_id, kind, full, missed, min | listed + date}], best first."""
+    has played again in the last `recent` days. [{player_id, kind, full, missed, min | listed + date}], best first."""
     team_dates = {t: sorted(g.date.unique()) for t, g in lines.groupby('team')}
     games = {pid: dict(zip(g.date, g['min'])) for pid, g in lines[lines.player_id.isin(free)].groupby('player_id')}
     out = []
@@ -107,10 +107,10 @@ def returns(lines, today, teams, reports, free, full, line, bar=BAR, missed_min=
             continue
         mine = sorted(games.get(pid, {}))
         dates = team_dates.get(teams.get(pid), [])
-        new = [d for d in mine if (today - d).days <= 1]
-        first = new[0] if new else today + timedelta(days=1)   # the game that ends the absence
-        last = next((d for d in reversed(mine) if d < first), None)
-        missed = sum((last is None or d > last) and d < first for d in dates)
+        # the team games he sat out right before `day`
+        sat = lambda day: sum(max((d for d in mine if d < day), default=date.min) < d < day for d in dates)  # noqa: E731
+        new = [d for d in mine if (today - d).days <= recent]
+        missed = next((n for n in (sat(d) for d in new) if n >= missed_min), 0) if new else sat(today + timedelta(days=1))
         if missed < missed_min:
             continue
         found = {'player_id': int(pid), 'full': round(float(full[pid]), 1), 'missed': int(missed)}
@@ -229,7 +229,7 @@ def _league(lg, rostered=None):
     return stats, players, by_name, rostered, sorted(projected, reverse=True)[n - 1]
 
 
-def coming_back(lg, today, rostered=None):
+def coming_back(lg, today, rostered=None, recent=1):
     """(returns() for this league today, {player_id: name}). Runs on days without games too."""
     from fantasy_database import GameLine, PlayerSeason
     from leagues import fantasy_points
@@ -263,7 +263,8 @@ def coming_back(lg, today, rostered=None):
         gp, tot = last.get(pid, (0, 0.0))
         return tot / gp if gp >= 20 else (stats.get(players[pid].name) or {}).get('FPTS_proj') or 0.0
     full = {pid: healthy(pid) for pid in free}
-    found = returns(_lines(season, today), today, model.roster, role_minutes.context(today)['reports'], free, full, line)
+    found = returns(_lines(season, today), today, model.roster, role_minutes.context(today)['reports'], free, full, line,
+                    recent=recent)
     return found, {pid: p.name for pid, p in players.items()}
 
 

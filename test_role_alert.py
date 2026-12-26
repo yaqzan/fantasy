@@ -39,6 +39,10 @@ def test_a_returning_scorer_is_flagged_before_he_plays():
     played = ra.returns(_lines({1: [30] * 8, 2: [30, 30, 0, 0, 0, 0, 0, 24]}), D + timedelta(days=7), {2: 'DEN'}, {},
                         {2}, {2: 33.0}, line=30.0)
     assert [(f['kind'], f['min']) for f in played] == [('back', 24.0)]              # the report never said so
+    # four days on he is still a race for the plan's "now" (owner 2026-12-26), though the push is done with him
+    later = dict(lines=_lines({1: [30] * 12, 2: [30, 30, 0, 0, 0, 0, 0, 24]}), today=D + timedelta(days=11), teams={2: 'DEN'},
+                 reports={}, free={2}, full={2: 33.0}, line=30.0)
+    assert not ra.returns(**later) and [f['missed'] for f in ra.returns(**later, recent=14)] == [5]
 
 
 def test_a_game_time_returner_is_not_rated_out():
