@@ -403,14 +403,15 @@ class Season:
         want = set(days)
         return {d: i + 1 for i, d in enumerate(self.schedule(team)) if d in want}
 
-    def scenario(self, team, d, k, ctx, weightings=('H',)):
+    def scenario(self, team, d, k, ctx, weightings=('H',), known=None):
         """{pid: result} for every likely member of `team` on day d: exp (H-level minutes if he plays), base (H),
-        delta[weighting] (minutes vs what that weighting's numbers already contain), p_out, reason [(name, minutes)]."""
+        delta[weighting] (minutes vs what that weighting's numbers already contain), p_out, reason [(name, minutes)].
+        known {pid: chance he sits}: a what-if over p_out."""
         M = sorted(self.members_now(team))
         if not M:
             return {}
         H = {p: self.H(p) for p in M}
-        P = {p: self.p_out(p, team, d, k, ctx) for p in M}
+        P = {p: self.p_out(p, team, d, k, ctx) for p in M} | (known or {})
         pool = [p for p in M if H[p] is not None and P[p] < 1.0]
         if not pool:
             return {}
@@ -421,7 +422,7 @@ class Season:
             top5 = starters & set(pool)
         else:   # the 5 highest H likely to play the team's NEXT game, the same set every forecast night (no flip at k)
             nxt = (self.schedule(team) or [d])[0]
-            P1 = P if k == 1 else {p: self.p_out(p, team, nxt, 1, ctx) for p in pool}
+            P1 = P if k == 1 else {p: self.p_out(p, team, nxt, 1, ctx) for p in pool} | (known or {})
             top5 = set(sorted((p for p in pool if P1[p] < 0.5), key=lambda p: -H[p])[:5])
         X = np.zeros((len(pool), 2)); contrib = defaultdict(lambda: defaultdict(float))
         for j in M:
@@ -653,6 +654,37 @@ def hold_rates(n_early):
 _surge_cache = {}
 
 
+def _label(s, team, j, p):
+    """Teammate j's short name beside player p; the full one when the team has two (OKC: Jalen and Jaylin Williams)."""
+    full = s.names.get(j, str(j))
+    return full if any(_short(s.names.get(q, '')) == _short(full) for q in s.members_now(team) | {p} if q != j) else _short(full)
+
+
+COST_MIN, COST_CHANCE = 2.5, 0.25   # minutes a night (about as many FPTS); under this chance to sit he is as good as back
+
+
+def costly_returns(p, day, today):
+    """[(name, minutes, ISO return date or None)], most minutes first: the hurt teammates who may or may not play on `day` and who
+    cost player p COST_MIN+ minutes when they do (the model's night with him in against the one with him out). Hurt = on ESPN's
+    report in the last LISTED_DAYS days or tagged by Yahoo. [] when his team does not play that day."""
+    s = season(today)
+    team = s and s.roster.get(p)
+    k = s.team_days(team, [day]).get(day) if team else None
+    if not k:
+        return []
+    ctx = context(today, tonight_sheet(today))
+    listed, out = _listed(today), []
+    for j in s.members_now(team) - {p}:
+        if (s.H(j) or 0) < CAUSE_H or not (j in listed or s.injury.get(j)) or not COST_CHANCE <= s.p_out(j, team, day, k, ctx) < 1:
+            continue
+        plays, sits = (s.scenario(team, day, k, ctx, (WEEK,), {j: chance}).get(p) for chance in (0.0, 1.0))
+        cost = sits['delta'][WEEK] - plays['delta'][WEEK] if plays and sits else 0.0
+        if cost >= COST_MIN:
+            back = (ctx['reports'].get(j) or {}).get('return_date')
+            out.append((_label(s, team, j, p), round(cost, 1), back.isoformat() if back else None))
+    return sorted(out, key=lambda x: -x[1])
+
+
 def _listed(today):
     """Players ESPN's report named in the last LISTED_DAYS days: it drops a hurt player once he is cleared, before he plays."""
     from fantasy_database import InjuryReport
@@ -701,10 +733,7 @@ def surges(today=None, fresh=False):
             rep = ctx['reports'].get(j) or {}
             back = rep.get('return_date')
             pj = s.p_out(j, team, nxt, 1, ctx) if nxt else 1.0
-            full = s.names.get(j, str(j))
-            nm = _short(full)
-            clash = any(_short(s.names.get(q, '')) == nm for q in s.members_now(team) | {p} if q != j)
-            row = {'name': full if clash else nm,   # OKC: Jalen and Jaylin Williams are both "J. Williams"
+            row = {'name': _label(s, team, j, p),
                    'p': round(pj, 2), 'back': back.isoformat() if back else None,
                    'benched': pj >= 0.5 and j not in listed and not s.injury.get(j)}
             if j in causes:
