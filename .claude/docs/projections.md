@@ -211,6 +211,13 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   the planner read `players.team`, so his games and teammates are the new team's at once (Murphy/Poole to BKN: 34.2 / 23.9 min
   vs H 33.5 / 22.4). Gap: the old team's teammates don't inherit his minutes and the new team's aren't squeezed (the role
   model has no trade channel; MPJ/Mann's BKN minutes simply leave); the minutes/rates clocks reweight only once he plays.
+  **A trade channel for the squeeze: tested 2026-12-26, not built** (`.horizon/trade-arrivals-2026-12/`; 2016-25 logs, teams
+  whose arrivals brought 15+ more minutes than left, incumbents 15+ MPG; fit 2016-22, scored 2023-25). Their next 5 games
+  run 1.85 min under the 10 before (1.25 on even swaps). A correction for minutes in / out cuts next-5 minutes MAE 3.27 by
+  3% before his first game after the trade, nothing after it, nothing for the season: the clocks already adapt. A box-score
+  position proxy adds little. Down-weighting an incumbent's pre-trade games (x.5 / x.25) makes rest-of-season MAE worse
+  (+.10 / +.28 min). Starters (28+) down 7+ over 3 games after such a trade (n=41): 31.9 before, 21.6 over the 3, then 25.7
+  next 5 (week clock 26.6) and 26.5 for the season (projection 27.8): most of the dip comes back, the model ~1 min high.
   The old form (per stat `(K x prior + games + R x last 10) / (K + n + R x n10)`, 2026-10-24) is the "live" column above; before it,
   a "Recent form" default (half season, half last 10, no prior) was 25-59% worse than either.
 - **Running projection v2 (2026-12-08; research `.horizon/running-projection-v2/`: NOTES.md has the table, out/f*.md the runs).**
