@@ -30,7 +30,7 @@ const OUT_STATUS = ['O', 'INJ', 'OFS'];
 const change = (d) => { const v = Math.round(d * 100); return v ? `${signed(v)}%` : 'same'; };
 const txOf = (plan, type) => (plan?.days || []).flatMap(d => d.transactions.filter(t => t.type === type).map(t => ({ ...t, date: d.date })));
 
-const LineupOptimizer = ({ config, onEditLeague, synced }) => {
+const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const league = config.league;
   const weeks = useMemo(() => league?.weeks || [], [league]);
   const points = config.capabilities?.scoring === 'points';
@@ -176,15 +176,17 @@ const LineupOptimizer = ({ config, onEditLeague, synced }) => {
 
   // ---- the two matchups: every number has the moves in it; `before` = mine without them (`was`: the category side with no claim)
   const matchup = (d, side, p, v, was) => {
+    const theirs = d.opponent === 'league average' ? null : d.scheduled_opponent;
+    const go = [() => onTeam(config.MY_TEAM_ABV), theirs ? () => onTeam(theirs) : null];   // the names' way to Standings
     if (points) {
       const f = side.categories.FPTS || {};
       const fair = f.theirs != null;
       const projected = p ? [p.plan.points, fair ? p.opponent_points : null] : [f.mine, f.theirs];
-      return { points, who: nameOf(d, v), projected, chance: !fair ? null : p ? p.plan.win_chance : f.chance, started: [f.now_mine, f.now_theirs],
+      return { points, go, who: nameOf(d, v), projected, chance: !fair ? null : p ? p.plan.win_chance : f.chance, started: [f.now_mine, f.now_theirs],
         before: p?.days.some(x => x.transactions.length) ? { projected: p.now.points, chance: fair ? p.now.win_chance : null } : null };
     }
     const n = d.categories.length, cats = side.categories, fair = side.expected != null;
-    return { points, who: nameOf(d, v), projected: [fair ? side.expected : 0, fair ? n - side.expected : null], chance: weekChance(side, false),
+    return { points, go, who: nameOf(d, v), projected: [fair ? side.expected : 0, fair ? n - side.expected : null], chance: weekChance(side, false),
       started: d.current.leading == null ? [] : [d.current.leading, n - d.current.leading],
       before: was && fair ? { projected: was.expected, chance: weekChance(was, false) } : null,
       cats: fair && Object.keys(cats).sort((a, b) => cats[b].chance - cats[a].chance).map(k => ({
@@ -320,7 +322,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced }) => {
             <h3 className="mx-head"><b>Lineup</b></h3>
             <Calendar nights={nights} selected={selected?.date} onSelect={setNight} due={due} />
             {selected && <h4 className="mx-when">{selected.date === progress.today ? 'Tonight' : selected.date < today ? 'Last night' : dayLong(selected.date)}</h4>}
-            {selected && <Night night={selected} who={selected.next ? second?.who : top.who} points={points} today={progress.today || ''} slots={slots} isNew={isNew} />}
+            {selected && <Night night={selected} who={selected.next ? second?.who : top.who} go={(selected.next ? second : top)?.go} points={points} today={progress.today || ''} slots={slots} isNew={isNew} />}
           </section>
           <section aria-label="Roster">
             <h3 className="mx-head"><b>Roster</b></h3>

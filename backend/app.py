@@ -664,10 +664,13 @@ def _open_slots(slots, filled):
 @fantasy_api.route('/team-rosters', methods=['GET'])
 def get_team_rosters():
     """Every team's roster in the current league, best first, with the slot each healthy starter
-    fills (best_starters: the league's slots, season OVR), the starters' average OVR, and the
-    starting slots no healthy player on the roster can fill (`open_slots`)."""
+    fills (best_starters: the league's slots), the starters' average OVR, and the starting slots no
+    healthy player on the roster can fill (`open_slots`). Category leagues: season OVR. Points
+    leagues (owner, 2026-12-26): each player's `fpts` a game and `rank` (the Players tab's #) in the
+    page's `stat_type`, best FPTS first."""
     league = current_league()
     player_stats = league_player_stats(league)
+    suffix = STAT_SUFFIXES.get(request.args.get('stat_type') or default_stat_type(league), '_projected') if league.is_points else ''
     injured = set(get_injured_players())
     rosters = {}
     team_ids = league_team_ids(league)
@@ -675,12 +678,16 @@ def get_team_rosters():
         rosters.setdefault(ftp.fantasy_team_id_id, []).append(ftp.player_name)
     out = {}
     for team_id, names in rosters.items():
-        starters = best_starters(league, [p for p in names if p not in injured], player_stats)
-        score = lambda p: player_stats.get(p, {}).get('Z-SCORE', 0)
+        starters = best_starters(league, [p for p in names if p not in injured], player_stats, suffix)
+        score = lambda p: player_stats.get(p, {}).get(f'Z-SCORE{suffix}', 0)
+        fpts = lambda p: player_stats.get(p, {}).get(f'FPTS{suffix}')   # None: a category league, or no line for him
+        order = (lambda p: -1e9 if fpts(p) is None else fpts(p)) if league.is_points else score
         out[team_id] = {
             'players': [{'player_name': p, 'z_score': round(score(p)), 'is_injured': p in injured,
+                         'fpts': None if fpts(p) is None else round(fpts(p), 1),
+                         'rank': None if fpts(p) is None else player_stats[p].get(f'Z-RANK{suffix}'),
                          'positions': list(player_stats.get(p, {}).get('Positions') or ()), 'slot': starters.get(p)}
-                        for p in sorted(names, key=score, reverse=True)],
+                        for p in sorted(names, key=order, reverse=True)],
             'score': round(sum(score(p) for p in starters) / len(starters)) if starters else 0,
             'open_slots': _open_slots(league.slots, starters.values()),
         }

@@ -77,6 +77,10 @@ function App() {
     const path = tab === 'draft' ? '/draft' : '/';
     if (window.location.pathname !== path) window.history.replaceState(null, '', path);
   };
+  // A team's name tapped on Matchup: Standings opens with that roster. A tab picked from the bar starts it as usual.
+  const [focusTeam, setFocusTeam] = useState(null);
+  const openTeam = (abv) => { setFocusTeam(abv); setActiveTab('standings'); };
+  const pickTab = (tab) => { setFocusTeam(null); setActiveTab(tab); };
   const [leaguesData, setLeaguesData] = useState({ leagues: [], category_catalog: [], defaults: null, point_stats: {}, default_points: {} });
   const [leagueId, setLeagueId] = useState(null);
   const [leagueModal, setLeagueModal] = useState(null); // 'create' | 'edit' | null
@@ -170,6 +174,7 @@ function App() {
     setLeagueId(id);
     setPlayers([]);
     setFantasyTeams([]);
+    setFocusTeam(null);
     activateLeague(id).catch(() => {}); // CLI scripts follow the league last picked here
     await loadData();
   };
@@ -335,7 +340,7 @@ function App() {
         {loadError && (
           <div className="mb-4 p-3 rounded bg-red-900/40 border border-red-700 text-red-200 text-sm">{loadError}</div>
         )}
-        <TopNav tabs={TABS} active={activeTab} onSelect={setActiveTab} dot={dots} right={draftSeason &&
+        <TopNav tabs={TABS} active={activeTab} onSelect={pickTab} dot={dots} right={draftSeason &&
           <button
             onClick={toggleDraftMode}
             title="Draft mode shows only what matters for the draft: no in-season tabs or columns. Only in draft season: 30 days before opening day to the day before."
@@ -348,7 +353,7 @@ function App() {
         } />
 
         {activeTab === 'tonight' && <Tonight key={restarts} players={players} config={config} startStatus={startToday ? startStatus : null} />}
-        {activeTab === 'lineup' && <LineupOptimizer config={config} onEditLeague={editLeague} synced={synced} />}
+        {activeTab === 'lineup' && <LineupOptimizer config={config} onEditLeague={editLeague} synced={synced} onTeam={openTeam} />}
         {activeTab === 'players' && (
           <Players
             players={players}
@@ -360,11 +365,11 @@ function App() {
             onUndraftPlayer={refreshAfter(undraftPlayer)}
           />
         )}
-        {activeTab === 'standings' && <Standings config={config} teams={fantasyTeams} onTeamUpdate={refreshData} refreshTrigger={`${players.length}-${synced}`} />}
+        {activeTab === 'standings' && <Standings config={config} teams={fantasyTeams} onTeamUpdate={refreshData} refreshTrigger={`${players.length}-${synced}`} focus={focusTeam} />}
         {activeTab === 'trades' && <Trades key={restarts} config={config} />}
         {activeTab === 'draft' && TABS.some(([key]) => key === 'draft') && <DraftDay />}
       </main>
-      <BottomNav tabs={TABS} active={activeTab} onSelect={setActiveTab} dot={dots} />
+      <BottomNav tabs={TABS} active={activeTab} onSelect={pickTab} dot={dots} />
     </div>
   );
 }

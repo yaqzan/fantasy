@@ -3,7 +3,7 @@ import { getSelectedLeague, leagueSyncing, syncLeague } from '../services/api';
 
 // Pull down from the top to sync the league from Yahoo / Fantrax. Hard to set off by accident (owner, 2026-12-26): one finger
 // that starts with the page at its very top, a long pull (PULL), held there for HOLD, then let go. Nothing shows before SHOW.
-const SHOW = 90, PULL = 220, HOLD = 700;   // px, px, ms
+const SHOW = 90, PULL = 220, HOLD = 300;   // px, px, ms
 const POLL_MS = 4000, POLLS = 45;
 
 // A sheet, a menu or a list scrolled inside the page keeps its own drag.

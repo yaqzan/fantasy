@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { dayTone, lamp, pctText, signed, tone, aura } from './parts';
+import { dayTone, lamp, pctText, signed, tone, aura, TeamName } from './parts';
 
 const whole = (v) => Math.round(v).toLocaleString('en-US');
 
 // One bar a team, one segment a day as wide as its points (category leagues: its games), but never narrower than its number (the stylesheet's
 // min-width; a day of no points is just that number): toned by the day against its projection, plain where the games are still to come. Both
 // bars end at the projected total, so the finish shows who is ahead.
-const Race = ({ days, who, points }) => {
+const Race = ({ days, who, points, go }) => {
   const rows = ['mine', 'theirs'].filter(k => days.some(d => d[k])).map(k => {
     const parts = days.map(d => { const c = d[k]; return points ? { ...c, done: c.got, next: c.left } : { ...c, done: c.games, next: c.left_games }; });
     const sum = (f) => parts.reduce((a, p) => a + f(p), 0);
@@ -15,7 +15,7 @@ const Race = ({ days, who, points }) => {
   const top = Math.max(1, ...rows.map(r => r.total));
   return rows.map(r => (
     <div key={r.k} className="mx-race">
-      <div><span>{r.k === 'mine' ? 'You' : who}</span>
+      <div><TeamName open={go[r.k === 'mine' ? 0 : 1]}>{r.k === 'mine' ? 'You' : who}</TeamName>
         <span>{!points ? `${r.done} of ${r.total} games` : r.done > 0 && <><em className={tone(Math.round(r.over))}>{signed(r.over)}</em> v projected so far</>}</span></div>
       <div className="mx-bar" style={{ width: `${Math.max(0, r.total) / top * 100}%` }}>
         {r.parts.map((p, i) => (p.done > 0 || (points && p.exp > 0)) && (
@@ -29,9 +29,9 @@ const Race = ({ days, who, points }) => {
   ));
 };
 
-const Side = ({ name, value, other, sub, points }) => (
+const Side = ({ name, value, other, sub, points, open }) => (
   <div className="mx-side">
-    <span>{name}</span>
+    <TeamName open={open}>{name}</TeamName>
     <b className={`${other != null && value < other ? 'mx-lo' : ''} ${points && value >= 1000 ? 'mx-wide' : ''}`}>{points || Number.isInteger(value) ? whole(value) : value.toFixed(1)}</b>
     {sub && <small>{sub}</small>}
   </div>
@@ -73,7 +73,7 @@ export const ThisWeek = ({ m, format }) => {
     <section aria-label="This week" className="mx-top" style={a ? {
       backgroundImage: `radial-gradient(${55 + 45 * a}% ${70 + 50 * a}% at 50% 26%, rgb(${colour} / ${0.4 * a}), rgb(${colour} / ${0.1 * a}) 55%, transparent 82%)` } : undefined}>
       <div className="mx-v">
-        <Side name="You" value={m.now[0]} other={m.now[1]} sub={proj(m.projected[0])} points={m.points} />
+        <Side name="You" value={m.now[0]} other={m.now[1]} sub={proj(m.projected[0])} points={m.points} open={m.go[0]} />
         {m.chance != null && (
           <div className="mx-odds">
             <b className={text.length > 3 ? 'mx-long' : ''} style={a ? {
@@ -81,10 +81,10 @@ export const ThisWeek = ({ m, format }) => {
             <small>to win</small>
           </div>
         )}
-        {m.now[1] != null ? <Side name={m.who} value={m.now[1]} other={m.now[0]} sub={proj(m.projected[1])} points={m.points} /> : <div className="mx-side"><span>{m.who}</span></div>}
+        {m.now[1] != null ? <Side name={m.who} value={m.now[1]} other={m.now[0]} sub={proj(m.projected[1])} points={m.points} open={m.go[1]} /> : <div className="mx-side"><TeamName open={m.go[1]}>{m.who}</TeamName></div>}
       </div>
       <Before m={m} />
-      {m.days && <div className="mx-week"><Race days={m.days} who={m.who} points={m.points} /></div>}
+      {m.days && <div className="mx-week"><Race days={m.days} who={m.who} points={m.points} go={m.go} /></div>}
       {m.cats && <Categories cats={m.cats} format={format} />}
       {m.notes?.length > 0 && <p className="mx-note">{m.notes.join(' · ')}</p>}
     </section>
@@ -96,11 +96,11 @@ export const NextWeek = ({ m, stage }) => {
   const [open, setOpen] = useState(false);
   const body = (
     <>
-      <span className="mx-cap">Next week, projected</span>
+      {m.cats ? <button className="mx-cap" aria-expanded={open}>Next week, projected</button> : <span className="mx-cap">Next week, projected</span>}
       <span className="mx-v">
-        <Side name="You" value={m.projected[0]} other={m.projected[1]} points={m.points} />
+        <Side name="You" value={m.projected[0]} other={m.projected[1]} points={m.points} open={m.go[0]} />
         {m.chance != null && <span className="mx-odds"><b>{pctText(m.chance)}</b></span>}
-        {m.projected[1] != null ? <Side name={m.who} value={m.projected[1]} other={m.projected[0]} points={m.points} /> : <span className="mx-side"><span>{m.who}</span></span>}
+        {m.projected[1] != null ? <Side name={m.who} value={m.projected[1]} other={m.projected[0]} points={m.points} open={m.go[1]} /> : <span className="mx-side"><TeamName open={m.go[1]}>{m.who}</TeamName></span>}
       </span>
       <Before m={m} />
       {open && m.cats && <Categories cats={m.cats} quiet />}
@@ -108,7 +108,8 @@ export const NextWeek = ({ m, stage }) => {
   );
   return (
     <section aria-label="Next week" className="mx-top mx-quiet">
-      {m.cats ? <button className="mx-plain" onClick={() => setOpen(!open)} aria-expanded={open}>{body}</button> : body}
+      {/* a tap anywhere opens the categories; the team names are buttons of their own, so the card is not one */}
+      {m.cats ? <div className="mx-plain" onClick={() => setOpen(!open)}>{body}</div> : body}
       {stage && (
         <div className="mx-key">
           {stage.after && <span>Week {stage.after.week} v {stage.after.who} <b>{pctText(stage.after.chance)}</b></span>}

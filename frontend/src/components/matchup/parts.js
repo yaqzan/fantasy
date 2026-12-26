@@ -69,3 +69,8 @@ export const Strip = ({ days, plays, split, blue, values }) => (
     ))}
   </span>
 );
+
+// A team's name as the way to its roster on Standings (owner, 2026-12-26); plain words when no team is behind it (league average).
+export const TeamName = ({ open, children }) => (open
+  ? <button className="mx-team" onClick={(e) => { e.stopPropagation(); open(); }}>{children}</button>
+  : <span>{children}</span>);

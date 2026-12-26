@@ -33,7 +33,7 @@ touch icons and shows a letter instead. `public/manifest.json` must exist: a mis
 ## Pull down to sync
 
 `PullToSync.js` (touch, every tab; owner 2026-12-26: "drag down to refresh but not super easily accessible"): one finger starting with the page
-at its very top, 220 px down, held there 0.7 s, then let go. Nothing shows before 90 px; a sheet, menu or scrolled list keeps its own drag. Runs
+at its very top, 220 px down, held there 0.3 s (owner 2026-12-26: 0.7 s was too long), then let go. Nothing shows before 90 px; a sheet, menu or scrolled list keeps its own drag. Runs
 `POST /api/roster-sync/league` (ops.md): my roster (~2 s), then the whole league behind it. The page updates after each: Matchup and Standings in
 place, Tonight and Trades start over after the first only. "Only your roster synced" = the league part failed or took over 3 minutes.
 
@@ -109,9 +109,9 @@ tonight's list, in either sort (owner, 2026-12-25: "4th best fantasy player" mat
 has `trade_finder` (Courtside, points), a "not built for this league yet" note elsewhere until it is built out.
 
 **Standings** (`Standings.js`): one ranked table: pinned
-team cell (rank chip, name, owner, starters' OVR), each category a filled chip (value over rank; green near the top,
+team cell (rank chip, name, owner, starters' OVR in category leagues), each category a filled chip (value over rank; green near the top,
 red near the bottom, grey mid-pack, the Matchup chip family). Tap a row: that team's roster opens under it (slot,
-OVR, injury pill, x = take him off, confirmed; Edit team). My roster starts open. Tap a category header to rank by
+OVR; points leagues FPTS a game and the Players tab's # instead, both in the stats picked above, owner 2026-12-26; injury pill, x = take him off, confirmed; Edit team). My roster starts open. Tap a category header to rank by
 it (playoff / guillotine lines only show in the overall order). Teams the ranking leaves out (eliminated) list last,
 dimmed. Add/edit/delete/eliminate: `TeamEditModal.js`; "+ Add team" sits under the table (syncs normally make teams).
 
@@ -142,6 +142,8 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
   Unplayed = "~27", grey. My pickups are blue. Box scores: `/api/daily-leaders`, refetched when due.
 - **Roster:** a row a player, lock = never drop (stored on this machine; on the public site, which can't write, a what-if for the visit), what happens to him,
   ten nights ahead (wide screens print each night's points). Free-agent search at the end.
+- **A team's name (You / the opponent) opens Standings** with that roster alone open, scrolled to (`TeamName`, `App.openTeam`; owner 2026-12-26); plain text
+  against the league average. The next-week card is a `div` so the names inside it can be buttons.
 - Full names everywhere; opponents by the manager's name when the platform gives one. Roboto on this page (owner, 2026-12-25), Inter elsewhere.
 - **Week shown:** the current week until 11 pm on its last day, then the next (`defaultWeekStart`), whatever claims are left; a picked week lasts for the
   visit, never stored.

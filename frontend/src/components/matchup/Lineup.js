@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { getDailyLeaders } from '../../services/api';
 import { nbaAbbr } from '../DailyLeaders';
 import { PlayerName } from '../PlayerCard';
-import { aura, clockTime, dayLong, dayShort, plainName, signed, teamStyle, tone } from './parts';
+import { aura, clockTime, dayLong, dayShort, plainName, signed, teamStyle, tone, TeamName } from './parts';
 
 const NIGHT_SD = 13;   // FPTS one game lands from its projection: 12.9 over 4,319 games of 18+ FPTS players, 2026-27 to Dec 25
 
@@ -63,13 +63,13 @@ const Player = ({ q, points, isNew }) => (
   </div>
 );
 
-const Total = ({ who, list, projected, points, ahead }) => {
+const Total = ({ who, open, list, projected, points, ahead }) => {
   const done = list.filter(q => q.line), over = done.reduce((a, q) => a + (q.over || 0), 0), final = done.some(q => q.over != null);
   const coming = list.reduce((a, q) => a + (points ? q.pts * q.left : q.left > 0 && !q.line ? 1 : 0), 0);
-  if (ahead) return <div><span>{who}</span><b>{points ? Math.round(projected) : list.length}</b><small>{points ? 'projected' : 'playing'}</small></div>;
+  if (ahead) return <div><TeamName open={open}>{who}</TeamName><b>{points ? Math.round(projected) : list.length}</b><small>{points ? 'projected' : 'playing'}</small></div>;
   return (
     <div>
-      <span>{who}</span>
+      <TeamName open={open}>{who}</TeamName>
       <b>{points ? Math.round(done.reduce((a, q) => a + q.line.value, 0)) : done.length}</b>
       <small style={points && final ? aura(over / NIGHT_SD / Math.sqrt(done.length)) : undefined}>{!points ? 'played' : final ? `${signed(over)} v projected` : 'scored'}</small>
       <small>{coming > 0 ? `${points ? '~' : ''}${Math.round(coming)} to come` : 'all done'}</small>
@@ -78,7 +78,7 @@ const Total = ({ who, list, projected, points, ahead }) => {
 };
 
 // A night by NBA game: what is on, what is next, what is over, each side's players under their game.
-export const Night = ({ night, who, points, today, slots, isNew }) => {
+export const Night = ({ night, who, go = [], points, today, slots, isNew }) => {
   const live = night.date <= today;
   const board = useBoxScores(night.date, live);
   const lines = new Map((board?.players || []).filter(l => !l.dnp).map(l => [l.player_id ?? plainName(l.name), l]));
@@ -106,8 +106,8 @@ export const Night = ({ night, who, points, today, slots, isNew }) => {
   return (
     <>
       <div className="mx-totals">
-        <Total who="You" list={mine} projected={night.points?.[0]} points={points} ahead={!live} />
-        {night.theirs && <Total who={who} list={theirs} projected={night.points?.[1]} points={points} ahead={!live} />}
+        <Total who="You" open={go[0]} list={mine} projected={night.points?.[0]} points={points} ahead={!live} />
+        {night.theirs && <Total who={who} open={go[1]} list={theirs} projected={night.points?.[1]} points={points} ahead={!live} />}
       </div>
       <div className="mx-games">
         {ids.map(({ id, g }) => {

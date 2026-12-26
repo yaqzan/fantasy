@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { getTeamStandings, getTeamRosters, undraftPlayer, errorMessage } from '../services/api';
 import useLeagueViewState, { statOptions, validStat } from '../useLeagueViewState';
 import { selectClass, shortDate } from '../weeks';
@@ -9,7 +9,9 @@ import TeamEditModal from './TeamEditModal';
 // Standings (owner, 2026-12-08: Team Standings and the Fantasy Teams panel / phone Teams tab as one page; 2026-12-09:
 // its own tab, Trades beside it). Every team ranked by roster strength (a power ranking, not the real standings),
 // its category ranks as filled chips in the row (green near the top, red near the bottom, grey mid-pack), and a tap on
-// the row opens that team's roster in place. Tap a category header to rank by it.
+// the row opens that team's roster in place. Tap a category header to rank by it. A roster lists OVR;
+// in a points league each player's FPTS a game and rank in the stats picked above (owner, 2026-12-26). `focus`: the team
+// (abbreviation) tapped on Matchup, opened alone and scrolled to.
 
 // A rank as a chip tone, by where it sits in the league: same green/red/grey family as the Matchup chips.
 const rankTone = (rank, n) => {
@@ -28,12 +30,12 @@ const formatValue = (value, meta, category) => {
   return value.toFixed(1);
 };
 
-const Roster = ({ roster, rosterSize, hasSlots, onEdit, onRemove }) => {
+const Roster = ({ roster, rosterSize, hasSlots, points, onEdit, onRemove }) => {
   const players = roster?.players || [];
   return (
     <div className="sticky left-0 w-[calc(100vw-1rem)] sm:w-auto sm:max-w-[calc(100vw-3rem)] px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400 mb-2">
-        {roster && <span title="The starters' average OVR (50 = an average drafted player)">Starters OVR <span className="font-semibold text-gray-200">{roster.score}</span></span>}
+        {roster && !points && <span title="The starters' average OVR (50 = an average drafted player)">Starters OVR <span className="font-semibold text-gray-200">{roster.score}</span></span>}
         <span className={players.length > rosterSize ? 'text-red-400' : ''} title={`Roster spots used (the league has ${rosterSize})`}>{players.length}/{rosterSize} players</span>
         {hasSlots && roster?.open_slots?.length > 0 && <span className="text-red-400" title="Starting slots no healthy player on this roster can fill">no {roster.open_slots.join(' ')}</span>}
         <button onClick={onEdit} className="ml-auto px-2 py-0.5 rounded border border-gray-600 text-gray-300 hover:text-white hover:border-gray-400">Edit team</button>
@@ -42,12 +44,15 @@ const Roster = ({ roster, rosterSize, hasSlots, onEdit, onRemove }) => {
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-1">
           {players.map(p => (
             <div key={p.player_name} className="group flex items-center gap-2 text-sm min-w-0">
-              <span className={`w-7 shrink-0 text-right tabular-nums font-semibold ${ovrTone(p.z_score)}`}>{p.z_score || '-'}</span>
+              {points
+                ? <span className={`w-9 shrink-0 text-right tabular-nums font-semibold ${ovrTone(p.z_score)}`} title="Fantasy points a game">{p.fpts?.toFixed(1) ?? '-'}</span>
+                : <span className={`w-7 shrink-0 text-right tabular-nums font-semibold ${ovrTone(p.z_score)}`}>{p.z_score || '-'}</span>}
               {hasSlots && <span className="w-8 shrink-0 text-[10px] text-gray-500" title="Starting slot">{p.slot || 'BN'}</span>}
               <PlayerName name={p.player_name} className="truncate text-gray-200" />
               {p.is_injured && <span className="shrink-0 px-1 rounded-full text-[10px] font-semibold bg-red-600 text-white">O</span>}
+              {points && <span className="ml-auto shrink-0 text-[11px] tabular-nums text-gray-500" title="Rank among all players">{p.rank ? `#${p.rank}` : ''}</span>}
               <button onClick={() => onRemove(p.player_name)} title="Take him off this roster"
-                      className="ml-auto shrink-0 px-1 text-gray-500 hover:text-red-400 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-50">
+                      className={`${points ? '' : 'ml-auto '}shrink-0 px-1 text-gray-500 hover:text-red-400 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-50`}>
                 &times;
               </button>
             </div>
@@ -58,7 +63,7 @@ const Roster = ({ roster, rosterSize, hasSlots, onEdit, onRemove }) => {
   );
 };
 
-const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
+const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
   const caps = config?.capabilities || {};
   const points = caps.scoring === 'points';
   const hasSlots = Boolean(caps.positions?.length);
@@ -70,7 +75,10 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
   const [rosters, setRosters] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(() => new Set(teams.filter(t => t.abbreviation === config?.MY_TEAM_ABV).map(t => t.id)));
+  const [open, setOpen] = useState(() => new Set(teams.filter(t => t.abbreviation === (focus || config?.MY_TEAM_ABV)).map(t => t.id)));
+  const focusRow = useRef(null);
+  const scrolled = useRef(false);
+  const focusRef = (t) => (focus && t.abbreviation === focus ? focusRow : undefined);
   const [sortKey, setSortKey] = useState(null);   // a category to rank by; null = overall
   const [editing, setEditing] = useState(undefined);   // undefined = closed, null = new team, else the team
 
@@ -86,13 +94,19 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [view.statType, view.healthy, view.view, teamKey, refreshTrigger]);
+  const rosterStat = points ? view.statType : undefined;   // only a points league's rosters follow the stats picked
   useEffect(() => {
     if (!teams.length) return undefined;
     let cancelled = false;
-    getTeamRosters().then(d => { if (!cancelled) setRosters(d.teams || {}); }).catch(e => console.error('Error loading rosters:', e));
+    getTeamRosters(rosterStat).then(d => { if (!cancelled) setRosters(d.teams || {}); }).catch(e => console.error('Error loading rosters:', e));
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [teamKey, refreshTrigger]);
+  }, [teamKey, refreshTrigger, rosterStat]);
+  useEffect(() => {   // once the roster under it is there, so the page is tall enough to bring the row to the top
+    if (scrolled.current || !standings || !rosters || !focusRow.current) return;
+    scrolled.current = true;
+    focusRow.current.scrollIntoView({ block: 'start' });
+  }, [standings, rosters]);
 
   const toggle = (id) => setOpen(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const remove = async (name, team) => {
@@ -131,14 +145,14 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
   );
   const subLine = (t, r) => [
     t.owner_name && t.owner_name !== t.name ? t.owner_name : null,
-    rosters?.[t.id] ? `OVR ${rosters[t.id].score}` : null,
+    rosters?.[t.id] && !points ? `OVR ${rosters[t.id].score}` : null,
     r && !points ? `rank sum ${r.total_rank_sum}` : null,
     view.view === 'week' && r ? `${r.games} games` : null,
   ].filter(Boolean).join(' · ');
   const rosterRow = (t) => open.has(t.id) && (
     <tr key={`${t.id}-roster`} className="bg-gray-900/40">
       <td colSpan={cols} className="p-0">
-        <Roster roster={rosters?.[t.id]} rosterSize={rosterSize} hasSlots={hasSlots}
+        <Roster roster={rosters?.[t.id]} rosterSize={rosterSize} hasSlots={hasSlots} points={points}
                 onEdit={() => setEditing(t)} onRemove={(name) => remove(name, t)} />
       </td>
     </tr>
@@ -197,7 +211,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
                 const chopped = !sortKey && r.cut;
                 return (
                   <React.Fragment key={t.id}>
-                    <tr onClick={() => toggle(t.id)}
+                    <tr ref={focusRef(t)} onClick={() => toggle(t.id)}
                         className={`cursor-pointer hover:bg-gray-700/40 ${mine(t) ? 'bg-row-mine' : ''} ${chopped ? 'bg-red-900/20' : ''} ${i === playoffTeams - 1 ? 'border-b-2 border-b-green-500' : ''}`}>
                       {teamCell(t, sortKey ? r.category_rankings[sortKey] : i + 1, subLine(t, r), chopped ? 'border-l-4 border-red-500' : '')}
                       <td className="px-2 py-1.5 text-center text-xs sm:text-sm tabular-nums whitespace-nowrap text-gray-200">
@@ -224,7 +238,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger }) => {
               })}
               {out.map(t => (
                 <React.Fragment key={t.id}>
-                  <tr onClick={() => toggle(t.id)} className="cursor-pointer opacity-50 hover:opacity-80">
+                  <tr ref={focusRef(t)} onClick={() => toggle(t.id)} className="cursor-pointer opacity-50 hover:opacity-80">
                     {teamCell(t, null, t.eliminated_stage ? `Out after stage ${t.eliminated_stage}` : 'Not ranked')}
                     <td colSpan={categories.length + 1} />
                   </tr>

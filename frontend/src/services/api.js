@@ -158,8 +158,9 @@ export const undraftPlayer = async (playerName) => {
   return response.data;
 };
 
-// Every team's roster in the current league, with each starter's slot and the starters' average OVR.
-export const getTeamRosters = async () => (await api.get('/team-rosters')).data;
+// Every team's roster in the current league, with each starter's slot and the starters' average OVR. statType: the
+// stats a points league's FPTS a game and ranks come from.
+export const getTeamRosters = async (statType) => (await api.get('/team-rosters', { params: { stat_type: statType } })).data;
 
 export const calculateCustomZScores = async (puntCategories, statType = 'projected') => {
   const response = await api.post('/calculate-zscores', {
