@@ -142,7 +142,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
 - **Keep value (2026-11-04, `keep_values`):** before it, a player with no games left looked worthless, so plans sold
   roster quality for one-game streams (Jalen Green, ROS rank 77, dropped on the week's last day: the old objective
   was an exact tie between dropping him and a streamer). keep = max(his FPTS/g - replacement, 0) x the games he is
-  expected to play in the next 2 fantasy weeks, weighted `KEEP_WEEK_WEIGHTS` 1 / 0.5 x each week's stakes (below) (a 2-week matchup counts its first week only; league schedule; chance per game = `role_minutes`
+  expected to play in the next 4 fantasy weeks, weighted `KEEP_WEEK_WEIGHTS` 1 / .5 / .35 / .25 x each week's stakes (below) (a 2-week matchup counts its first week only; league schedule; chance per game = `role_minutes`
   Season.p_out: ESPN return date, Yahoo status, streak; a game he misses costs nothing, he sits in IL). Replacement =
   the `claims_per_week`-th best healthy free agent's FPTS/g; in a league with positional slots only among free agents who
   fill one of his non-UTIL slots (owner 2026-11-22: it dropped Turner, C only, over Green, a wing, while the wire's 5th-best C was 20.5 vs
@@ -159,9 +159,17 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   free agents +28 (CI -5..+52), streaming unhurt. A bare tie-break (of two zero-value drops, drop the worse player)
   already earns +23..+26 of it; the keep value still beats that (-32 for the tie-break, CI -56..-6). Top-100 drops
   3.98 -> 0.63 per trial, adds unchanged (15). Weights 1/1 vs the shipped 1/0.5: no measurable difference (the first
-  sim said 1/1 by +10, CI 1..20; the review's sim +5, not significant); 0.5/0.25 worse, a third week no better,
+  sim said 1/1 by +10, CI 1..20; the review's sim +5, not significant); 0.5/0.25 worse, a third week (weighted 1/1/1, see "Four keep weeks") no better,
   replacement = the best free agent worse. A flat `max(fpg - repl, 0) x 7` keeps 90-96% of the gain (3-11 FPTS behind,
   not significant) but cannot see return dates, which no sim can test.
+- **Four keep weeks, not two (owner 2026-12-25:** a stash is an investment; DiVincenzo back from injury lost to two
+  one-week streamers). `.horizon/keep-value/driver/horizon.py --summary`: the keep sim scored over 6 weeks, 420 paired
+  trials, 2023-26; a 10-team positionless league (not run at Courtside's 14, where the keep gain itself was far smaller),
+  no stakes, no return dates. 1/.5/.35/.25 against 1/.5, 90% CI over 6-week blocks: +28 FPTS in 6 weeks, +0.3% (+8..+47;
+  by season +3 / +48 / +32); +63 counting 14 more days with no moves (+39..+90; that score flatters a deeper roster). It
+  gives up 7 in the first week and changes a first-week drop for 37% of teams. 1/.5/.35 alone: +8 (-13..+28) (the
+  2026-11-04 third week was weighted 1/1/1). Cost: the MILP is unchanged; the stakes read two more matchups, plan
+  2.7 -> 4.3 s. It does not settle every stash: with stakes on, the DiVincenzo plan won by 2.2 (`plan_hold.MARGIN` 2).
 - **Next week plan card (owner 2026-11-08):** the page shows a second `WeekPlan` under the first (`LineupOptimizer.js`, the week after
   the one selected; `/api/plan?after=previous`): it continues from the roster THIS week's plan ends with (`claim_planner.end_state`;
   Yahoo's stored lineups are not read then, `stored_source='continued'`; the DB's free agents never overwrite its pickups: they

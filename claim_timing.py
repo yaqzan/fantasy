@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-LONG_DAYS = 14   # the two weeks past this one that a pickup's keep value counts
+LONG_DAYS = 14   # a teammate back within two weeks makes the bigger role a short fill-in
 
 
 def absent(surge):

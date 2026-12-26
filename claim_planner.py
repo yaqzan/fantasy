@@ -224,7 +224,7 @@ def select_pool(inst, mult=1.0):
     return chosen
 
 
-KEEP_WEEK_WEIGHTS = (1.0, 0.5)   # the next two fantasy weeks' games count this much (owner's choice: the 1/1 vs 1/0.5 difference is within noise)
+KEEP_WEEK_WEIGHTS = (1.0, 0.5, 0.35, 0.25)   # the next four fantasy weeks' games count this much (owner 2026-12-25: a stash is an investment)
 AVG_WEEK_GAMES = 3.5      # NBA games per team-week (82 over ~23.5 weeks): a week whose schedule is not stored yet
 
 
@@ -249,7 +249,7 @@ def keep_weeks(lg, week_start):
 
 def keep_values(lg, week, suffix, names, notes, weights=None):
     """{name: keep}: what holding each of `names` past this week is worth, in the plan's units (FPTS): keep_of over
-    his team's games in the next two fantasy weeks (weighted KEEP_WEEK_WEIGHTS) (league schedule). The chance he plays a game is
+    his team's games in the next four fantasy weeks (weighted KEEP_WEEK_WEIGHTS) (league schedule). The chance he plays a game is
     role_minutes Season.p_out's (ESPN return dates, Yahoo's status, his absence streak; k = team games from today).
     Replacement = the claims_per_week-th best healthy free agent's FPTS per game (the worst of one week's claims), among
     the free agents who fill one of his slots when the league has positional slots.
@@ -993,7 +993,7 @@ def score_judge(inst: Instance, plan: Plan, week, rules=True):
 
 ASSUMPTIONS = [
     'Adds use the week\'s claims; drops and IL moves are free.',
-    'A player is worth his next two weeks too (keep: his FPTS per game above a free agent you could claim '
+    'A player is worth his next four weeks too, later ones less (keep: his FPTS per game above a free agent you could claim '
     'instead who fills one of his positions, x the games he should play): a drop gives it up, an add gains it. '
     'A week whose matchup is closer than this one counts more (up to 4x), a decided one less.',
     'A dropped player cannot be added by anyone for {drop_days} days.',
@@ -1249,7 +1249,7 @@ def week_plan(lg, timeframe=None, week_start=None, week_end=None, opponent=None,
         'now': {'win_chance': round(real['now'][1], 4), 'points': round(real['now'][0], 1)},
         'plan': {'win_chance': round(real['plan'][1], 4), 'points': round(real['plan'][0], 1),
                  'model_points': round(plan.model_fpts, 1),
-                 # next-2-weeks value of the week-end roster minus today's (keep_values; negative = the plan sells future value)
+                 # next-4-weeks value of the week-end roster minus today's (keep_values; negative = the plan sells future value)
                  'keep_total': round(plan.meta['keep_end'] - sum(d.keep for d in inst.players.values() if d.owned), 1)},
         'opponent_points': round(real['opponent_points'], 1),
         # the keep weeks' matchups and how much a point there counted against one this week (ratio; 1 = the default)
@@ -1345,7 +1345,7 @@ def main(league=None, timeframe=None):
         txt = '  '.join(f"{sym[x['type']]}{x['player']} ({x['note']}{when(x.get('timing'))})" for x in d['transactions']) or '.'
         print(f"{d['date'][5:]} {'FROZEN' if d['frozen'] else '      '} {txt}")
     print(f"now {out['now']['points']:.0f} FPTS, {out['now']['win_chance']:.1%} -> plan {out['plan']['points']:.0f} "
-          f"FPTS, {out['plan']['win_chance']:.1%}; next 2 weeks {out['plan']['keep_total']:+.0f} FPTS of keep value  "
+          f"FPTS, {out['plan']['win_chance']:.1%}; next 4 weeks {out['plan']['keep_total']:+.0f} FPTS of keep value  "
           f"({out['solver']['solves']} solves, {out['solver']['seconds']} s)")
     for w in out['warnings']:
         print('!', w)
