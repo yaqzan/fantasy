@@ -339,7 +339,8 @@ def warm():
                         card = (plan.get('cards') or {}).get(when[0][1]) or card
                         for w in (plan.get('weeks') or [])[2:]:   # the page shows every matchup left in the stage
                             _get('/analyze', lg.id, [('week_start', w['start'])])
-                    for c in (card.get('claims') or [])[:1]:
+                    claims = card.get('claims') or []   # the top pick, and in a race the first free agent
+                    for c in {c['add']: c for c in claims[:1] + [c for c in claims if not c.get('on_waivers')][:1]}.values():
                         drop = c['drops'][0]['drop'] if c['drops'] else None
                         _get('/analyze', lg.id, when + [('add', c['add'])] + ([('drop', drop)] if drop else []) + [('day', c['date'])])
                 print(f'page cache: warmed {lg.id} in {time.time() - t0:.0f} s', flush=True)

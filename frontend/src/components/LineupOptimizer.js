@@ -144,14 +144,14 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const resets = card?.resets ? Date.parse(card.resets) : null;
   const raceOn = !!resets && now.getTime() >= resets - 2 * DAY_MS && now.getTime() < resets + DAY_MS;
   // in the race, a player still on waivers at the reset is out: he takes a bid, not a midnight grab
-  const claims = (card?.claims || []).filter(c => !(raceOn && c.on_waivers)).map(c => ({ ...c, drops: c.drops.filter(d => !kept.includes(d.drop)) }));
+  const claims = (card?.claims || []).filter(c => !(raceOn && c.on_waivers)).slice(0, 5).map(c => ({ ...c, drops: c.drops.filter(d => !kept.includes(d.drop)) }));
   const base = card?.win_chance;
   const claimOf = (c) => c?.drops[0] && { add: c.add, date: c.date, due: c.due, by: c.by, ...c.drops[0], instead: c.drops[1] };
   const picked = claims.find(c => c.add === candidate);
   const best = claimOf(picked || claims[0]);
   // A guillotine stage's first week: no pick until the cut teams' players have been bid on.
   const holding = !!card?.hold && now.getTime() < Date.parse(card.hold);
-  const claim = !holding && best && (picked || planned || best.win_chance > base + 0.001) ? best : null;
+  const claim = !holding && best && (picked || (planned && best.add === card.claims[0].add) || best.win_chance > base + 0.001) ? best : null;
   const racing = !!claim && raceOn;
   const backup = racing ? claims.find(c => c.add !== claim.add)?.add : null;
   const claimKey = claim && `${claim.add}|${claim.drop}|${claim.date}`;
