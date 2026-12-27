@@ -12,7 +12,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 ## Commands
 
 - `C:\Development\server.ps1 start|status|logs -Service fantasy` - api + tunnel (`fantasy-api`, `fantasy-tunnel`)
-- `ops\windows\build-frontend.ps1` - deploy a frontend change (builds into `build-next`, swaps on success; Flask serves `frontend/build`, live on reload)
+- `ops\windows\build-frontend.ps1` - deploy a frontend change (builds into `build-next`, swaps on success; Flask serves `frontend/build`, live on reload; ships the whole working tree, other sessions' edits too: `BUILD_PATH=<temp dir>` npm build to check without deploying)
 - `py -3.11 -m pytest -q` - the tests (also workbench `run_gates`; never make `npm run build` a gate, it deploys)
 - `python init_db.py` - create/upgrade the database + tables (safe to re-run, additive only)
 - `python pull_api_data.py [--season 2025-26 --force]` - schedule, standings, rosters, stats, techs (in season it runs itself after each night; ESPN folds each final game in first: ops.md)
