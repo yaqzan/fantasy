@@ -28,7 +28,10 @@ def test_undo_gives_back_the_auction_prices():
 
 def test_only_an_emptied_bottom_team_is_cut_and_undo_sticks(monkeypatch):
     """An elimination releases a whole roster and stops its sync, so it takes both signs (empty on Fantrax and bottom of
-    the stage), and a team whose elimination was undone is never cut again."""
+    the stage), and a team whose elimination was undone is never cut again. An emptied team that isn't bottom is pushed
+    to the owner instead, while the stage still owes a cut."""
+    pushed = []
+    monkeypatch.setattr('pharos.incident', lambda key, problems, **kw: pushed.append(sorted(problems)))
     settings = {'elimination': {'stage_weeks': [1, 1], 'per_stage': 1},
                 'schedule': [['2026-01-05', ''], ['2026-01-12', '']], 'num_teams': 3}
     db = SqliteDatabase(':memory:')
@@ -46,9 +49,9 @@ def test_only_an_emptied_bottom_team_is_cut_and_undo_sticks(monkeypatch):
         run(set())                  # bottom, but still holds players
         run({2})                    # empty, but not bottom
         run({1}, date(2026, 1, 11))     # the stage's last day
-        assert cut == []
+        assert cut == [] and pushed == [[], ['t2']]
         run({1, 2, 3})
-        assert cut == [(1, 1)]
+        assert cut == [(1, 1)] and pushed[-1] == []     # the stage's one cut is made: nothing to report
         teams[0].restored_stage = 1
         run({1})
-        assert cut == [(1, 1)]
+        assert cut == [(1, 1)] and pushed[-1] == []

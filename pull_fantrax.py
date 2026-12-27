@@ -596,7 +596,8 @@ def eliminate_cut_teams(league, teams, empty, today, apply):
     doing it by hand (owner, 2026-12-27). Cut = Fantrax shows the roster with nobody on it (`empty`, team ids) AND, on
     the record of the last stage to end (wins + ties/2, then category points), the team is no worse off than the
     `per_stage`'th worst is: an empty answer alone never cuts a team, and a tie goes to whom the commissioner emptied.
-    A team whose elimination was undone is left alone."""
+    A team whose elimination was undone is left alone. While the stage still owes a cut, an emptied team that fails the
+    record test is pushed to the owner (--apply)."""
     from fantasy_database import MatchupResult
     stages, weeks = league.stage_weeks, league.weeks()
     per_stage = league.settings['elimination']['per_stage']
@@ -620,10 +621,22 @@ def eliminate_cut_teams(league, teams, empty, today, apply):
     line = sorted(standing.values())[per_stage - 1]
     cut = sorted((t for t in teams if t.id in empty and not t.eliminated_stage and t.restored_stage != stage
                   and standing[t.id] <= line), key=lambda t: standing[t.id])
-    for team in cut[:max(per_stage - sum(t.eliminated_stage == stage for t in teams), 0)]:
+    owed = per_stage - sum(t.eliminated_stage == stage for t in teams)
+    cut = cut[:max(owed, 0)]
+    for team in cut:
         print(f'  {team.abv} ({team.name}): cut after stage {stage} (nobody left on Fantrax), eliminated')
         if apply:
             eliminate_team(team, stage)
+    if not apply:
+        return
+    strays = [t for t in teams if owed > len(cut) and t.id in empty and t not in cut and not t.eliminated_stage
+              and t.restored_stage != stage]
+    try:    # called with nothing wrong too: that is how Pharos learns it cleared. A push never breaks the sync.
+        import pharos
+        pharos.incident(f'cut-{league.id}', {t.name: f'empty on Fantrax, not bottom {per_stage} here' for t in strays},
+                        source='fantasy', noun='cut check')
+    except Exception as e:
+        print(f'  cut check: pharos: {e}')
 
 
 def waiver_date(tooltip, today):
