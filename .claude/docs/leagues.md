@@ -303,7 +303,8 @@ stats) is shared by all leagues.
   the next hourly run releases the players and the bid targets have them. Never on the standings alone (a tiebreak guess), never on an
   empty answer alone. Undo (Edit team) sets `restored_stage`: the sync won't cut that team for that stage again.
   While the stage still owes a cut, an emptied team that isn't bottom is pushed to the owner (Pharos incident
-  `cut-<league>`: once, a reminder every 12 h, an all-clear when fixed).
+  `cut-<league>`: once, a reminder every 12 h, an all-clear when fixed). Left as is: a cut team that claims a player
+  before any run saw it empty is neither cut nor pushed (cut it by hand).
   Yahoo leagues: by hand. The sync skips eliminated teams so it never gives them players back, and `pull_fantrax.py schedule` stores a cut team as no opponent for weeks after its cut stage (the field is the opponent; earlier weeks keep it) (2026-12-08: four cut Guillotine teams were never eliminated and stayed ranked). Eliminated teams drop out of the League standings
   and of the league-average opponent; Standings marks the bottom `per_stage` rows by the real stage record
   ("Records": wins + ties/2, then the stage's FPTS / category points, then the power ranking; the stage plan reads the
