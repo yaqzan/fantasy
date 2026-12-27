@@ -16,7 +16,8 @@
 - rosters: print Fantrax transactions not seen before, then make each team's roster exactly
   Fantrax's (teams by Fantrax team id; a kept or traded player keeps his draft price), and sync the
   waiver rules, who is on waivers until when, each team's claim budget left, every winning bid (leagues.md "Waivers and
-  FAAB") and each finished week's matchup result (`matchup_results`, leagues.md "Records"). No --league
+  FAAB") and each finished week's matchup result (`matchup_results`, leagues.md "Records"), and eliminate the teams a
+  guillotine's commissioner has just cut (leagues.md "Guillotine leagues"). No --league
   = every Fantrax league with a platform_league_id. The "Fantasy Fantrax Rosters" task runs it
   hourly with --apply (ops/windows/install-fantrax-task.ps1).
 
@@ -41,6 +42,7 @@ import requests
 
 import pulls
 from fantasy_database import DB, FantasyTeam, FantasyTeamPlayer, Player, PlayerSeason
+from fantasy_team_helper import eliminate_team
 from leagues import list_leagues, sync_rules
 from projections import name_index, norm_name, season_label, store
 
@@ -589,6 +591,41 @@ def sync_results(s, fantrax_league_id, league, teams, apply):
             MatchupResult.delete().where(MatchupResult.id.in_([r.id for r in stale])).execute()
 
 
+def eliminate_cut_teams(league, teams, empty, today, apply):
+    """Guillotine: mark the teams the commissioner has just cut, so their players show as bid targets without anyone
+    doing it by hand (owner, 2026-12-27). Cut = Fantrax shows the roster with nobody on it (`empty`, team ids) AND, on
+    the record of the last stage to end (wins + ties/2, then category points), the team is no worse off than the
+    `per_stage`'th worst is: an empty answer alone never cuts a team, and a tie goes to whom the commissioner emptied.
+    A team whose elimination was undone is left alone."""
+    from fantasy_database import MatchupResult
+    stages, weeks = league.stage_weeks, league.weeks()
+    per_stage = league.settings['elimination']['per_stage']
+    if not per_stage or len(weeks) < sum(stages):
+        return
+    ended = [k for k in range(1, len(stages)) if weeks[sum(stages[:k]) - 1]['end'] < today.isoformat()]
+    if not ended:
+        return
+    stage = ended[-1]
+    record = {t.id: [0, 0, 0] for t in teams if (t.eliminated_stage or stage) >= stage}   # [wins, points, weeks]
+    for r in MatchupResult.select().where((MatchupResult.league == league.id) & MatchupResult.week.between(
+            sum(stages[:stage - 1]) + 1, sum(stages[:stage]))):
+        if r.team_id in record:
+            row = record[r.team_id]
+            row[0] += r.w + r.t / 2
+            row[1] += r.score or 0
+            row[2] += 1
+    if any(row[2] < stages[stage - 1] for row in record.values()):
+        return      # the stage's last results aren't in yet
+    standing = {tid: (wins, points) for tid, (wins, points, _) in record.items()}
+    line = sorted(standing.values())[per_stage - 1]
+    cut = sorted((t for t in teams if t.id in empty and not t.eliminated_stage and t.restored_stage != stage
+                  and standing[t.id] <= line), key=lambda t: standing[t.id])
+    for team in cut[:max(per_stage - sum(t.eliminated_stage == stage for t in teams), 0)]:
+        print(f'  {team.abv} ({team.name}): cut after stage {stage} (nobody left on Fantrax), eliminated')
+        if apply:
+            eliminate_team(team, stage)
+
+
 def waiver_date(tooltip, today):
     """The day a player clears, from his status tooltip "Waiver Wire - Off Mon Dec 28, 3:00 PM EST" (no year: the
     coming one). Raises on anything else: a waiver player must never be stored as a free agent."""
@@ -661,7 +698,7 @@ def sync_rosters(fantrax_league_id, apply):
     index = name_index()
     players = {p.id: p for p in Player.select(Player.id, Player.name)}
     held = {f.player_id_id: f for f in FantasyTeamPlayer.select().where(FantasyTeamPlayer.fantasy_team_id.in_(team_ids))}
-    unmatched, changes = set(), 0
+    unmatched, changes, empty = set(), 0, set()
     for team in teams:
         if not team.platform_team_id:
             print(f'  {team.abv}: no Fantrax team id, skipped (pull_fantrax.py teams links it)')
@@ -673,14 +710,16 @@ def sync_rosters(fantrax_league_id, apply):
             team.faab_balance = claim_budget(data)
             team.save()
         want = {}
-        for table in data['tables']:
-            for row in table['rows']:
-                if row.get('scorer'):       # empty slots have none
-                    pid = index.get(norm_name(row['scorer']['name']))
-                    if pid in players:
-                        want[pid] = players[pid]
-                    else:
-                        unmatched.add(row['scorer']['name'])
+        slots = [row for table in data['tables'] for row in table['rows']]
+        if slots and not any(row.get('scorer') for row in slots):
+            empty.add(team.id)      # every slot open: what a cut team looks like
+        for row in slots:
+            if row.get('scorer'):       # empty slots have none
+                pid = index.get(norm_name(row['scorer']['name']))
+                if pid in players:
+                    want[pid] = players[pid]
+                else:
+                    unmatched.add(row['scorer']['name'])
         if not want:        # an empty answer never wipes a roster
             print(f'  {team.abv}: Fantrax returned no players, skipped')
             continue
@@ -710,6 +749,9 @@ def sync_rosters(fantrax_league_id, apply):
                                 'team_name': tx['team'] or ''} for tx in log if tx['day'] for name, bid in tx['bids']],
                       lambda n: players.get(index.get(norm_name(n))), apply)
     sync_results(s, fantrax_league_id, league, teams, apply)
+    if league.is_guillotine:
+        from datetime import date
+        eliminate_cut_teams(league, teams, empty, date.today(), apply)
     sync_waivers(s, fantrax_league_id, league, index, players, apply)
     if apply:
         seen[fantrax_league_id] = [tx['id'] for tx in log]

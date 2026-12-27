@@ -73,6 +73,8 @@ def upgrade_schema(DB):
         ops.append(migrator.add_column('players', 'team_pending', CharField(max_length=255, null=True)))
     if 'released_roster' not in team_cols:
         ops.append(migrator.add_column('fantasy_teams', 'released_roster', TextField(null=True)))
+    if 'restored_stage' not in team_cols:
+        ops.append(migrator.add_column('fantasy_teams', 'restored_stage', IntegerField(null=True)))
     if 'fantrax_team_id' in team_cols and 'platform_team_id' not in team_cols:  # named for Fantrax until Yahoo
         ops.append(migrator.rename_column('fantasy_teams', 'fantrax_team_id', 'platform_team_id'))
     elif 'platform_team_id' not in team_cols:

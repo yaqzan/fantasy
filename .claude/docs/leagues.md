@@ -296,9 +296,13 @@ stats) is shared by all leagues.
   its two schedule weeks separately (not modelled, noted 2026-10-14). Eliminating a team (`/fantasy-teams/<id>/eliminate`,
   Standings tab: tap the team, Edit team) sets `fantasy_teams.eliminated_stage`, saves its roster to
   `released_roster` and releases the players to free agency, so pickups see them; `/restore`
-  undoes it minus players another team took since. **Fantrax keeps listing cut teams** (and lets them bid):
-  eliminate each one here after a cut; `pull_fantrax.py rosters` skips eliminated teams so a sync never gives them
-  players back, and `pull_fantrax.py schedule` stores a cut team as no opponent for weeks after its cut stage (the field is the opponent; earlier weeks keep it) (2026-12-08: four cut Guillotine teams were never eliminated and stayed ranked). Eliminated teams drop out of the League standings
+  undoes it minus players another team took since. **Fantrax keeps listing cut teams** (and lets them bid), so
+  `pull_fantrax.py rosters` eliminates them itself (`eliminate_cut_teams`, owner 2026-12-27): a team with no player on
+  its Fantrax roster that is also bottom `per_stage` of the stage that last ended (wins + ties/2, then category points;
+  all three 2026-27 cuts so far match). The commissioner empties the rosters between Sunday night and ~8 am ET Monday, so
+  the next hourly run releases the players and the bid targets have them. Never on the standings alone (a tiebreak guess), never on an
+  empty answer alone. Undo (Edit team) sets `restored_stage`: the sync won't cut that team for that stage again.
+  Yahoo leagues: by hand. The sync skips eliminated teams so it never gives them players back, and `pull_fantrax.py schedule` stores a cut team as no opponent for weeks after its cut stage (the field is the opponent; earlier weeks keep it) (2026-12-08: four cut Guillotine teams were never eliminated and stayed ranked). Eliminated teams drop out of the League standings
   and of the league-average opponent; Standings marks the bottom `per_stage` rows by the real stage record
   ("Records": wins + ties/2, then the stage's FPTS / category points, then the power ranking; the stage plan reads the
   same records for its P(cut), "Stage plan"). **Valuation counts

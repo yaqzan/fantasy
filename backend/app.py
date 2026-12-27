@@ -22,7 +22,7 @@ from player_stats import (draft_window, league_player_stats, calculate_auction_v
 from fantasy_config import TEAMNAMES, FPOINTS_SCORING
 from fantasy_team_helper import (get_current_fantasy_week_dates, get_week_info_from_schedule, get_next_week_dates,
                                  league_team_ids, get_undroppable_players, set_league_flags, get_injured_players, OUT_STATUSES,
-                                 get_waiver_ids, get_all_my_team_players)
+                                 get_waiver_ids, get_all_my_team_players, eliminate_team, restore_team)
 from leagues import (POINT_STATS, get_league, list_leagues, create_league, update_league, activate_league, delete_league,
                      generate_weeks, category_meta, CATEGORY_CATALOG, DEFAULT_SETTINGS, NotFound)
 from datetime import date, datetime, timedelta
@@ -575,36 +575,16 @@ def eliminate_fantasy_team(team_id):
     if not stage:
         info = league.stage_info() or {}
         stage = len(league.stage_weeks) - 1 if info.get('finished') else max((info.get('stage') or 1) - 1, 1)
-    roster = [ftp.player_name for ftp in FantasyTeamPlayer.select().where(FantasyTeamPlayer.fantasy_team_id == team.id)]
-    with DB.atomic():
-        team.eliminated_stage = int(stage)
-        team.released_roster = json.dumps(roster)
-        team.save()
-        FantasyTeamPlayer.delete().where(FantasyTeamPlayer.fantasy_team_id == team.id).execute()
+    roster = eliminate_team(team, stage)
     return jsonify({'team': team_json(team), 'released': roster})
 
 
 @fantasy_api.route('/fantasy-teams/<int:team_id>/restore', methods=['POST'])
 def restore_fantasy_team(team_id):
-    """Undo an elimination: the team is back in and gets back the players it held then, except
-    those another team in the league has picked up since."""
+    """Undo an elimination (fantasy_team_helper.restore_team)."""
     league = current_league()
     team = league_team(league, team_id)
-    released = json.loads(team.released_roster or '[]')
-    taken = {ftp.player_name for ftp in FantasyTeamPlayer.select(FantasyTeamPlayer.player_name)
-             .where(FantasyTeamPlayer.fantasy_team_id.in_(league_team_ids(league)))}
-    restored, skipped = [], []
-    with DB.atomic():
-        for name in released:
-            player = Player.get_or_none(Player.name == name)
-            if player is None or name in taken:
-                skipped.append(name)
-                continue
-            FantasyTeamPlayer.create(player_id=player, fantasy_team_id=team, player_name=name, fantasy_team_name=team.name)
-            restored.append(name)
-        team.eliminated_stage = None
-        team.released_roster = None
-        team.save()
+    restored, skipped = restore_team(league, team)
     return jsonify({'team': team_json(team), 'restored': restored, 'skipped': skipped})
 
 

@@ -2,8 +2,9 @@
 Fantasy team helper functions, all scoped to one league (a leagues.LeagueConfig).
 Handles the league's matchup schedule and its teams' rosters.
 """
+import json
 from datetime import datetime, date, timedelta
-from fantasy_database import FantasyTeam, FantasyTeamPlayer, Player, LeaguePlayerFlag
+from fantasy_database import DB, FantasyTeam, FantasyTeamPlayer, Player, LeaguePlayerFlag
 
 
 def string_to_date(value):
@@ -69,6 +70,41 @@ def league_team_ids(league):
 
 def get_team_by_abv(league, abv):
     return FantasyTeam.get_or_none((FantasyTeam.league == league.id) & (FantasyTeam.abv == abv))
+
+
+def eliminate_team(team, stage):
+    """Guillotine: the team is out after `stage` and its players are free agents. The roster and each auction price are
+    kept on the team for restore_team. Returns the players' names."""
+    roster = [(ftp.player_name, ftp.price) for ftp in
+              FantasyTeamPlayer.select().where(FantasyTeamPlayer.fantasy_team_id == team.id)]
+    with FantasyTeam._meta.database.atomic():
+        team.eliminated_stage = int(stage)
+        team.released_roster = json.dumps(roster)
+        team.save()
+        FantasyTeamPlayer.delete().where(FantasyTeamPlayer.fantasy_team_id == team.id).execute()
+    return [name for name, _ in roster]
+
+
+def restore_team(league, team):
+    """Undo eliminate_team: the team is back in with the players it held then, except those another team in the league
+    has picked up since. The roster sync won't cut it for that stage again. Returns (restored, skipped) names."""
+    taken = set(get_all_taken_players(league))
+    restored, skipped = [], []
+    with FantasyTeam._meta.database.atomic():
+        for entry in json.loads(team.released_roster or '[]'):
+            name, price = entry if isinstance(entry, list) else (entry, None)   # older eliminations kept names only
+            player = Player.get_or_none(Player.name == name)
+            if player is None or name in taken:
+                skipped.append(name)
+                continue
+            FantasyTeamPlayer.create(player_id=player, fantasy_team_id=team, player_name=name,
+                                     fantasy_team_name=team.name, price=price)
+            restored.append(name)
+        team.restored_stage = team.eliminated_stage or team.restored_stage
+        team.eliminated_stage = None
+        team.released_roster = None
+        team.save()
+    return restored, skipped
 
 
 def _team_players(team, healthy_only):

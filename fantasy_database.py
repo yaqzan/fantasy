@@ -160,6 +160,8 @@ class FantasyTeam(BaseModel):
     # players it held then (JSON names), kept so an elimination can be undone.
     eliminated_stage = IntegerField(null=True)
     released_roster = TextField(null=True)
+    # The stage whose elimination was undone: the roster sync never cuts the team for that stage again.
+    restored_stage = IntegerField(null=True)
     owner_name = CharField(max_length=64, null=True)  # the manager's name on the platform (Yahoo nickname), for chips
     # Pickups the platform counts this team has made in its week `adds_week` (the league's week number), pull_yahoo.py sync.
     adds_used = IntegerField(null=True)
