@@ -9,7 +9,7 @@ const IDLE_MS = 60_000;
 // Tonight (owner, 2026-12-08: the old Start and Tonight tabs as one page; 2026-12-09: the Live tab too): the box scores
 // (DailyLeaders, cut to the standouts) and the decisions. The box scores lead from the first tip-off to 8 am Eastern
 // (boardLeads), whatever date they show; the decisions lead the rest of the time. On a day with more healthy players than
-// active slots (startStatus set), "who to start" sits beside the pickups on wide screens, above them on phones.
+// active slots (startStatus set), "who to start" sits right of the pickups on wide screens, above them on phones.
 // A window that has run out (a tab left open overnight) makes the board load again; until it answers neither block shows.
 // Never a flash or a swap under the finger (owner, 2026-12-24): under a leading board the decisions stay hidden until it has
 // loaded, and the order changes only on opening or coming back to the page, or after IDLE_MS without a touch.
@@ -51,14 +51,15 @@ const Tonight = ({ players, config, startStatus }) => {
     };
   }, []);
   const pickups = (
-    <section className="min-w-0 max-w-3xl">
-      <h3 className="text-xs uppercase tracking-wide text-gray-400 mb-2">Pickups tonight</h3>
+    <section className="min-w-0">
+      <h3 className="sm:hidden text-xs uppercase tracking-wide text-gray-400 mb-2">Pickups tonight</h3>
       <TonightPickups players={players} config={config} />
     </section>
   );
+  // Wide screens: the pickups keep the left edge, so their toolbar lines up with the other tabs'.
   const decisions = !startStatus ? pickups : (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] items-start">
-      <section className="min-w-0 lg:sticky lg:top-2">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,49rem)_minmax(0,18rem)] min-[1800px]:grid-cols-[minmax(0,49rem)_minmax(0,26rem)] items-start">
+      <section className="min-w-0 lg:order-2 lg:sticky lg:top-2">
         <h3 className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-nba-orange mb-2">
           <span className="w-2 h-2 rounded-full bg-nba-orange animate-pulse" aria-hidden="true" />
           Your lineup: more players than {startStatus.slots} spots
@@ -69,12 +70,12 @@ const Tonight = ({ players, config, startStatus }) => {
     </div>
   );
   return (
-    <div className="py-2 flex flex-col gap-4">
+    <div className="py-2 sm:py-0 flex flex-col gap-4">
       {lead === null && <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-nba-orange mx-auto my-8" />}
       <div className={`min-w-0 ${lead === null ? 'hidden' : lead ? 'order-1' : 'order-2'}`}>
         <DailyLeaders players={players} config={config} onBoard={onBoard} wake={wake} />
       </div>
-      <div className={`min-w-0 ${lead === null || (lead && !loaded) ? 'hidden' : lead ? 'order-2' : 'order-1'}`}>{decisions}</div>
+      <div className={`min-w-0 sm:px-2 sm:py-1 ${lead === null || (lead && !loaded) ? 'hidden' : lead ? 'order-2' : 'order-1'}`}>{decisions}</div>
     </div>
   );
 };

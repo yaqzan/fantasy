@@ -85,11 +85,11 @@ Draft mode shows **Draft** (with a draft plan), Players, Standings, Trades. **Dr
 2026-12-08; `player_stats.draft_window`, in the `/api/fantasy` config): 30 days before the stored opening day to the day
 before it. Outside it the switches (desktop pill, phone menu), the Draft tab and the live draft reload are gone, whatever
 was stored. Next season's window opens once its schedule is pulled (`python pull_api_data.py --season 2027-28`). Merged pages and where they went: Start and Live (Daily Leaders) -> Tonight (below); Projections ->
-Players (`Players.js`, a Rankings | Projections `Segmented` switch inside the Rankings toolbar so the search box keeps its
-slot); Team Standings + the Fantasy Teams panel / phone Teams tab (`league`, `teams`) -> Standings; Weekly Pickups -> Matchup.
+Players (`Players.js`, a Rankings | Projections `Segmented` switch in the toolbar slot where Tonight has Best | Pace, kept
+there in Projections); Team Standings + the Fantasy Teams panel / phone Teams tab (`league`, `teams`) -> Standings; Weekly Pickups -> Matchup.
 
 **Tonight** (`Tonight.js`, owner 2026-12-09: "Tonight best describes the live tab, the games tonight"): the live board
-(`DailyLeaders.js`) plus the decisions (who to start on a conflict day, beside the pickups from `lg`, above them on phones;
+(`DailyLeaders.js`) plus the decisions (who to start on a conflict day, right of the pickups from `lg` so their toolbar keeps the left edge, above them on phones;
 the tab gets a pulsing dot then; pickups `TonightPickups.js`). The board leads from the first scheduled tip-off until 8 am Eastern,
 whatever date it shows; the decisions lead otherwise. One rule, `daily_leaders.board_window` ({from, until}, poller's cache
 only), sent in the `/api/fantasy` config and with every board load; the page compares it with its own clock (`boardLeads`), so a
@@ -183,8 +183,14 @@ must keep its `sm:` twin.
   2026-12-08: a Claude session sets leagues up); only the no-league empty state offers to create one.
 - Tabs are the bottom bar (see Tabs); the draft-mode pill is desktop-only (phones: the menu switch).
 - Rosters live in Standings (tap a team); there is no Fantasy Teams panel above the tabs any more.
-- Desktop toolbars (owner, 2026-10-20): no "Daily Leaders" title; the date stepper (Daily Leaders) and the search box (Player Rankings) are the same
-  14rem x 42px slot at the left of the row, same look, so the first control never moves between tabs; the rest of the row follows at the same x.
+- **One desktop toolbar row** (`Toolbar.js`; owner 2026-12-26: never look for the same toggle on one side of a tab and
+  then the other). Box scores, pickups and Players share the slots, at the same x and y: lead 14rem (date stepper |
+  search | "Pickups tonight" + lineup count), Available, My team, a 12rem switch (Best|Pace | Rankings|Projections |
+  pickups sort), then Likely to play or the page's own controls. A page without a slot leaves its gap; never let an
+  optional control push a shared one (Today and Clear sit at the right end). Shared label = shared word: "Available",
+  not "Free agents". Saved filter state stays per tab.
+- Under 1800px Players' stats, positions and checkboxes fold into a Filters button (they wrapped into a column on the
+  laptop); not in draft mode. The box-score scoreboard with more than 8 games gets its own row below only under 1800px.
 - Player Rankings table (in-season) copies Daily Leaders' geometry so tab switches don't jump (owner, 2026-10-20): bare toolbar row
   (60px min, same on both tabs), pinned 15rem Player column (rank + the owner's two-letter chip under it (`OwnerChip`: first and last word's initials, else the first two letters; a muted tint hashed from the name) (other teams only; `fantasy_teams.owner_name`, the Yahoo manager nickname filled by `pull_yahoo sync`, else the team name), name, `F · BOS · 2 + 4 GP`; no status text: dimming
   and the chip say it), 4rem OVR column (5rem in points leagues), stat cards (value + percentile, tinted), stats in `orderColumns` order. Header
@@ -194,10 +200,10 @@ must keep its `sm:` twin.
 - Player Rankings stat cells use Daily Leaders' colouring (owner, 2026-10-22): no card, the value tinted by `zAura`, fed `percentileZ(score)` (percentile -> z: 50 = 0, 84 = 1 SD, 98 = 2 SD); the percentile is muted beside (desktop) / under (phone).
 - Tonight tab visual language (owner 2026-11-09): rows dim like taken players in Rankings (opacity-50 taken, opacity-70 lineup unconfirmed) and carry pills instead of text: green Starter, amber Yahoo status, gray "% to play", dashed "Unconfirmed" stamp, yellow waiver day, owner chip. No `*` markers, no footnotes.
 - Tonight tab (`TonightPickups.js`): a free agent still on waivers (`/api/fantasy` `waiver_until`, same source as `WaiverChip`) is listed, not hidden, because a bid placed before he clears is how he is won. His row is dimmed (opacity-40, as in Rankings) with a yellow pill for the day he clears; waivers clearing today or tomorrow (bid tonight) also get the yellow left trim. No tint, no explanatory text (owner: too verbose).
-- Player Rankings filters **Tonight (Thu Oct 22)** / **Tomorrow (...)**: `plays_today` / `plays_tomorrow` from `/api/fantasy` (NBA Eastern date, `week_schedule`); the labels carry the Eastern date. Per league, in the Filters fold on phones.
+- Player Rankings filters **Tonight (Thu Oct 22)** / **Tomorrow (...)**: `plays_today` / `plays_tomorrow` from `/api/fantasy` (NBA Eastern date, `week_schedule`); the labels carry the Eastern date. Per league, in the Filters fold on phones and under 1800px.
 - Player Rankings toolbar: search + a Filters button (badge = levers changed from default); stats,
   positions, star premium, available/healthy fold into it.
-- Daily Leaders toolbar: one row on phones: `‹ Wed 14 ›` (orange on today; hold it to jump back; tap it for a month calendar that picks on tap, no OK button (`DatePopover`), limited to `season_range`: regular season widened 30 days before, 70 after, `player_stats.season_window`), Avail / Mine chips (no All, no counts; tap the lit chip to return to everything), Best|Pace. Status text and the Today link are desktop-only.
+- Daily Leaders toolbar: one row on phones: `‹ Wed 14 ›` (orange on today; hold it to jump back; tap it for a month calendar that picks on tap, no OK button (`DatePopover`), limited to `season_range`: regular season widened 30 days before, 70 after, `player_stats.season_window`), Avail / Mine chips (no All, no counts; tap the lit chip to return to everything), Best|Pace. Status text, the Today link and the season-averages note (short, under the clock) are desktop-only there; phones keep the note on its own line.
 - Daily Leaders: one pinned column (10.375rem, sized so the sixth stat column starts off-screen on a 400px phone: rank, name, team, minutes, game progress; an owner-initial chip under the rank on other teams' players (owner, 2026-10-20: the manager's name, `owner_person`; none on mine, the highlight says it); mine are the highlighted rows (theme colour `mine`: gold on Podium; the same tint colours Draft Board rows); this week's
   opponent's players differ only by name colour `opp` (copper, still inside the 40% dim; `vs_me`, from the league schedule, the first week before the season); a rostered player who sat a finished game
   is listed last with a dashed `DNP` tag (reason in the tooltip); the sub-line ends with `GameProgress` (quarter pips + clock while live, red pulse only on the floor, muted result when final; minutes read `27m` on phones); a red `-TF`-style tag names a category at z <= -2.5, `worstDrag`), Best (FPTS in points leagues) pinned next to

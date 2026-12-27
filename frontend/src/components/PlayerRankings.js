@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import PlayerTable from './PlayerTable';
 import DraftBoard from './DraftBoard';
 import useLeagueViewState, { statOptions, validStat } from '../useLeagueViewState';
+import { TOOLBAR, FilterChip, ChipGap } from './Toolbar';
 
 const selectClass = 'px-3 py-1.5 bg-gray-700 border border-gray-600 rounded-md text-white text-sm focus:outline-none focus:ring-2 focus:ring-nba-orange focus:border-transparent';
 const checkboxClass = 'h-4 w-4 text-nba-orange focus:ring-nba-orange border-gray-600 rounded bg-gray-700';
@@ -53,25 +54,23 @@ const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, o
   });
   const changed = [view.statType !== (config.default_stat_type || 'projected'), showPositionFilter && view.positions.length !== chips.length,
     caps.auction && view.priceExponent != null, !view.available, !view.mine, !view.healthy, view.tonight, view.tomorrow, view.surge, rotationOn && view.opp, rotationOn && view.likely].filter(Boolean).length;
-  const lever = filtersOpen ? 'flex' : 'hidden sm:flex';
+  // Desktop under 1800px has no room for all of them in one row: the ones without a shared slot fold too. Draft mode has
+  // no other tab to line up with and keeps them showing.
+  const lever = filtersOpen ? 'flex' : draftMode ? 'hidden sm:flex' : 'hidden min-[1800px]:flex';
+  const shownOnDesktop = [!view.available, !view.mine, rotationOn && view.likely].filter(Boolean).length;
+  const badge = (n, cls) => n > 0 && <span className={`${cls} min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-nba-orange text-onaccent text-[10px] font-bold items-center justify-center`}>{n}</span>;
   const togglePosition = (chip) => setView(v => ({
     positions: v.positions.includes(chip) ? v.positions.filter(p => p !== chip) : [...v.positions, chip],
   }));
 
   return (
-    // In-season: the search box takes the 14rem slot Daily Leaders gives its date stepper, and the toolbar sits bare above the table card at the same offsets as Daily Leaders, so the
-    // two tabs line up. Draft mode keeps its single card.
+    // In-season: the toolbar is Tonight's (Toolbar.js), bare above the table card at the same offsets, so the two tabs
+    // line up. Draft mode keeps its single card.
     <div className={draftMode ? 'bg-gray-800 rounded-lg shadow-xl' : 'py-2 sm:px-2 sm:py-1'}>
       <div className={draftMode ? 'px-2 sm:px-6 py-2 sm:py-4 border-b border-gray-700 overflow-x-hidden' : 'mb-2 sm:mb-1.5 sm:min-h-[60px] flex flex-col justify-center overflow-x-hidden'}>
-        <div className="flex flex-col lg:flex-row lg:items-center gap-3 sm:gap-4 overflow-x-hidden">
-          <div className={`${lever} items-center space-x-2`}>
-            <span className="text-sm text-gray-300">Stats:</span>
-            <select value={view.statType} onChange={(e) => setView({ statType: e.target.value })} className={selectClass}>
-              {statOptions(config).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </div>
-
-          <div className="flex gap-2 flex-1 order-first sm:flex-none">
+        {/* Filters open: the row grows past its 60px, so keep the first line where the centring had it. */}
+        <div className={`flex flex-col gap-3 overflow-x-hidden ${TOOLBAR} ${filtersOpen ? 'sm:pt-[9px] min-[1800px]:pt-0' : ''}`}>
+          <div className="flex gap-2 flex-1 sm:flex-none">
             <div className="relative flex-1 min-w-0 sm:flex-none sm:w-56">
               <input
                 type="text"
@@ -89,14 +88,37 @@ const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, o
             <button onClick={() => setFiltersOpen(!filtersOpen)} aria-expanded={filtersOpen}
                     className={`sm:hidden flex items-center gap-1.5 px-3 rounded-md border text-sm ${filtersOpen ? 'bg-gray-600 border-gray-500 text-white' : 'bg-gray-700 border-gray-600 text-gray-200'}`}>
               Filters
-              {changed > 0 && <span className="min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-nba-orange text-onaccent text-[10px] font-bold flex items-center justify-center">{changed}</span>}
+              {badge(changed, 'flex')}
             </button>
             {modeSwitch && <div className="sm:hidden flex">{modeSwitch}</div>}
           </div>
 
+          <FilterChip on={view.available} onClick={() => setView({ available: !view.available })} className="hidden sm:block">Available</FilterChip>
+          <FilterChip on={view.mine} onClick={() => setView({ mine: !view.mine })} className="hidden sm:block"
+                      title="Your own players (with Available on: alongside the free agents)">My team</FilterChip>
+          {modeSwitch && <div className="hidden sm:flex shrink-0">{modeSwitch}</div>}
+          {!rotationOn && <ChipGap />}
+          {rotationOn && (
+            <FilterChip on={view.likely} onClick={() => setView({ likely: !view.likely })} className="hidden sm:block"
+                        title="At least an 80% chance of playing tonight">Likely to play</FilterChip>
+          )}
+          {!draftMode && <button onClick={() => setFiltersOpen(!filtersOpen)} aria-expanded={filtersOpen}
+                  className={`hidden sm:flex min-[1800px]:hidden items-center gap-1.5 px-3 h-[30px] rounded-md border text-xs ${filtersOpen ? 'bg-gray-600 border-gray-500 text-white' : 'bg-gray-700 border-gray-600 text-gray-200'}`}>
+            Filters
+            {badge(changed - shownOnDesktop, 'flex')}
+          </button>}
+          {filtersOpen && <div className="hidden sm:block min-[1800px]:hidden basis-full" />}
+
+          <div className={`${lever} items-center space-x-2`}>
+            <span className="sm:hidden text-sm text-gray-300">Stats:</span>
+            <select value={view.statType} onChange={(e) => setView({ statType: e.target.value })} className={selectClass}>
+              {statOptions(config).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </div>
+
           {showPositionFilter && (
             <div className={`${lever} items-center space-x-4`}>
-              <span className="text-sm text-gray-300">Position:</span>
+              <span className="sm:hidden text-sm text-gray-300">Position:</span>
               {chips.map(chip => (
                 <label key={chip} className="flex items-center">
                   <input type="checkbox" checked={view.positions.includes(chip)} onChange={() => togglePosition(chip)} className={checkboxClass} />
@@ -125,12 +147,12 @@ const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, o
             </div>
           )}
 
-          <div className={`${lever} items-center flex-wrap gap-x-4 gap-y-1`}>
-            <label className="flex items-center">
+          <div className={`${lever} items-center flex-wrap gap-x-4 gap-y-1 sm:flex-1 sm:min-w-[20rem]`}>
+            <label className="flex sm:hidden items-center">
               <input type="checkbox" checked={view.available} onChange={(e) => setView({ available: e.target.checked })} className={checkboxClass} />
               <span className="ml-2 text-sm text-gray-300">Available</span>
             </label>
-            <label className="flex items-center" title="Show your own players (with Available on: alongside the free agents)">
+            <label className="flex sm:hidden items-center" title="Show your own players (with Available on: alongside the free agents)">
               <input type="checkbox" checked={view.mine} onChange={(e) => setView({ mine: e.target.checked })} className={checkboxClass} />
               <span className="ml-2 text-sm text-gray-300">Mine</span>
             </label>
@@ -151,7 +173,7 @@ const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, o
                 <input type="checkbox" checked={view.opp} onChange={(e) => setView({ opp: e.target.checked })} className={checkboxClass} />
                 <span className="ml-2 text-sm text-gray-300">Opp +2 min</span>
               </label>
-              <label className="flex items-center" title="At least an 80% chance of playing tonight (NBA lineup sheet; only teams with a posted lineup)">
+              <label className="flex sm:hidden items-center" title="At least an 80% chance of playing tonight (NBA lineup sheet; only teams with a posted lineup)">
                 <input type="checkbox" checked={view.likely} onChange={(e) => setView({ likely: e.target.checked })} className={checkboxClass} />
                 <span className="ml-2 text-sm text-gray-300">Likely to play</span>
               </label>
@@ -161,8 +183,6 @@ const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, o
               <span className="ml-2 text-sm text-gray-300">Healthy</span>
             </label>
           </div>
-          {/* Desktop: the Players switch closes the row, so every lever keeps Daily Leaders' x (owner, 2026-10-20) */}
-          {modeSwitch && <div className="hidden sm:flex lg:ml-auto">{modeSwitch}</div>}
         </div>
       </div>
 

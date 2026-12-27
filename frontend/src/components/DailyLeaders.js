@@ -4,6 +4,8 @@ import useLeagueViewState from '../useLeagueViewState';
 import { PlayerName } from './PlayerCard';
 import OwnerChip from './OwnerChip';
 import WaiverChip from './WaiverChip';
+import Segmented from './Segmented';
+import { TOOLBAR, SWITCH, FilterChip } from './Toolbar';
 import { BOX_COLUMNS, OWNER_FILTERS, orderColumns, paceMark, valueClass, fptsClass, paceDeltaClass, inGame, cellText, zAura, keepRow, isMine, ownerKey, orderGames, ownerKeys, toggleOwner, sortRows, defaultSort, playerRanks, worstDrag, standsOut } from '../dailyLeaders';
 
 // 🔥/🧊 (daily_leaders.signals 'streak', 'trend'): the same read as Player Rankings' badge, his minutes over his last
@@ -184,6 +186,8 @@ const GameProgress = ({ p }) => {
   );
 };
 
+const SORTS = [['val', 'Best'], ['pace', 'Pace']];
+
 // Tonight's live board (Tonight.js). `onBoard(window)` passes on the server's board_window after every load, whichever day is
 // shown; nothing after a failed one. A new `wake` number makes it load again. Past phone widths the board shows only the lines that stand out (standsOut) until "Show all".
 const DailyLeaders = ({ players, config, onBoard, wake }) => {
@@ -290,6 +294,16 @@ const DailyLeaders = ({ players, config, onBoard, wake }) => {
   // Points leagues: FPTS is the primary column in every sort (wider, bold; pace goes under it in Pace
   // order), paid for by narrower stat columns, which hold plain 1-2 digit counts there:
   // 166 + 48 + 5 x 32 = 374px, against 166 + 38 + 5 x 36 = 384px for categories.
+  const filtering = ownerOn.length > 0 || gameId !== null;
+  const clearFilters = () => { setView({ owner: 'all' }); setGameId(null); };
+  const confirmed = Boolean(data?.stats_refresh?.done) && ['refreshed', 'already refreshed'].includes(data.stats_refresh.last);
+  const averages = (data?.espn_folded?.folded > 0 || data?.stats_refresh) && {
+    confirmed,
+    folded: data.espn_folded?.folded > 0 ? 'include tonight (ESPN)' : 'not updated yet',
+    official: !data.stats_refresh ? '' : ` · official NBA ${data.stats_refresh.done
+      ? (confirmed ? 'confirmed' : data.stats_refresh.last)
+      : data.stats_refresh.running ? 'updating…' : 'pending'}`,
+  };
   const INLINE_GAMES = 8;
   const inlineBoard = (data?.games?.length || 0) > 0 && data.games.length <= INLINE_GAMES;
   const scoreboard = (
@@ -311,14 +325,13 @@ const DailyLeaders = ({ players, config, onBoard, wake }) => {
       {infoGame && (
         <GameModal game={infoGame} onClose={() => setInfoId(null)} />
       )}
-      {/* Phones: date stepper, the three owner chips (tap the lit one to go back to everything)
-          and the sort toggle share ONE row (`contents` flattens the two sm: rows into it).
-          Status text and Today link are desktop-only: on a phone the date turns orange on
-          today, and tapping the date from another day jumps back to today.
-          Desktop: the date stepper sits in the same 14rem slot Player Rankings gives its search box, styled like it; the pieces plus the scoreboard share one wrapping row; with more games than
-          INLINE_GAMES the scoreboard drops to its own scrolling row below instead. */}
-      <div className="flex items-center justify-between gap-0.5 mb-2 sm:flex sm:flex-wrap sm:justify-start sm:gap-x-3 sm:gap-y-1 sm:mb-1.5 sm:min-h-[60px]">
-      <div className="contents">
+      {/* Phones: date stepper, the two owner chips (tap the lit one to go back to everything)
+          and the sort toggle share ONE row. Status text and Today link are desktop-only: on a phone the date
+          turns orange on today, and tapping the date from another day jumps back to today.
+          Desktop: the shared toolbar row (Toolbar.js), date stepper in the lead slot; what comes and goes (Today,
+          Clear) sits at the right end so nothing shifts. The scoreboard fills the middle; with more games than
+          INLINE_GAMES it drops to its own scrolling row below, except from 1800px, where it always fits or scrolls. */}
+      <div className={`flex items-center justify-between gap-0.5 mb-2 sm:mb-1.5 sm:min-h-[60px] ${TOOLBAR}`}>
         <div className="relative shrink-0 flex items-center bg-gray-700 border border-gray-600 rounded-md text-sm sm:text-base sm:w-56 sm:h-[42px]">
           <button onClick={() => shown && (!minDay || shown > minDay) && setDay(shiftDate(shown, -1))}
                   className="px-3 sm:px-3 py-2.5 min-w-[2.75rem] text-gray-300 hover:text-white rounded-l-md touch-manipulation" aria-label="Previous day">‹</button>
@@ -350,48 +363,52 @@ const DailyLeaders = ({ players, config, onBoard, wake }) => {
           <button onClick={() => shown && (!maxDay || shown < maxDay) && setDay(shiftDate(shown, 1))}
                   className="px-3 sm:px-3 py-2.5 min-w-[2.75rem] text-gray-300 hover:text-white rounded-r-md touch-manipulation" aria-label="Next day">›</button>
         </div>
-        {data && shown !== data.today && (
-          <button onClick={() => setDay(data.today)} className="hidden sm:block text-xs text-nba-orange px-1">Today</button>
-        )}
-        <span className="hidden sm:block sm:order-last sm:ml-auto">{status}</span>
-      </div>
-
-      <div className="contents">
-        {OWNER_FILTERS.map(([key, label, short]) => (
-          <button key={key} onClick={() => setView({ owner: toggleOwner(ownerFilter, key) })}
-                  aria-pressed={ownerOn.includes(key)}
-                  className={`shrink-0 px-1.5 sm:px-2.5 py-1 rounded-full border text-xs font-medium ${key === 'all' ? 'hidden' : ''} ${ownerOn.includes(key)
-                    ? 'bg-nba-orange text-onaccent border-nba-orange' : 'border-gray-600 text-gray-300 hover:text-white'}`}>
-            <span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span>{key !== 'all' && counts[key] ? <span className="hidden sm:inline opacity-70"> {counts[key]}</span> : ''}
-          </button>
+        {OWNER_FILTERS.filter(([key]) => key !== 'all').map(([key, label, short]) => (
+          <FilterChip key={key} on={ownerOn.includes(key)} onClick={() => setView({ owner: toggleOwner(ownerFilter, key) })}>
+            <span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span>{counts[key] ? <span className="hidden sm:inline opacity-70"> {counts[key]}</span> : ''}
+          </FilterChip>
         ))}
-        <button onClick={() => { setView({ owner: 'all' }); setGameId(null); }}
-                disabled={!(ownerOn.length > 0 || gameId !== null)}
-                className={`shrink-0 px-1.5 sm:px-2.5 py-1 rounded-full border border-gray-600 text-xs font-medium text-gray-300 hover:text-white ${ownerOn.length > 0 || gameId !== null ? '' : 'hidden'}`}>
-          Clear
-        </button>
-        <div className="shrink-0 flex rounded-full border border-gray-600 text-xs overflow-hidden"
-             title="Best: what he put up tonight in this league's scoring. Pace: how far ahead of his own per-minute norm.">
-          {[['val', 'Best'], ['pace', 'Pace']].map(([key, label]) => (
+        {filtering && (
+          <button onClick={clearFilters}
+                  className="sm:hidden shrink-0 px-1.5 py-1 rounded-full border border-gray-600 text-xs font-medium text-gray-300 hover:text-white">
+            Clear
+          </button>
+        )}
+        <div className="shrink-0 flex sm:hidden rounded-full border border-gray-600 text-xs overflow-hidden">
+          {SORTS.map(([key, label]) => (
             <button key={key} onClick={() => setView({ sort: key })}
-                    className={`px-2 sm:px-2.5 py-1 ${sort === key ? 'bg-gray-600 text-white' : 'text-gray-400'}`}>{label}</button>
+                    className={`px-2 py-1 ${sort === key ? 'bg-gray-600 text-white' : 'text-gray-400'}`}>{label}</button>
           ))}
         </div>
-      </div>
-      {inlineBoard && <div className="hidden sm:flex sm:flex-1 sm:min-w-0">{scoreboard}</div>}
+        <div className="hidden sm:flex shrink-0"
+             title="Best: what he put up tonight in this league's scoring. Pace: how far ahead of his own per-minute norm.">
+          <Segmented options={SORTS} value={sort} onChange={(key) => setView({ sort: key })} className={SWITCH} />
+        </div>
+        <div className={`hidden ${inlineBoard ? 'sm:flex' : 'min-[1800px]:flex'} flex-1 min-w-[9rem]`}>{scoreboard}</div>
+        <div className="hidden sm:flex items-center gap-2 ml-auto">
+          {data && shown !== data.today && (
+            <button onClick={() => setDay(data.today)} className="text-xs text-nba-orange px-1">Today</button>
+          )}
+          {filtering && <button onClick={clearFilters} className="text-xs text-nba-orange px-1">Clear</button>}
+          <div className="flex flex-col items-end">
+            {status}
+            {averages && (
+              <span className="text-[11px] text-gray-500 whitespace-nowrap" title={`Season averages: ${averages.folded}${averages.official}`}>
+                Averages {averages.confirmed ? 'official' : data.espn_folded?.folded > 0 ? '+ ESPN' : 'not updated'}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
-      {(data?.espn_folded?.folded > 0 || data?.stats_refresh) && (
-        <div className="text-[11px] sm:text-xs text-gray-400 mb-2 sm:mb-1">
-          Season averages: {data.espn_folded?.folded > 0 ? 'include tonight (ESPN)' : 'not updated yet'}
-          {data.stats_refresh && <> · official NBA {data.stats_refresh.done
-            ? (['refreshed', 'already refreshed'].includes(data.stats_refresh.last) ? 'confirmed' : data.stats_refresh.last)
-            : data.stats_refresh.running ? 'updating…' : 'pending'}</>}
+      {averages && (
+        <div className="sm:hidden text-[11px] text-gray-400 mb-2">
+          Season averages: {averages.folded}{averages.official}
         </div>
       )}
 
       {data?.games?.length > 0 && (
-        <div className={`${inlineBoard ? 'sm:hidden' : ''} flex gap-1.5 overflow-x-auto pb-1 mb-2 sm:mb-1.5`}>{scoreboard}</div>
+        <div className={`${inlineBoard ? 'sm:hidden' : 'min-[1800px]:hidden'} flex gap-1.5 overflow-x-auto pb-1 mb-2 sm:mb-1.5`}>{scoreboard}</div>
       )}
 
       {error && <div className="text-red-400 text-sm mb-2">{error}</div>}
