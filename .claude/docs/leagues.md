@@ -315,7 +315,10 @@ stats) is shared by all leagues.
   `pull_fantrax.py rosters`. On both platforms free-agent adds and waiver claims share the weekly count. Per team:
   `fantasy_teams.faab_balance` / `waiver_priority` (Yahoo team fields; Fantrax `claimBudget` in getTeamRosterInfo, no
   priority). Winning bids (`waiver_bids` table; neither platform shows losing ones) from Yahoo `transactions;type=add`
-  (`faab_bid` on adds from waivers, Eastern date) and Fantrax's executed WW claims. Both syncs are hourly.
+  (`faab_bid` on adds from waivers, Eastern date) and Fantrax's executed WW claims. Who is on waivers and the day he
+  clears (`league_player_flags.waiver_until`): Yahoo's waiver list, and Fantrax's `getPlayerStats` `ALL_AVAILABLE` column
+  `Sta` ("W", with "Off Mon Dec 28, 3:00 PM EST" in its tooltip, no year; 7 rows matched Fantrax on 2026-12-26). A tooltip
+  that doesn't parse stops the run rather than store the player as free. Both syncs are hourly.
   **Bid price** (`waiver_bids.prices`): a rival's ceiling = min(balance, his top winning bid this season); `tops` beats
   every ceiling ($1 more, or equal when our priority wins the tie; not a guarantee: a rival with money can go past his
   top); `bid` = the same over only what each rival paid for

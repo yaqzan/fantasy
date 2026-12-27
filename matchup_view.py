@@ -5,7 +5,7 @@ own (Week.team, claim_planner.score_judge, role_minutes). Shapes and rules: .cla
 from __future__ import annotations
 
 import copy
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 HURT_ROWS = 4          # teammates listed per player
@@ -389,10 +389,22 @@ def claim_reset(league, week_start):
     return datetime.combine(week_start - timedelta(days=week_start.weekday()), time(), ZoneInfo(zone))
 
 
+def bid_hold(league, week_start):
+    """In a guillotine stage's first week, when the cut teams' players have been bid on; else None. Until then the week's one
+    pickup is held for them (owner, 2026-12-26): they come out Monday morning, the bids run at 3 pm Eastern."""
+    reset, stages = claim_reset(league, week_start), league.stage_weeks
+    if not reset or not league.waivers['faab_budget']:
+        return None
+    first_weeks = {1 + sum(stages[:k]) for k in range(1, len(stages))}
+    number = next((n for n, w in enumerate(league.weeks(), 1) if w['start'] == week_start.isoformat()), None)
+    return datetime.combine(reset.date(), time(15), ZoneInfo('America/New_York')) if number in first_weeks else None
+
+
 def claim_options(week, roster, theirs, suffix, ranked, droppable, owned):
-    """{'win_chance' with no claim, 'resets': claim_reset, 'claims': [{'add', 'date': the claim's day, 'due', 'by': his
-    first game from then, 'drops': [{'drop', 'win_chance', 'expected'}] best first}], 'players'}
-    for `ranked`'s top CLAIM_ROWS adds. drop None = an open spot."""
+    """{'win_chance' with no claim, 'resets': claim_reset, 'hold': bid_hold, 'claims': [{'add', 'date': the claim's day, 'due', 'by': his
+    first game from then, 'on_waivers': still on them when the reset opens the claim, 'drops': [{'drop', 'win_chance',
+    'expected'}] best first}], 'players'} for `ranked`'s top CLAIM_ROWS adds. drop None = an open spot. A one-pickup
+    league also gets the next ones down until CLAIM_ROWS of them are free agents at the reset (the midnight race)."""
     import lineup_optimizer as lo
     from player_stats import category_win_chances, week_win_chance
     league = week.league
@@ -400,7 +412,12 @@ def claim_options(week, roster, theirs, suffix, ranked, droppable, owned):
     base = win(week.team(roster, suffix, owned).totals)
     claims, wanted, tips = [], {}, {}
     options = lo.drop_options(league, roster, set(roster) - set(droppable))
-    for m in ranked[:CLAIM_ROWS]:
+    resets = claim_reset(league, week.week_start)
+    waits = lambda m: bool(resets) and week.waivers.get(m.add, date.min) >= resets.date()  # noqa: E731
+    shown = ranked[:CLAIM_ROWS]
+    if resets:
+        shown = shown + [m for m in ranked[CLAIM_ROWS:] if not waits(m)][:sum(map(waits, shown))]
+    for m in shown:
         rows = []
         for drop in options:
             if drop and not week.can_drop_on(drop, m.day):
@@ -415,10 +432,12 @@ def claim_options(week, roster, theirs, suffix, ranked, droppable, owned):
         rows.sort(key=lambda r: (r['drop'] != m.drop, -r['win_chance']))
         rows = rows[:CLAIM_DROPS]
         due = next((d for d in week.add_games(m.add) if d >= m.day), m.day)   # no hurry before his first game
-        claims.append({'add': m.add, 'date': m.day.isoformat(), 'due': due.isoformat(), 'by': _first_tip(week, m.add, due, tips), 'drops': rows})
+        claims.append({'add': m.add, 'date': m.day.isoformat(), 'due': due.isoformat(), 'by': _first_tip(week, m.add, due, tips),
+                       'on_waivers': waits(m), 'drops': rows})
         for n in [m.add, *(r['drop'] for r in rows)]:
             if n:
                 wanted.setdefault(n, m.day)
-    resets = claim_reset(league, week.week_start)
-    return {'win_chance': round(week_win_chance(base.values()), 4), 'resets': resets and resets.isoformat(), 'claims': claims,
+    hold = bid_hold(league, week.week_start)
+    return {'win_chance': round(week_win_chance(base.values()), 4), 'resets': resets and resets.isoformat(),
+            'hold': hold and hold.isoformat(), 'claims': claims,
             'players': player_nights(week, suffix, wanted)}

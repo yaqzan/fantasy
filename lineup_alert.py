@@ -158,9 +158,10 @@ def rush_targets(leagues_, now, lead_min=RUSH_LEAD_MIN):
 
 
 def rush_names(card, planned):
-    """The claim card's pick and backup. A ranked (not planned) pick that doesn't raise the week's chance isn't on the
-    page, so it isn't pushed."""
-    claims = card.get('claims') or []
+    """The claim card's pick and backup among the players who are free agents at the reset (one still on waivers takes a
+    bid, not a grab). A ranked (not planned) pick that doesn't raise the week's chance isn't on the page, so it isn't
+    pushed."""
+    claims = [c for c in card.get('claims') or [] if not c.get('on_waivers')]
     if not claims or not (planned or claims[0]['drops'][0]['win_chance'] > card['win_chance'] + 0.001):
         return []
     return [c['add'] for c in claims[:2]]
@@ -186,6 +187,8 @@ def _claim_card(lg, week_start):
 
 def rush(leagues_, apply, log, now=None):
     """Just before a weekly reset, one push naming each one-pickup league's pick and backup."""
+    from fantasy_team_helper import get_all_my_team_players
+    from matchup_view import bid_hold
     now = now or datetime.now(timezone.utc)
     due = rush_targets(leagues_, now)
     if not due:
@@ -197,6 +200,10 @@ def rush(leagues_, apply, log, now=None):
     parts = []
     for lg, week_start, _ in due:
         try:
+            if bid_hold(lg, date.fromisoformat(week_start)):
+                if get_all_my_team_players(lg):   # not a cut team
+                    parts.append(f'{lg.name}: hold for the 3 pm bids')
+                continue
             names = rush_names(*_claim_card(lg, week_start))
         except Exception as e:   # one league (cut team, no roster) must not silence the others
             log(f'{lg.id}: rush: {e}')

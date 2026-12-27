@@ -871,7 +871,8 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
                 by_name = {m.add: m for m in ranked}
                 if first in by_name:   # the drop the plan makes for him
                     by_name[first] = by_name[first]._replace(drop=step['claims'][0]['drop'])
-                picked = [by_name[n] for n in dict.fromkeys([first, *backup, *(m.add for m in others[:alternatives])]) if n in by_name]
+                # all the others: claim_options cuts the list, and reaches past waiver players for the midnight race
+                picked = [by_name[n] for n in dict.fromkeys([first, *backup, *(m.add for m in others)]) if n in by_name]
             cards[w['start']] = matchup_view.claim_options(week, path, theirs, suffix, picked, set(path) - set(undroppable), owned0)
         for c in step['claims']:
             path = [p for p in path if p != c['drop']] + [c['add']]

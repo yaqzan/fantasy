@@ -15,8 +15,8 @@
     python pull_fantrax.py teams --league <fantrax league id> [--apply]
 - rosters: print Fantrax transactions not seen before, then make each team's roster exactly
   Fantrax's (teams by Fantrax team id; a kept or traded player keeps his draft price), and sync the
-  waiver rules, each team's claim budget left, every winning bid (leagues.md "Waivers and FAAB") and each finished
-  week's matchup result (`matchup_results`, leagues.md "Records"). No --league
+  waiver rules, who is on waivers until when, each team's claim budget left, every winning bid (leagues.md "Waivers and
+  FAAB") and each finished week's matchup result (`matchup_results`, leagues.md "Records"). No --league
   = every Fantrax league with a platform_league_id. The "Fantasy Fantrax Rosters" task runs it
   hourly with --apply (ops/windows/install-fantrax-task.ps1).
 
@@ -589,6 +589,58 @@ def sync_results(s, fantrax_league_id, league, teams, apply):
             MatchupResult.delete().where(MatchupResult.id.in_([r.id for r in stale])).execute()
 
 
+def waiver_date(tooltip, today):
+    """The day a player clears, from his status tooltip "Waiver Wire - Off Mon Dec 28, 3:00 PM EST" (no year: the
+    coming one). Raises on anything else: a waiver player must never be stored as a free agent."""
+    from datetime import datetime
+    found = re.search(r'Off \w{3} (\w{3} \d{1,2}),', tooltip or '')
+    if not found:
+        raise ValueError(f'Fantrax waiver status not read: {tooltip!r}')
+    day = datetime.strptime(f'{found.group(1)} {today.year}', '%b %d %Y').date()
+    return day.replace(year=today.year + 1) if (today - day).days > 180 else day
+
+
+def waiver_players(s, league_id, today):
+    """{name: the day he clears} for every player on Fantrax's waiver wire: the `Sta` column of the available players
+    ("FA", or "W <small>(Mon)</small>" with the date in its tooltip). None when Fantrax lists nobody at all."""
+    out, listed, page, pages = {}, 0, 1, 1
+    while page <= pages:
+        data = call(s, league_id, 'getPlayerStats', statusOrTeamFilter='ALL_AVAILABLE', maxResultsPerPage='500',
+                    pageNumber=str(page))
+        status = [c.get('shortName') for c in data['tableHeader']['cells']].index('Sta')
+        for row in data['statsTable']:
+            cell = row['cells'][status]
+            if cell.get('content', '').startswith('W'):
+                out[row['scorer']['name']] = waiver_date(cell.get('toolTip'), today)
+        listed += len(data['statsTable'])
+        pages = data['paginatedResultSet']['totalNumPages']
+        page += 1
+    return out if listed else None
+
+
+def sync_waivers(s, fantrax_league_id, league, index, players, apply):
+    """Make `league_player_flags.waiver_until` Fantrax's waiver wire: set for a player on it, cleared once he is a free
+    agent or on a team (as pull_yahoo.py sync does)."""
+    from datetime import date
+    from fantasy_database import LeaguePlayerFlag
+    from fantasy_team_helper import set_league_flags
+    wire = waiver_players(s, fantrax_league_id, date.today())
+    if wire is None:
+        print('  waivers: Fantrax listed no available players, dates kept')
+        return
+    want = {index[norm_name(n)]: day for n, day in wire.items() if index.get(norm_name(n)) in players}
+    have = {f.player_id: f.waiver_until for f in LeaguePlayerFlag.select()
+            .where((LeaguePlayerFlag.league == league.id) & LeaguePlayerFlag.waiver_until.is_null(False))}
+    changed = sorted((pid for pid in set(want) | set(have) if want.get(pid) != have.get(pid) and pid in players),
+                     key=lambda pid: players[pid].name)
+    if apply:
+        for pid in changed:
+            set_league_flags(league, pid, waiver_until=want.get(pid))
+    print(f'  waivers: {len(want)} players, {len(changed)} date(s) to update'
+          + ''.join(f"\n    {players[p].name}: {f'on waivers until {want[p]:%a %m-%d}' if p in want else 'off waivers'}"
+                    for p in changed))
+
+
 def sync_rosters(fantrax_league_id, apply):
     """Print transactions not seen before, then make every team's roster exactly Fantrax's."""
     league = next((lg for lg in list_leagues() if lg.platform == 'fantrax' and lg.platform_league_id == fantrax_league_id), None)
@@ -658,6 +710,7 @@ def sync_rosters(fantrax_league_id, apply):
                                 'team_name': tx['team'] or ''} for tx in log if tx['day'] for name, bid in tx['bids']],
                       lambda n: players.get(index.get(norm_name(n))), apply)
     sync_results(s, fantrax_league_id, league, teams, apply)
+    sync_waivers(s, fantrax_league_id, league, index, players, apply)
     if apply:
         seen[fantrax_league_id] = [tx['id'] for tx in log]
         os.makedirs(os.path.dirname(TX_SEEN), exist_ok=True)

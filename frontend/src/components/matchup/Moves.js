@@ -110,12 +110,12 @@ export const Move = ({ m, points, stripDays, teamDays }) => {
           <Key p={add} days={days} points={points} />
           {m.backup && <span className="mx-backup">If he’s gone: <PlayerName name={m.backup} /></span>}
         </div>
-        {drop ? (
+        {drop && (
           <div className="mx-drop" style={teamStyle(drop.team)}>
             <span className="mx-ends"><span className="mx-big"><small>drops</small> <PlayerName name={drop.name} /></span><Total p={drop} days={days} points={points} /></span>
             <Tiles p={drop} days={days} points={points} next={next} />
           </div>
-        ) : <div className="mx-drop"><span className="mx-big"><small>into an open spot</small></span></div>}
+        )}
         <span className="mx-more"><Chevron open={open} /></span>
       </div>
       {open && (

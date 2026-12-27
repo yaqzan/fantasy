@@ -8,7 +8,7 @@ import { ThisWeek, NextWeek, TitleChance } from './matchup/Top';
 import Moves, { dueText, resetText, Move, PlanDays } from './matchup/Moves';
 import { Calendar, Night } from './matchup/Lineup';
 import Roster, { FindFreeAgent } from './matchup/Roster';
-import { dayDate, dayLong, dayShort, signed } from './matchup/parts';
+import { clockTime, dayDate, dayLong, dayShort, signed } from './matchup/parts';
 import '../matchup.css';
 
 // The Matchup page (owner's design, 2026-12-26; .claude/docs/frontend.md "Matchup page"): who is winning, the moves, the lineup night by
@@ -130,15 +130,19 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   // Guillotine: the stage plan's pick and backup, not this week's ranking, so the card waits for the plan.
   const planned = guillotine ? stage?.cards?.[claimWeek] : null;
   const card = guillotine && !stage ? null : planned || picks?.claims;
-  const claims = (card?.claims || []).map(c => ({ ...c, drops: c.drops.filter(d => !kept.includes(d.drop)) }));
+  // One-pickup leagues: from two days before the weekly reset until a day after it, an unused claim is a race for free agents.
+  const resets = card?.resets ? Date.parse(card.resets) : null;
+  const raceOn = !!resets && now.getTime() >= resets - 2 * DAY_MS && now.getTime() < resets + DAY_MS;
+  // in the race, a player still on waivers at the reset is out: he takes a bid, not a midnight grab
+  const claims = (card?.claims || []).filter(c => !(raceOn && c.on_waivers)).map(c => ({ ...c, drops: c.drops.filter(d => !kept.includes(d.drop)) }));
   const base = card?.win_chance;
   const claimOf = (c) => c?.drops[0] && { add: c.add, date: c.date, due: c.due, by: c.by, ...c.drops[0], instead: c.drops[1] };
   const picked = claims.find(c => c.add === candidate);
   const best = claimOf(picked || claims[0]);
-  const claim = best && (picked || planned || best.win_chance > base + 0.001) ? best : null;
-  // One-pickup leagues: from two days before the weekly reset until a day after it, an unused claim is a race for free agents.
-  const resets = card?.resets ? Date.parse(card.resets) : null;
-  const racing = !!claim && !!resets && now.getTime() >= resets - 2 * DAY_MS && now.getTime() < resets + DAY_MS;
+  // A guillotine stage's first week: no pick until the cut teams' players have been bid on.
+  const holding = !!card?.hold && now.getTime() < Date.parse(card.hold);
+  const claim = !holding && best && (picked || planned || best.win_chance > base + 0.001) ? best : null;
+  const racing = !!claim && raceOn;
   const backup = racing ? claims.find(c => c.add !== claim.add)?.add : null;
   const claimKey = claim && `${claim.add}|${claim.drop}|${claim.date}`;
   useEffect(() => {
@@ -284,15 +288,18 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const waiting = points ? !held.settled && !plan && !held.plan : !picks || (guillotine && !stage);
   const strips = { points, stripDays: ahead, teamDays: Object.fromEntries(Object.keys({ ...data.team_days, ...next?.team_days }).map(t => [t, plays(t)])) };
   const over = progress.today > data.week_end;   // a finished week has no moves
+  // shown where the pick would be: under Moves once its week is here or the reset is close, else under Next week
+  const hold = holding ? `Hold for the ${clockTime(card.hold).replace(':00', '')} bids` : null;
+  const holdNow = holding && (claimWeek === week || now.getTime() >= Date.parse(card.resets) - 2 * DAY_MS);
   const movesSection = !over && (
     <Moves kept={kept} onUndo={(n) => setKept(kept.filter(k => k !== n))}
       groups={groups} {...strips}
       loading={waiting && (left > 0 || (!points && daysLeft.length <= 2))} error={held.error || picks?.error || (held.plan && !held.plan.supported ? held.plan.reason : null)}
       warnings={[...(healthyIl.length ? [`${healthyIl.join(', ')}: healthy but in IL, so the lineup is frozen and adds are blocked`] : []), ...(plan?.warnings || [])]}
-      empty={left > 0 && !dueNow.length && !side.length && !held.error && !picks?.error && (!points || plan) ? 'No move helps' : null} />
+      empty={holdNow ? hold : left > 0 && !dueNow.length && !side.length && !held.error && !picks?.error && (!points || plan) ? 'No move helps' : null} />
   );
   const later = planDays(planNext);
-  const nextMoves = later.length ? <PlanDays days={later} /> : claimLater && moves.length ? moves.map(m => <Move key={m.id} m={{ ...m, due: `${dayDate(m.date)} ${m.due}` }} {...strips} />) : null;
+  const nextMoves = hold && !holdNow ? <p className="mx-idle">{hold}</p> : later.length ? <PlanDays days={later} /> : claimLater && moves.length ? moves.map(m => <Move key={m.id} m={{ ...m, due: `${dayDate(m.date)} ${m.due}` }} {...strips} />) : null;
   const title = points && !kept.length && (plan || waiting) && (!odds || odds.base != null) ? <TitleChance base={odds?.base} after={odds?.after} /> : null;
 
   // ---- roster

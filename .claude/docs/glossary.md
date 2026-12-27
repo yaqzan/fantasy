@@ -5,7 +5,7 @@ One line per term this app uses its own way. Rename a concept, edit its line.
 ## League and roster
 - **Claim**: any pickup, free agent or waiver; both use `claims_per_week`, no carry-over (`league_rules.py`)
 - **Free agent**: on no team. Pickup lists: not Out, waivers included (`get_available_players`); player card: Out yes, waivers no
-- **Waiver day**: first day a claim on him can land; blank on Fantrax (`league_player_flags.waiver_until`)
+- **Waiver day**: first day a claim on him can land; blank once he is a free agent (`league_player_flags.waiver_until`, both platforms' hourly sync)
 - **Pinned rule**: set by hand; a sync reports the difference, never overwrites (`sync_rules`)
 - **Stage**: guillotine block of weeks; after each but the last the worst records are cut (`elimination.stage_weeks`, `league_rules.py`)
 - **OVR**: 0-100 on unpunted categories, 50 = average drafted player (`_overall_display`)
