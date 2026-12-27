@@ -48,7 +48,7 @@ const Categories = ({ cats, quiet, format }) => {
   const show = numbers && !quiet;
   const dense = cats.length > 9;   // one row however many (owner, 2026-12-26); past nine, no % signs so the tiles keep their air
   const grid = (
-    <span className={`mx-cats ${quiet ? 'mx-small' : ''} ${dense ? 'mx-dense' : ''}`} style={{ '--n': cats.length }}>
+    <span className={`mx-cats ${quiet ? 'mx-small' : ''} ${dense ? 'mx-dense' : ''} ${show ? 'mx-nums' : ''}`} style={{ '--n': cats.length }}>
       {cats.map(c => (
         <span key={c.key} className="mx-tile">
           <small>{c.label}</small>

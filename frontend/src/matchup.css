@@ -90,6 +90,7 @@
 .mx .mx-cats.mx-dense .mx-tile small { font-size: 11px; letter-spacing: -.02em; }
 .mx-cats.mx-dense .mx-tile b { font-size: 16px; }
 .mx-cats.mx-dense.mx-small .mx-tile b { font-size: 13.5px; }
+.mx-cats.mx-dense.mx-nums .mx-tile b { font-size: 14px; }
 .mx-top.mx-quiet { margin-top: 2px; padding: 9px 12px 10px; background-color: transparent; background-image: linear-gradient(rgb(var(--white) / .035), rgb(var(--white) / .035)); }
 .mx-cap { display: block; padding-bottom: 1px; text-align: center; font-size: 13px; color: var(--t3); }
 .mx-quiet .mx-side > span, .mx-quiet .mx-side > .mx-team { font-size: 13.5px; color: var(--t3); }

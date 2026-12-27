@@ -139,7 +139,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
 
   // Guillotine: the stage plan's pick and backup, not this week's ranking, so the card waits for the plan.
   const planned = guillotine ? stage?.cards?.[claimWeek] : null;
-  const card = guillotine && !stage ? null : planned || picks?.claims;
+  const card = !claimWeek || (guillotine && !stage) ? null : planned || (picks?.week_start === claimWeek ? picks.claims : null);
   // One-pickup leagues: from two days before the weekly reset until a day after it, an unused claim is a race for free agents.
   const resets = card?.resets ? Date.parse(card.resets) : null;
   const raceOn = !!resets && now.getTime() >= resets - 2 * DAY_MS && now.getTime() < resets + DAY_MS;
@@ -164,16 +164,17 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
       .catch(() => {});   // the page keeps the numbers with no claim; Refresh retries
   }, [claimKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Next week's claim carries into the third matchup, as it does into next week's (no day: it is his from the start).
-  const thirdKey = thirdWeek && claimKey && claimWeek === nextWeek ? `${thirdWeek}|${claimKey}` : null;
+  // The claim carries into every matchup after its week (no day: he is mine from the start).
+  const laterKeys = !points && claimKey ? [nextWeek, thirdWeek].filter(w => w && w > claimWeek).map(w => `${w}|${claimKey}`) : [];
   useEffect(() => {
-    if (!thirdKey || asked.current.has(thirdKey)) return;
-    asked.current.add(thirdKey);
     const id = run.current;
-    analyze(thirdWeek, stat, { adds: [claim.add], drops: claim.drop ? [claim.drop] : [] })
-      .then(r => { if (run.current === id && !r.what_if?.error) setWhatIfs(all => ({ ...all, [thirdKey]: r.what_if })); })
-      .catch(() => {});
-  }, [thirdKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+    laterKeys.filter(key => !asked.current.has(key)).forEach(key => {
+      asked.current.add(key);
+      analyze(key.split('|')[0], stat, { adds: [claim.add], drops: claim.drop ? [claim.drop] : [] })
+        .then(r => { if (run.current === id && !r.what_if?.error) setWhatIfs(all => ({ ...all, [key]: r.what_if })); })
+        .catch(() => {});
+    });
+  }, [laterKeys.join()]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleLock = (name) => {
     const flagged = data.undroppable.includes(name);
@@ -202,7 +203,8 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const held = plans[keyOf(kept)] || {};
   const plan = held.plan?.supported ? held.plan : null, planNext = held.next || null;
   const what = claimKey ? whatIfs[claimKey] : null;
-  const what1 = claimWeek === week ? what : null, what2 = claimWeek === nextWeek ? what : null;
+  const carried = (w) => (claimKey && w ? whatIfs[`${w}|${claimKey}`] : null);
+  const what1 = claimWeek === week ? what : null, what2 = claimWeek === nextWeek ? what : carried(nextWeek);
   const progress = data.progress || {};
   const today = progress.today || data.week_start;
   const nameOf = (d, v) => (d.opponent === 'league average' ? 'League avg' : v?.person || d.opponent || 'No opponent');
@@ -236,8 +238,8 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
     progress.started && progress.canon === false && 'played lineups guessed',
     progress.started && progress.canon === true && canonOff.length > 0 && !(progress.live > 0) && `differs from the league site: ${canonOff.join(', ')}`,
   ].filter(Boolean);
-  const second = showNext && next && matchup(next, what2 || next.current, planNext, next.view, what2 && next.current);
-  const what3 = thirdKey ? whatIfs[thirdKey] : null;
+  const second = next && matchup(next, what2 || next.current, planNext, next.view, what2 && next.current);
+  const what3 = carried(thirdWeek);
   const last = thirdWeek && third?.week_start === thirdWeek ? matchup(third, what3 || third.current, null, third.view, what3 && third.current) : null;
   const stageRow = !chosen && stage?.weeks ? { cut: stage.cut_chance, ends: shortDate(stage.weeks[stage.weeks.length - 1].end) } : null;
 
@@ -357,7 +359,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
       <div className="mx-cols">
         <div>
           <ThisWeek format={format} m={{ ...top, fresh, now: fresh ? top.projected : top.started, days: view1?.days, notes }} stage={showNext ? null : stageRow} />
-          {second ? <NextWeek m={second} stage={last ? null : stageRow} title={title}>{nextMoves}</NextWeek>
+          {showNext && second ? <NextWeek m={second} stage={last ? null : stageRow} title={title}>{nextMoves}</NextWeek>
             : <>{title}{nextMoves && <div className="mx-top mx-quiet mx-plan"><span className="mx-cap">Next week</span>{nextMoves}</div>}</>}
           {last && <NextWeek m={last} label={`Week ${at + 3}`} stage={stageRow} />}
           {movesSection}
