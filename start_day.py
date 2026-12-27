@@ -54,13 +54,19 @@ def _seatable(chosen, league, stats):
 
 
 def _candidates(week, roster, day):
-    """(who can still start on `day`, who is locked in by a game that has tipped or finished), healthy, with a game that day.
+    """(who can still start on `day`, who holds a slot in a game that has tipped or finished), healthy, with a game that day.
     A finished game has left `week.remaining`, so the full schedule decides who had a game."""
     st = week.stats
     tipped = week.actual.tipped if week.actual else ()
     plays = [p for p in roster if p in st and p not in week.injured and day in week.schedule.get(st[p]['TEAM'], {})]
     free = [p for p in plays if day in week.remaining.get(st[p]['TEAM'], {}) and (st[p]['TEAM'], day) not in tipped]
-    return free, [p for p in plays if p not in free]
+    locked = [p for p in plays if p not in free]
+    lines = week.canon.lines.get(week.my_canon, {}).get(day) if week.canon and week.my_canon else None
+    if lines is not None:   # the platform's own lineup: a benched player whose game tipped holds no slot
+        from projections import norm_name
+        waiting = week.waiting_starters(week.my_canon, locked) if day == week.today else ()
+        locked = [p for p in locked if norm_name(p) in lines or p in waiting]
+    return free, locked
 
 
 def status(league, day=None):

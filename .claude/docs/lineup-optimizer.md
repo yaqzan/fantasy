@@ -380,8 +380,9 @@ plays the question is who. Capability by rule, not id: `supported` = daily lineu
   slots, is first in the row and lit with a pulsing dot (phones show three tabs), and the tab row fades at a cut edge.
   Day chips list the week's conflict days (`conflict_days`); `?day=` takes any day left this week. A sat player is left
   out of that one game only (`player_week_games(sit=)`, `Week.team(sit=)`); `windows` would cut his earlier games too.
-- **Not modelled:** a tipped player counts as locked in (his slot is taken); the real lineup set on Fantrax isn't read;
+- **Not modelled:** a tipped or finished player holds a slot only if the platform has him starting (2026-12-27; every one does when its lineup
+  can't be read);
   swing numbers carry the model's usual overconfidence (leagues.md "Calibrated"). Seen 2026-11-04: best vs worst six was about 6-7 points of
-  week-win chance in WSOP, 3 in Guillotine. A finished game today counts as locked in; a sat Q/GTD player's doubt is dropped
+  week-win chance in WSOP, 3 in Guillotine. A sat Q/GTD player's doubt is dropped
   for that lineup (else it moved onto his next game).
 
