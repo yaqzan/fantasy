@@ -7,7 +7,8 @@ import Segmented from './Segmented';
 import TeamEditModal from './TeamEditModal';
 
 // Standings (owner, 2026-12-08: Team Standings and the Fantasy Teams panel / phone Teams tab as one page; 2026-12-09:
-// its own tab, Trades beside it). Every team ranked by roster strength (a power ranking, not the real standings),
+// its own tab, Trades beside it). Category leagues: every team ranked by roster strength (a power ranking, not the
+// real standings; points leagues: by real points scored, see POINT_COLS),
 // its category ranks as filled chips in the row (green near the top, red near the bottom, grey mid-pack), and a tap on
 // the row opens that team's roster in place. Tap a category header to rank by it. A roster lists OVR;
 // in a points league each player's FPTS a game and rank in the stats picked above (owner, 2026-12-26). `focus`: the team
@@ -22,8 +23,10 @@ const rankTone = (rank, n) => {
 // A player's OVR (50 = an average drafted player).
 const ovrTone = (z) => (z >= 75 ? 'text-green-400' : z >= 60 ? 'text-green-600' : z && z <= 25 ? 'text-red-400' : z && z <= 40 ? 'text-red-600' : 'text-gray-400');
 
-// The season's real points, in a points league (owner, 2026-12-26): total over the average a week.
-const SEASON_COLS = [['for', 'Scored', 'scored'], ['against', 'Allowed', 'allowed']];
+// A points league shows real results only (owner, 2026-12-26): Scored and Allowed, for the view picked.
+const POINT_COLS = [['for', 'Scored', 'scored'], ['against', 'Allowed', 'allowed']];
+const pointsValue = (r, key, view) => (view === 'week' ? r.week_points?.[key]
+  : r.season ? r.season[key] / (view === 'totals' ? 1 : r.season.weeks) : undefined);
 const whole = (v) => Math.round(v).toLocaleString('en-US');
 
 const formatValue = (value, meta, category) => {
@@ -119,26 +122,34 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
   };
 
   const data = standings;
-  const categories = data?.categories || [];
+  const categories = points ? [] : data?.categories || [];
   const metaOf = Object.fromEntries((data?.category_meta || []).map(m => [m.key, m]));
   const n = data?.teams?.length || 0;
   const ranked = data?.teams || [];
-  const seasonCols = ranked.some(r => r.season) ? SEASON_COLS : [];
-  // A team's rank in the column sorted by: a season column or a category.
-  const rankIn = (r, key) => (SEASON_COLS.some(([k]) => k === key) ? r.season?.[`${key}_rank`] ?? n : r.category_rankings[key]);
-  const rows = sortKey ? [...ranked].sort((a, b) => rankIn(a, sortKey) - rankIn(b, sortKey)) : ranked;
+  // Points: rank 1 = most scored, fewest allowed; a team without the number goes last and unranked.
+  const pointRanks = Object.fromEntries((points ? POINT_COLS : []).map(([key]) => {
+    const have = ranked.map(r => [r.team.id, pointsValue(r, key, view.view)]).filter(([, v]) => v !== undefined);
+    have.sort((a, b) => (key === 'for' ? b[1] - a[1] : a[1] - b[1]));
+    return [key, Object.fromEntries(have.map(([id], i) => [id, i + 1]))];
+  }));
+  const rankIn = (r, key) => (points ? pointRanks[key]?.[r.team.id] : r.category_rankings[key]);
+  const order = points ? sortKey || 'for' : sortKey;   // a points league is ranked by what it scored
+  // With no number for the view yet (the week not started, the platform unreachable): season points scored.
+  const rows = order ? [...ranked].sort((a, b) => (rankIn(a, order) ?? n + 1) - (rankIn(b, order) ?? n + 1)
+    || (b.season?.for ?? 0) - (a.season?.for ?? 0)) : ranked;
   const listed = new Set(ranked.map(r => r.team.id));
   const out = teams.filter(t => !listed.has(t.id));   // eliminated (guillotine) teams: left out of the ranking
   const stage = data?.stage;
-  const playoffTeams = !sortKey ? data?.playoffs?.teams || 0 : 0;
+  // The playoff line needs an order that stands for the standings: not one by points scored.
+  const playoffTeams = !points && !sortKey ? data?.playoffs?.teams || 0 : 0;
   const mine = (t) => t.abbreviation === config?.MY_TEAM_ABV;
-  const cols = categories.length + seasonCols.length + 2;
+  const cols = (points ? POINT_COLS.length : categories.length) + 2;
 
   const teamCell = (t, rank, sub, extra = '') => (
     <td className={`sticky left-0 z-[1] px-2 py-1.5 w-[10.5rem] min-w-[10.5rem] max-w-[10.5rem] sm:w-60 sm:min-w-[15rem] sm:max-w-[15rem] ${mine(t) ? 'bg-row-mine' : 'bg-gray-800'} ${extra}`}>
       <div className="flex items-center gap-2 min-w-0">
         {rank != null
-          ? <span className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${rankTone(rank, n)}`}>{rank}</span>
+          ? <span className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${rank === '-' ? 'bg-gray-600/60 text-gray-400' : rankTone(rank, n)}`}>{rank}</span>
           : <span className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold bg-red-900/70 text-red-300">OUT</span>}
         <div className="min-w-0">
           <div className={`truncate text-sm font-medium ${mine(t) ? 'text-mine' : 'text-white'}`}>{t.name || t.abbreviation}</div>
@@ -154,7 +165,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
     t.owner_name && t.owner_name !== t.name ? t.owner_name : null,
     rosters?.[t.id] && !points ? `OVR ${rosters[t.id].score}` : null,
     r && !points ? `rank sum ${r.total_rank_sum}` : null,
-    view.view === 'week' && r ? `${r.games} games` : null,
+    view.view === 'week' && r && !points ? `${r.games} games` : null,
   ].filter(Boolean).join(' · ');
   const rosterRow = (t) => open.has(t.id) && (
     <tr key={`${t.id}-roster`} className="bg-gray-900/40">
@@ -168,22 +179,26 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
   return (
     <div className="py-2">
       <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-2">
-        <Segmented options={[['per_game', 'Per game'], ['week', 'This week']]} value={view.view} onChange={(v) => setViewState({ view: v })} />
+        <Segmented options={[['per_game', 'Per game'], ['week', 'This week'], ...(points ? [['totals', 'Totals']] : [])]}
+                   value={view.view} onChange={(v) => setViewState({ view: v })} />
         <select value={view.statType} onChange={(e) => setViewState({ statType: e.target.value })} className={`${selectClass} max-w-[12rem]`}>
           {statOptions(config).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
-        <label className="flex items-center" title="Leave injured players out of each team's lineup">
-          <input type="checkbox" checked={view.healthy} onChange={(e) => setViewState({ healthy: e.target.checked })}
-                 className="h-4 w-4 text-nba-orange focus:ring-nba-orange border-gray-600 rounded bg-gray-700" />
-          <span className="ml-2 text-sm text-gray-300">Healthy</span>
-        </label>
+        {!points && (
+          <label className="flex items-center" title="Leave injured players out of each team's lineup">
+            <input type="checkbox" checked={view.healthy} onChange={(e) => setViewState({ healthy: e.target.checked })}
+                   className="h-4 w-4 text-nba-orange focus:ring-nba-orange border-gray-600 rounded bg-gray-700" />
+            <span className="ml-2 text-sm text-gray-300">Healthy</span>
+          </label>
+        )}
       </div>
       {data && (
         <p className="text-[11px] text-gray-500 mb-2">
-          {view.view === 'week'
-            ? `Projected for ${shortDate(data.week_start)} to ${shortDate(data.week_end)}, games teams actually play${config?.league?.settings?.roster?.daily_lineups ? `, each day's best ${data.active_slots} (bench fills empty days)` : ', starters only'}.`
-            : `One game of each team's best ${data.active_slots}.`}
-          {' '}{points ? 'Ranked by fantasy points.' : 'Ranked by the sum of category ranks.'} Roster strength, not the real standings.
+          {points
+            ? view.view === 'week' && data.week_start && `${shortDate(data.week_start)} to ${shortDate(data.week_end)}`
+            : <>{view.view === 'week'
+                ? `Projected for ${shortDate(data.week_start)} to ${shortDate(data.week_end)}, games teams actually play${config?.league?.settings?.roster?.daily_lineups ? `, each day's best ${data.active_slots} (bench fills empty days)` : ', starters only'}.`
+                : `One game of each team's best ${data.active_slots}.`} Ranked by the sum of category ranks. Roster strength, not the real standings.</>}
           {playoffTeams > 0 && <> Top {playoffTeams} make the playoffs{data.playoffs.first_week ? ` (week ${data.playoffs.first_week} on)` : ''} (<span className="text-green-400">green line</span>).</>}
           {stage?.stage && (stage.eliminated
             ? !sortKey && <> Stage {stage.stage} of {stage.stages} (weeks {stage.first_week}-{stage.last_week}) cuts the bottom {stage.eliminated} by stage record (<span className="text-red-400">red</span>).</>
@@ -202,10 +217,10 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
                   {sortKey ? <button onClick={() => setSortKey(null)} className="text-nba-orange">Overall &larr;</button> : 'Team'}
                 </th>
                 <th className="px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap text-gray-400">W-L-T</th>
-                {seasonCols.map(([key, label, verb]) => (
+                {points && POINT_COLS.map(([key, label, verb]) => (
                   <th key={key} className="px-1 py-2 text-center">
-                    <button onClick={() => setSortKey(sortKey === key ? null : key)} title={`Rank by points ${verb} this season`}
-                            className={`text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap ${sortKey === key ? 'text-nba-orange' : 'text-gray-400 hover:text-gray-200'}`}>
+                    <button onClick={() => setSortKey(key === 'for' || sortKey === key ? null : key)} title={`Rank by points ${verb}`}
+                            className={`text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap ${order === key ? 'text-nba-orange' : 'text-gray-400 hover:text-gray-200'}`}>
                       {label}
                     </button>
                   </th>
@@ -228,21 +243,22 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
                   <React.Fragment key={t.id}>
                     <tr ref={focusRef(t)} onClick={() => toggle(t.id)}
                         className={`cursor-pointer hover:bg-gray-700/40 ${mine(t) ? 'bg-row-mine' : ''} ${chopped ? 'bg-red-900/20' : ''} ${i === playoffTeams - 1 ? 'border-b-2 border-b-green-500' : ''}`}>
-                      {teamCell(t, sortKey ? rankIn(r, sortKey) : i + 1, subLine(t, r), chopped ? 'border-l-4 border-red-500' : '')}
+                      {teamCell(t, points ? rankIn(r, order) ?? '-' : sortKey ? rankIn(r, sortKey) : i + 1, subLine(t, r), chopped ? 'border-l-4 border-red-500' : '')}
                       <td className="px-2 py-1.5 text-center text-xs sm:text-sm tabular-nums whitespace-nowrap text-gray-200">
                         {r.record ? `${r.record.w}-${r.record.l}-${r.record.t}` : '-'}
                       </td>
-                      {seasonCols.map(([key, , verb]) => {
-                        const s = r.season;
+                      {points && POINT_COLS.map(([key, , verb]) => {
+                        const value = pointsValue(r, key, view.view);
+                        const rank = rankIn(r, key);
                         return (
                           <td key={key} className="px-1 py-1.5 text-center">
-                            {s ? (
-                              <div className={`inline-flex flex-col items-center min-w-[3rem] rounded px-1.5 py-0.5 ${rankTone(s[`${key}_rank`], n)} ${sortKey && sortKey !== key ? 'opacity-60' : ''}`}
-                                   title={`${whole(s[key])} ${verb} in ${s.weeks} weeks: rank ${s[`${key}_rank`]} of ${n}`}>
-                                <span className="text-xs sm:text-sm font-semibold tabular-nums leading-tight">{whole(s[key])}</span>
-                                <span className="text-[10px] opacity-75 leading-none tabular-nums whitespace-nowrap">{whole(s[key] / s.weeks)}/wk</span>
+                            {value === undefined ? <span className="text-gray-500">-</span> : (
+                              <div className={`inline-flex flex-col items-center min-w-[3.5rem] rounded px-1.5 py-0.5 ${rankTone(rank, n)} ${order !== key ? 'opacity-60' : ''}`}
+                                   title={`Points ${verb}: rank ${rank} of ${n}`}>
+                                <span className="text-xs sm:text-sm font-semibold tabular-nums leading-tight">{whole(value)}</span>
+                                <span className="text-[10px] opacity-75 leading-none tabular-nums">{rank}</span>
                               </div>
-                            ) : '-'}
+                            )}
                           </td>
                         );
                       })}

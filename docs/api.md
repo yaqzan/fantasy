@@ -54,7 +54,7 @@ path serves the web app. Requests and answers are JSON. Errors are `{"error": ".
 | `GET /api/start-day` | who to start on a crowded day (`?day=YYYY-MM-DD`) |
 | `GET /api/start-day/status` | whether this week has a crowded day |
 | `GET /api/stage-plan` | elimination leagues: the pickups for each week left in the stage |
-| `GET /api/team-standings` | teams ranked by category totals (`?view=per_game` or `week`); points leagues: each team's season FPTS `for` / `against` |
+| `GET /api/team-standings` | teams ranked by category totals (`?view=per_game` or `week`); points leagues: each team's season FPTS `for` / `against` (`season`) and this week's matchup score so far (`week_points`) |
 | `GET /api/trade-board` | the best trade offers. A missing or old board is rebuilt in the background, which takes a few minutes |
 | `POST /api/trade-board/refresh`, `/search`, `/status` | rebuild the board, look for offers that bring one `player`, or mark an offer sent, declined or open |
 

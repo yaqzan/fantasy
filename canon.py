@@ -112,6 +112,23 @@ def load(league, week_start, week_end, today, norm_name):
     return canon
 
 
+def scores(league, week):
+    """{team id: (scored, allowed)} of week number `week` as the platform shows it now, games in progress included;
+    {} before the week starts, with no provider for it, or when the platform can't be read."""
+    mod = provider(league)
+    if not hasattr(mod, 'scores') or not league.platform_league_id:
+        return {}
+    lid = league.platform_league_id
+    if backed_off(mod.PLATFORM, lid):
+        return {}
+    try:
+        return cached((mod.PLATFORM, 'scores', lid, week), LIVE_TTL, lambda: mod.scores(league, week))
+    except (Exception, SystemExit) as e:   # the pull_* modules raise SystemExit on a login/page error
+        print(f'{mod.PLATFORM} scores: {e}')
+        back_off(mod.PLATFORM, lid)
+        return {}
+
+
 def state(league, canon, my_team_id, opponent_team):
     """progress.canon: None = no provider or no game yet; True = both teams' played part is the platform's own;
     False = unreachable or a team the platform has no id for (that side is the best-fit guess)."""

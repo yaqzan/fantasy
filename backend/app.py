@@ -15,6 +15,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fantasy_database import (DB, Player, Team, FantasyTeam, FantasyTeamPlayer,
                               PlayerProjection, ProjectionAdjustment, MatchupResult)
 from projections import season_label
+import canon
 from player_stats import (draft_window, league_player_stats, calculate_auction_values, calculate_team_totals, week_schedule,
                           team_games, player_week_games, best_starters, small_sample_floor, auction_value_at,
                           TEAM_DICT, STAT_SUFFIXES, what_if_line, default_stat_type, week_trend)
@@ -704,8 +705,9 @@ def get_team_standings():
     each day (bench players fill empty days) and weekly-lineup leagues their starters' games.
     record: the team's real head-to-head W-L-T (matchup_results), in a guillotine league the current
     stage's only. cut: a guillotine stage's bottom `eliminated` on that record (wins + ties/2, then
-    FPTS / category points, then this ranking). season (points leagues, null before a finished week):
-    FPTS scored and allowed over all finished weeks, with ranks."""
+    FPTS / category points, then this ranking). Points leagues show real results only: season (null before
+    a finished week) is FPTS scored and allowed over all finished weeks, week_points the platform's score of
+    this week's matchup so far (null before it starts)."""
     league = current_league()
     suffix = STAT_SUFFIXES.get(request.args.get('stat_type') or default_stat_type(league), '_projected')
     healthy_only = request.args.get('healthy_only', 'true').lower() == 'true'
@@ -722,8 +724,9 @@ def get_team_standings():
                 rosters[ftp.fantasy_team_id_id].append(ftp.player_name)
 
     week_start = week_end = schedule = None
-    if view == 'week':
+    if view == 'week' or league.is_points:
         week_start, week_end, _ = get_current_fantasy_week_dates(league)
+    if view == 'week':
         schedule = week_schedule(week_start, week_end)
 
     team_totals = {}
@@ -780,15 +783,18 @@ def get_team_standings():
                 s['for'] += r.score
                 s['against'] += r.opp_score
                 s['weeks'] += 1
-        for key in ('for', 'against'):   # rank 1: most scored, fewest allowed
-            ordered = sorted(season, key=lambda tid: season[tid][key], reverse=key == 'for')
-            for rank, tid in enumerate(ordered, 1):
-                season[tid][f'{key}_rank'] = rank
+
+    now = {}
+    if league.is_points:   # sent with every view, so the toggle switches without a gap
+        number = next((w['week'] for w in league.weeks() if w['start'] == week_start.isoformat()), None)
+        scores = canon.scores(league, number) if number else {}
+        now = {t.id: dict(zip(('for', 'against'), scores[t.platform_team_id])) for t in teams if t.platform_team_id in scores}
 
     for i, row in enumerate(teams_data):
         row['record'] = records[row['team']['id']]
         row['cut'] = i in cut
         row['season'] = season.get(row['team']['id'])
+        row['week_points'] = now.get(row['team']['id'])
 
     meta = category_meta(league.categories)
     return jsonify({'teams': teams_data, 'categories': [m['key'] for m in meta],

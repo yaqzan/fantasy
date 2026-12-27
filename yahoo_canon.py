@@ -3,7 +3,8 @@
 Without it the played part is a guess from today's rosters (week_actuals.carried): a player picked up mid-game
 gets the points he scored for someone else, and the bench is ignored. Yahoo knows the truth: for each day, every
 team's roster with the slot each player held that day (BN / IL = not counted) and the points Yahoo scored him.
-One call per day returns all teams. No period totals call: Yahoo's scoreboard `team_points` is the figure to check by hand.
+One call per day returns all teams. No period totals call: Yahoo's scoreboard `team_points` is the figure to check by hand
+(`scores`, the Standings page's "This week").
 """
 import sys
 
@@ -40,6 +41,18 @@ def fetch_day(league, day, today, norm_name):
     number = league.platform_league_id
     return canon.cached((PLATFORM, number, day), canon.ttl(day, today), lambda: _parse(
         py.fetch(f'league/nba.l.{number}/teams/roster;date={iso}/players/stats;type=date;date={iso}'), norm_name))
+
+
+def scores(league, week):
+    """{team id: (points, opponent's points)} from the week's scoreboard."""
+    import pull_yahoo as py
+    out = {}
+    for m in py.parse_scoreboard(py.fetch(f'league/nba.l.{league.platform_league_id}/scoreboard;week={week}')):
+        if m['status'] != 'preevent' and len(m['teams']) == 2:
+            for (team, points), (_, against) in (m['teams'], m['teams'][::-1]):
+                if points is not None and against is not None:
+                    out[team] = (points, against)
+    return out
 
 
 canon.register(sys.modules[__name__])
