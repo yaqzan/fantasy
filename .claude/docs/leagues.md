@@ -108,7 +108,8 @@ stats) is shared by all leagues.
   are the league's imported eligibility (`league_player_flags.positions`), else NBA's
   (`Player.positions`, the roster listing "G-F", filled by `pull_api_data.py`). `POSITION_REACH`:
   a position fills its own slot and its group (PG -> PG, G), and NBA's generic G/F reach every
-  slot of their group, so leagues work before an import. `player_stats.fill_slots` picks the
+  slot of their group, so leagues work before an import. Beside a PG/SG/SF/PF, G and F are Yahoo's slots (an SG is
+  listed SG, G) and fill only themselves (`slot_reach`). `player_stats.fill_slots` picks the
   lineup: players best first, each gets in if the ones already in can be reshuffled to make room
   (augmenting path). Players that fit the slots form a transversal matroid, so this greedy is the
   best lineup for any ranking. Test: `test_league_rules.py` (9 centers score less than a balanced

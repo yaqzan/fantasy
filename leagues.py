@@ -80,8 +80,10 @@ POSITION_REACH = {'PG': {'PG', 'G'}, 'SG': {'SG', 'G'}, 'G': {'PG', 'SG', 'G'}, 
 
 
 def slot_reach(positions):
-    """Every slot a player with these positions can fill (UTIL always)."""
-    return set().union({'UTIL'}, *(POSITION_REACH.get(p, ()) for p in positions))
+    """Every slot a player with these positions can fill (UTIL always). Next to a PG / SG / SF / PF, G and F are Yahoo's
+    slots (an SG is listed SG, G), not NBA's generic positions: they fill only themselves."""
+    exact = any(p in ('PG', 'SG', 'SF', 'PF') for p in positions)
+    return set().union({'UTIL'}, *({p} if exact and p in ('G', 'F') else POSITION_REACH.get(p, ()) for p in positions))
 
 
 def fantasy_points(line, weights):
