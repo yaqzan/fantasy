@@ -10,6 +10,7 @@ def test_push_skips_waiver_players():
     claim = lambda name, waits: {'add': name, 'on_waivers': waits, 'drops': [{'win_chance': 0.6}]}
     card = {'win_chance': 0.5, 'claims': [claim('Released', True), claim('Free', False), claim('Also', False)]}
     assert rush_names(card, True) == ['Free', 'Also']
+    assert rush_names(dict(card, win_chance=0.7), True) == []   # the plan's pick is out: its stand-in has to help
 
 
 def test_fantrax_waiver_date_has_no_year():

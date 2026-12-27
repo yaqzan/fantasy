@@ -159,10 +159,11 @@ def rush_targets(leagues_, now, lead_min=RUSH_LEAD_MIN):
 
 def rush_names(card, planned):
     """The claim card's pick and backup among the players who are free agents at the reset (one still on waivers takes a
-    bid, not a grab). A ranked (not planned) pick that doesn't raise the week's chance isn't on the page, so it isn't
-    pushed."""
-    claims = [c for c in card.get('claims') or [] if not c.get('on_waivers')]
-    if not claims or not (planned or claims[0]['drops'][0]['win_chance'] > card['win_chance'] + 0.001):
+    bid, not a grab). Only the stage plan's own first pick may leave the week's chance flat: any other pick that doesn't
+    raise it isn't on the page, so it isn't pushed."""
+    every = card.get('claims') or []
+    claims = [c for c in every if not c.get('on_waivers')]
+    if not claims or not (planned and claims[0] is every[0] or claims[0]['drops'][0]['win_chance'] > card['win_chance'] + 0.001):
         return []
     return [c['add'] for c in claims[:2]]
 

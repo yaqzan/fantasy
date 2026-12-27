@@ -745,6 +745,9 @@ if __name__ == '__main__':
                 except requests.RequestException as e:
                     all_ok = False
                     print(f"{time.strftime('%Y-%m-%d %H:%M')} {league_id}: Fantrax unreachable: {e}")
+                except ValueError as e:   # an answer we can't read stops this league, not the next one
+                    all_ok = False
+                    print(f"{time.strftime('%Y-%m-%d %H:%M')} {league_id}: {e}")
         if args.apply and all_ok and args.log:   # the watchdog alerts when this stamp goes stale
             open(args.log + '.ok', 'w').close()
     elif args.what == 'trades':
