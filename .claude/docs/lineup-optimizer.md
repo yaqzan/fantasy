@@ -80,8 +80,9 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
   card. In a stage's last week next week's matchup isn't shown; its claim line still is.
 - **Bid targets (owner 2026-12-26: "List the targets").** Under the hold line: the best 5 players on waivers by the week's
   ranking, each with its drop and win gain, then what my balance can do against rivals' biggest bids (`claims.price`,
-  `waiver_bids.prices`; category leagues have no per-player price). Empty until the cut players are on Fantrax's wire and
-  the hourly sync has them.
+  `waiver_bids.prices`; category leagues have no per-player price). Any waiver player shows, cut or not. **A cut team's
+  players are missing until that team is eliminated in the app** (Standings > tap the team > Edit team): until then they
+  still count as his, and nothing on the page says so.
 - Category tiles are one row at any count; past 9 they drop the % sign (`mx-dense`, WSOP's 11).
 - **The weekly race (owner 2026-12-26: "if it's a 1 pickup week and we're rushing, we need a backup").** One-pickup leagues
   only (`claim_reset`). From 2 days before the reset until a day after it, while that claim is unused, the card moves from the collapsed Next week to Moves, reads "Sun midnight" (after the reset: "now") and adds

@@ -149,8 +149,8 @@ export const PlanDays = ({ days }) => days.map(d => (
 
 const Loading = () => <div className="mx-wait" role="status" aria-label="Loading" />;
 
-// A guillotine stage's first week: the wait, then who to bid on. `targets`: [{add, drop, gain}]; `price`: waiver_bids.prices. A top bid
-// capped at my balance is no price to quote: a rival has paid that much or more.
+// A guillotine stage's first week: the wait, then who to bid on. `targets`: [{add, drop, gain}]; `price`: waiver_bids.prices. `tops`
+// beats the smaller of each rival's balance and biggest bid (he can still go higher). Capped at my balance it is no price to quote.
 export const Hold = ({ text, targets, price }) => (
   <div className="mx-idle">
     <p>{text}</p>
@@ -161,7 +161,7 @@ export const Hold = ({ text, targets, price }) => (
       </div>
     ))}
     {targets.length > 0 && price?.left != null && (
-      <p><small>{price.tops < price.left ? `$${price.tops} tops every rival’s biggest bid · you have $${price.left}` : `your $${price.left} may not beat ${price.by}`}</small></p>
+      <p><small>{price.tops < price.left ? `$${price.tops} beats what rivals have paid and can still pay · you have $${price.left}` : `your $${price.left} may not beat ${price.by}`}</small></p>
     )}
   </div>
 );
