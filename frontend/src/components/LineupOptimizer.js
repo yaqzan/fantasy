@@ -47,9 +47,17 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   useEffect(() => { const id = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(id); }, []);
   const week = chosen || defaultWeekStart(weeks, now);
   const nextWeek = weeks[weeks.findIndex(w => w.start === week) + 1]?.start || null;
+  // The matchups after this one that the page shows (owner, 2026-12-26): a guillotine's are the rest of the stage, else next week.
+  const at = weeks.findIndex(w => w.start === week);
+  let stageEnd = 0;   // the week number the shown week's stage ends on
+  (config.capabilities?.guillotine ? league?.settings?.elimination?.stage_weeks || [] : []).some(n => (stageEnd += n) > at);
+  const inStage = stageEnd > at;
+  const showNext = !inStage || stageEnd > at + 1;
+  const thirdWeek = inStage && stageEnd > at + 2 ? weeks[at + 2]?.start || null : null;
 
   const [data, setData] = useState(null);
   const [next, setNext] = useState(null);
+  const [third, setThird] = useState(null);       // a guillotine stage's third matchup
   const [plans, setPlans] = useState({});         // kept names joined -> {plan, next} ({error} when the plan failed)
   const [kept, setKept] = useState([]);           // players of mine a what-if may not drop, for this visit
   const [picks, setPicks] = useState(null);       // category leagues: /api/pickups of the week the next claim lands in
@@ -67,15 +75,17 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   useEffect(() => {
     const id = ++run.current, mine = () => run.current === id;
     asked.current = new Set();
-    if (!quiet.current) { setData(null); setNext(null); setPlans({}); setPicks(null); setStage(null); setKept([]); setCandidate(null); setNight(null); }
+    if (!quiet.current) { setData(null); setNext(null); setThird(null); setPlans({}); setPicks(null); setStage(null); setKept([]); setCandidate(null); setNight(null); }
     const reset = quiet.current;
     quiet.current = false;
     setError(null); setWhatIfs({});
     analyze(week, stat).then(d => { if (mine()) { if (reset) { setPlans({}); setPicks(null); } setData({ ...d, id }); } }).catch(err => { if (mine()) setError(errorMessage(err)); });
     if (nextWeek) analyze(nextWeek, stat).then(d => { if (mine()) setNext(d); }).catch(() => { if (mine()) setNext(null); });
+    if (thirdWeek) analyze(thirdWeek, stat).then(d => { if (mine()) setThird(d); }).catch(() => { if (mine()) setThird(null); });
+    else setThird(null);
     const token = run;
     return () => { token.current++; };
-  }, [week, nextWeek, stat, reload]);
+  }, [week, nextWeek, thirdWeek, stat, reload]);
   useRosterRefresh(getSelectedLeague(), !!data, () => { quiet.current = true; setReload(n => n + 1); });
   const seen = useRef(synced);
   useEffect(() => { if (seen.current !== synced) { seen.current = synced; quiet.current = true; setReload(n => n + 1); } }, [synced]);
@@ -154,6 +164,17 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
       .catch(() => {});   // the page keeps the numbers with no claim; Refresh retries
   }, [claimKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Next week's claim carries into the third matchup, as it does into next week's (no day: it is his from the start).
+  const thirdKey = thirdWeek && claimKey && claimWeek === nextWeek ? `${thirdWeek}|${claimKey}` : null;
+  useEffect(() => {
+    if (!thirdKey || asked.current.has(thirdKey)) return;
+    asked.current.add(thirdKey);
+    const id = run.current;
+    analyze(thirdWeek, stat, { adds: [claim.add], drops: claim.drop ? [claim.drop] : [] })
+      .then(r => { if (run.current === id && !r.what_if?.error) setWhatIfs(all => ({ ...all, [thirdKey]: r.what_if })); })
+      .catch(() => {});
+  }, [thirdKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   const toggleLock = (name) => {
     const flagged = data.undroppable.includes(name);
     if (kept.includes(name)) setKept(kept.filter(n => n !== name));
@@ -215,10 +236,10 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
     progress.started && progress.canon === false && 'played lineups guessed',
     progress.started && progress.canon === true && canonOff.length > 0 && !(progress.live > 0) && `differs from the league site: ${canonOff.join(', ')}`,
   ].filter(Boolean);
-  const second = next && matchup(next, what2 || next.current, planNext, next.view, what2 && next.current);
-  const stageRow = !chosen && stage?.weeks && {
-    cut: stage.cut_chance, ends: shortDate(stage.weeks[stage.weeks.length - 1].end),
-    after: stage.weeks.filter(w => w.start > (nextWeek || week)).map(w => ({ week: w.week, who: w.person || w.opponent, chance: w.win_before }))[0] };
+  const second = showNext && next && matchup(next, what2 || next.current, planNext, next.view, what2 && next.current);
+  const what3 = thirdKey ? whatIfs[thirdKey] : null;
+  const last = thirdWeek && third?.week_start === thirdWeek ? matchup(third, what3 || third.current, null, third.view, what3 && third.current) : null;
+  const stageRow = !chosen && stage?.weeks ? { cut: stage.cut_chance, ends: shortDate(stage.weeks[stage.weeks.length - 1].end) } : null;
 
   // ---- nights
   const nightsOf = (v, p, isNext) => (v?.nights || []).map(n => {
@@ -335,9 +356,10 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
       {problem}
       <div className="mx-cols">
         <div>
-          <ThisWeek format={format} m={{ ...top, fresh, now: fresh ? top.projected : top.started, days: view1?.days, notes }} />
-          {second ? <NextWeek m={second} stage={stageRow} title={title}>{nextMoves}</NextWeek>
+          <ThisWeek format={format} m={{ ...top, fresh, now: fresh ? top.projected : top.started, days: view1?.days, notes }} stage={showNext ? null : stageRow} />
+          {second ? <NextWeek m={second} stage={last ? null : stageRow} title={title}>{nextMoves}</NextWeek>
             : <>{title}{nextMoves && <div className="mx-top mx-quiet mx-plan"><span className="mx-cap">Next week</span>{nextMoves}</div>}</>}
+          {last && <NextWeek m={last} label={`Week ${at + 3}`} stage={stageRow} />}
           {movesSection}
         </div>
         <div className="mx-side2">

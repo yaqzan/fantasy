@@ -46,13 +46,14 @@ const From = ({ was, now, text }) => (was == null || text(was) === text(now) ? n
 const Categories = ({ cats, quiet, format }) => {
   const [numbers, setNumbers] = useState(false);
   const show = numbers && !quiet;
+  const dense = cats.length > 9;   // one row however many (owner, 2026-12-26); past nine, no % signs so the tiles keep their air
   const grid = (
-    <span className={`mx-cats ${quiet ? 'mx-small' : ''}`} style={{ '--n': Math.ceil(cats.length / 2) }}>
+    <span className={`mx-cats ${quiet ? 'mx-small' : ''} ${dense ? 'mx-dense' : ''}`} style={{ '--n': cats.length }}>
       {cats.map(c => (
         <span key={c.key} className="mx-tile">
           <small>{c.label}</small>
           {show ? <><b>{format(c.key, c.mine)}</b><b className="mx-lo">{format(c.key, c.theirs)}</b></>
-            : <b style={quiet ? undefined : aura((c.chance * 100 - 50) / 22)}>{Math.round(c.chance * 100)}<u>%</u></b>}
+            : <b style={quiet ? undefined : aura((c.chance * 100 - 50) / 22)}>{Math.round(c.chance * 100)}{!dense && <u>%</u>}</b>}
         </span>
       ))}
     </span>
@@ -60,8 +61,13 @@ const Categories = ({ cats, quiet, format }) => {
   return quiet ? grid : <button className="mx-plain" onClick={() => setNumbers(!numbers)} aria-expanded={numbers} aria-label={numbers ? 'Show chances' : 'Show numbers'}>{grid}</button>;
 };
 
+// A guillotine stage's line, under its last matchup: my chance of being cut when it ends.
+const Stage = ({ stage }) => (stage?.cut == null ? null : (
+  <div className="mx-key"><span className="mx-end">cut after {stage.ends} <b className="mx-dn">{pctText(stage.cut)}</b></span></div>
+));
+
 // This week: both scores, the chance between them in the light the odds throw, the week as a race.
-export const ThisWeek = ({ m, format }) => {
+export const ThisWeek = ({ m, format, stage }) => {
   const light = m.chance == null ? { a: 0 } : lamp(m.chance);
   const { a, colour } = light;
   const text = m.chance == null ? '' : pctText(m.chance);
@@ -83,33 +89,29 @@ export const ThisWeek = ({ m, format }) => {
       {m.days && <div className="mx-week"><Race days={m.days} who={m.who} points={m.points} go={m.go} /></div>}
       {m.cats && <Categories cats={m.cats} format={format} />}
       {m.notes?.length > 0 && <p className="mx-note">{m.notes.join(' · ')}</p>}
+      <Stage stage={stage} />
     </section>
   );
 };
 
-// Next week, quieter: two rosters on paper, my title chance beside it. Tapped: the chance in each category, and `children`, the moves it counts on.
-export const NextWeek = ({ m, stage, title, children }) => {
+// A later week, quieter: two rosters on paper, my title chance beside it. Tapped: the chance in each category, and `children`, the moves it counts on.
+export const NextWeek = ({ m, label = 'Next week', stage, title, children }) => {
   const [open, setOpen] = useState(false);
   const more = !!(m.cats || children);
   return (
     <>
       <div className="mx-duo">
-        <section aria-label="Next week" className="mx-top mx-quiet">
+        <section aria-label={label} className="mx-top mx-quiet">
           {/* a tap anywhere opens it; the team names are buttons of their own, so the card is not one */}
           <div className={more ? 'mx-plain' : undefined} onClick={more ? () => setOpen(!open) : undefined}>
-            {more ? <button className="mx-cap" aria-expanded={open}>Next week <Chevron open={open} /></button> : <span className="mx-cap">Next week</span>}
+            {more ? <button className="mx-cap" aria-expanded={open}>{label} <Chevron open={open} /></button> : <span className="mx-cap">{label}</span>}
             <span className="mx-v">
               <Side name="You" value={m.projected[0]} other={m.projected[1]} picks={m.picks[0]} points={m.points} open={m.go[0]} />
               {m.chance != null && <span className="mx-odds"><b>{pctText(m.chance)}</b><From was={m.before} now={m.chance} text={pctText} /></span>}
               {m.projected[1] != null ? <Side name={m.who} value={m.projected[1]} other={m.projected[0]} picks={m.picks[1]} points={m.points} open={m.go[1]} /> : <span className="mx-side"><TeamName open={m.go[1]}>{m.who}</TeamName></span>}
             </span>
           </div>
-          {stage && (
-            <div className="mx-key">
-              {stage.after && <span>Week {stage.after.week} v {stage.after.who} <b>{pctText(stage.after.chance)}</b></span>}
-              {stage.cut != null && <span className="mx-end">cut after {stage.ends} <b className="mx-dn">{pctText(stage.cut)}</b></span>}
-            </div>
-          )}
+          <Stage stage={stage} />
         </section>
         {title}
       </div>

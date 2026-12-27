@@ -335,7 +335,10 @@ def warm():
                     when = later if later and not now.get('claims_left') else [('week_start', now['week_start'])]
                     card = _get('/pickups', lg.id, when).get('claims') or {}
                     if lg.capabilities().get('guillotine'):   # its card is the stage plan's pick
-                        card = (_get('/stage-plan', lg.id).get('cards') or {}).get(when[0][1]) or card
+                        plan = _get('/stage-plan', lg.id)
+                        card = (plan.get('cards') or {}).get(when[0][1]) or card
+                        for w in (plan.get('weeks') or [])[2:]:   # the page shows every matchup left in the stage
+                            _get('/analyze', lg.id, [('week_start', w['start'])])
                     for c in (card.get('claims') or [])[:1]:
                         drop = c['drops'][0]['drop'] if c['drops'] else None
                         _get('/analyze', lg.id, when + [('add', c['add'])] + ([('drop', drop)] if drop else []) + [('day', c['date'])])
