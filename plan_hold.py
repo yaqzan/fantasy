@@ -38,9 +38,19 @@ def wasted(inst, moves):
                for m in moves)
 
 
+def needless(inst, plan):
+    """A drop off the active roster that leaves a spot open from then on: with an open spot a pickup drops nobody (owner 2026-12-26)."""
+    from claim_planner import states
+    after = states(inst, plan)
+    active = [len(owned) - len(il) for owned, il in after]
+    il_before = [{p for p, d in inst.players.items() if d.il}] + [il for _, il in after]
+    return any(m['type'] == 'drop' and m['player'] not in il_before[m['t']] and max(active[m['t']:]) < inst.N for m in plan.moves)
+
+
 def choose(inst, best, held, solve):
     """`best`, or the held plan when best gains no more than MARGIN on it: the same players on the same days, else on today's
-    best days. solve(who): the solver on `inst`, RuntimeError when those moves are no longer possible."""
+    best days. solve(who): the solver on `inst`, RuntimeError when those moves are no longer possible. A held drop nobody needs
+    any more (a spot opened since) lets the held plan go."""
     if held is None:
         return best
     todo = still_to_do(held, inst)
@@ -53,7 +63,8 @@ def choose(inst, best, held, solve):
         except RuntimeError:
             continue
         # a held add who is no longer a candidate (claimed, on waivers past this week) is not in the solver at all
-        if names(kept.moves) == old and best.objective - kept.objective <= MARGIN and not wasted(inst, kept.moves):
+        if names(kept.moves) == old and best.objective - kept.objective <= MARGIN and not wasted(inst, kept.moves) \
+                and not needless(inst, kept):
             return kept
     return best
 
@@ -71,9 +82,13 @@ def _name(key):
 
 
 def load(key):
-    """({player added: ISO day}, {player dropped: ISO day}) last shown under `key` (claim_planner.cached_week_plan's), or None."""
+    """({player added: ISO day}, {player dropped: ISO day}) last shown under `key` (claim_planner.cached_week_plan's), or None.
+    A week with no plan of its own yet (key's last part, `after`, is None) takes what the next-week card showed for it."""
     with _lock:
-        row = _read().get(_name(key))
+        rows = _read()
+    row = rows.get(_name(key))
+    if row is None and key[-1] is None:
+        row = next((r for k, r in rows.items() if k.startswith(_name(key[:-1]) + '|')), None)
     return (row['adds'], row['drops']) if row else None
 
 

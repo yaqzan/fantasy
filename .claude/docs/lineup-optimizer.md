@@ -338,7 +338,8 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
 - **The card holds its plan (2026-12-25, `plan_hold.py`):** a rebuild showed a different drop though the two plans were 0.01 FPTS apart in
   the objective (win chance .641 / .643) and nothing had happened to either player. `week_plan(held=)` solves again for exactly
   the moves last shown (`solve(who=)`: same players, same days, else the best days; IL moves free; today's numbers) and keeps them unless the new plan gains more than
-  `MARGIN` 2 FPTS, so holding never costs more than that. Moves already made drop out of the held set; a claimed pickup makes it
+  `MARGIN` 2 FPTS, so holding never costs more than that. A held drop that leaves a spot open lets the plan go (`needless`: with an open
+  spot a pickup drops nobody). On Monday a week with no plan of its own yet starts from the one its next-week card showed. Moves already made drop out of the held set; a claimed pickup makes it
   impossible, a one-day pickup whose game went by ends it, and a new plan that is only part of the held one (a pickup lost his point) always shows. Kept per league, week, stats choice and card in `.cache/held_plans.json`,
   written by the server only; the terminal reads it. Margin, 25 rebuilds of a full week with 3% noise on every game: 20 flips at 0,
   10 at 1, 5 at 2, 0 at 3 (0.6 FPTS given up on average); with 1% noise 17, then none from 1 up.
