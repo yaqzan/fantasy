@@ -22,6 +22,10 @@ const rankTone = (rank, n) => {
 // A player's OVR (50 = an average drafted player).
 const ovrTone = (z) => (z >= 75 ? 'text-green-400' : z >= 60 ? 'text-green-600' : z && z <= 25 ? 'text-red-400' : z && z <= 40 ? 'text-red-600' : 'text-gray-400');
 
+// The season's real points, in a points league (owner, 2026-12-26): total over the average a week.
+const SEASON_COLS = [['for', 'Scored', 'scored'], ['against', 'Allowed', 'allowed']];
+const whole = (v) => Math.round(v).toLocaleString('en-US');
+
 const formatValue = (value, meta, category) => {
   if (value === null || value === undefined) return '-';
   if (meta?.percent) return (value * 100).toFixed(1);
@@ -119,13 +123,16 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
   const metaOf = Object.fromEntries((data?.category_meta || []).map(m => [m.key, m]));
   const n = data?.teams?.length || 0;
   const ranked = data?.teams || [];
-  const rows = sortKey ? [...ranked].sort((a, b) => a.category_rankings[sortKey] - b.category_rankings[sortKey]) : ranked;
+  const seasonCols = ranked.some(r => r.season) ? SEASON_COLS : [];
+  // A team's rank in the column sorted by: a season column or a category.
+  const rankIn = (r, key) => (SEASON_COLS.some(([k]) => k === key) ? r.season?.[`${key}_rank`] ?? n : r.category_rankings[key]);
+  const rows = sortKey ? [...ranked].sort((a, b) => rankIn(a, sortKey) - rankIn(b, sortKey)) : ranked;
   const listed = new Set(ranked.map(r => r.team.id));
   const out = teams.filter(t => !listed.has(t.id));   // eliminated (guillotine) teams: left out of the ranking
   const stage = data?.stage;
   const playoffTeams = !sortKey ? data?.playoffs?.teams || 0 : 0;
   const mine = (t) => t.abbreviation === config?.MY_TEAM_ABV;
-  const cols = categories.length + 2;
+  const cols = categories.length + seasonCols.length + 2;
 
   const teamCell = (t, rank, sub, extra = '') => (
     <td className={`sticky left-0 z-[1] px-2 py-1.5 w-[10.5rem] min-w-[10.5rem] max-w-[10.5rem] sm:w-60 sm:min-w-[15rem] sm:max-w-[15rem] ${mine(t) ? 'bg-row-mine' : 'bg-gray-800'} ${extra}`}>
@@ -195,6 +202,14 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
                   {sortKey ? <button onClick={() => setSortKey(null)} className="text-nba-orange">Overall &larr;</button> : 'Team'}
                 </th>
                 <th className="px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap text-gray-400">W-L-T</th>
+                {seasonCols.map(([key, label, verb]) => (
+                  <th key={key} className="px-1 py-2 text-center">
+                    <button onClick={() => setSortKey(sortKey === key ? null : key)} title={`Rank by points ${verb} this season`}
+                            className={`text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap ${sortKey === key ? 'text-nba-orange' : 'text-gray-400 hover:text-gray-200'}`}>
+                      {label}
+                    </button>
+                  </th>
+                ))}
                 {categories.map(c => (
                   <th key={c} className="px-1 py-2 text-center">
                     <button onClick={() => setSortKey(sortKey === c ? null : c)} title={`Rank by ${data.category_names?.[c] || c}`}
@@ -213,10 +228,24 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
                   <React.Fragment key={t.id}>
                     <tr ref={focusRef(t)} onClick={() => toggle(t.id)}
                         className={`cursor-pointer hover:bg-gray-700/40 ${mine(t) ? 'bg-row-mine' : ''} ${chopped ? 'bg-red-900/20' : ''} ${i === playoffTeams - 1 ? 'border-b-2 border-b-green-500' : ''}`}>
-                      {teamCell(t, sortKey ? r.category_rankings[sortKey] : i + 1, subLine(t, r), chopped ? 'border-l-4 border-red-500' : '')}
+                      {teamCell(t, sortKey ? rankIn(r, sortKey) : i + 1, subLine(t, r), chopped ? 'border-l-4 border-red-500' : '')}
                       <td className="px-2 py-1.5 text-center text-xs sm:text-sm tabular-nums whitespace-nowrap text-gray-200">
                         {r.record ? `${r.record.w}-${r.record.l}-${r.record.t}` : '-'}
                       </td>
+                      {seasonCols.map(([key, , verb]) => {
+                        const s = r.season;
+                        return (
+                          <td key={key} className="px-1 py-1.5 text-center">
+                            {s ? (
+                              <div className={`inline-flex flex-col items-center min-w-[3rem] rounded px-1.5 py-0.5 ${rankTone(s[`${key}_rank`], n)} ${sortKey && sortKey !== key ? 'opacity-60' : ''}`}
+                                   title={`${whole(s[key])} ${verb} in ${s.weeks} weeks: rank ${s[`${key}_rank`]} of ${n}`}>
+                                <span className="text-xs sm:text-sm font-semibold tabular-nums leading-tight">{whole(s[key])}</span>
+                                <span className="text-[10px] opacity-75 leading-none tabular-nums whitespace-nowrap">{whole(s[key] / s.weeks)}/wk</span>
+                              </div>
+                            ) : '-'}
+                          </td>
+                        );
+                      })}
                       {categories.map(c => {
                         const rank = r.category_rankings[c];
                         return (
@@ -240,7 +269,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
                 <React.Fragment key={t.id}>
                   <tr ref={focusRef(t)} onClick={() => toggle(t.id)} className="cursor-pointer opacity-50 hover:opacity-80">
                     {teamCell(t, null, t.eliminated_stage ? `Out after stage ${t.eliminated_stage}` : 'Not ranked')}
-                    <td colSpan={categories.length + 1} />
+                    <td colSpan={cols - 1} />
                   </tr>
                   {rosterRow(t)}
                 </React.Fragment>

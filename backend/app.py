@@ -704,7 +704,8 @@ def get_team_standings():
     each day (bench players fill empty days) and weekly-lineup leagues their starters' games.
     record: the team's real head-to-head W-L-T (matchup_results), in a guillotine league the current
     stage's only. cut: a guillotine stage's bottom `eliminated` on that record (wins + ties/2, then
-    FPTS / category points, then this ranking)."""
+    FPTS / category points, then this ranking). season (points leagues, null before a finished week):
+    FPTS scored and allowed over all finished weeks, with ranks."""
     league = current_league()
     suffix = STAT_SUFFIXES.get(request.args.get('stat_type') or default_stat_type(league), '_projected')
     healthy_only = request.args.get('healthy_only', 'true').lower() == 'true'
@@ -770,9 +771,24 @@ def get_team_standings():
 
     n_cut = stage.get('eliminated', 0) if stage else 0
     cut = set(sorted(range(len(teams_data)), key=standing)[:n_cut])
+
+    season = {}
+    if league.is_points:   # every finished week, earlier stages too: the platform's points for / against
+        for r in MatchupResult.select().where(MatchupResult.league == league.id):
+            if r.team_id in records and r.score is not None and r.opp_score is not None:
+                s = season.setdefault(r.team_id, {'for': 0, 'against': 0, 'weeks': 0})
+                s['for'] += r.score
+                s['against'] += r.opp_score
+                s['weeks'] += 1
+        for key in ('for', 'against'):   # rank 1: most scored, fewest allowed
+            ordered = sorted(season, key=lambda tid: season[tid][key], reverse=key == 'for')
+            for rank, tid in enumerate(ordered, 1):
+                season[tid][f'{key}_rank'] = rank
+
     for i, row in enumerate(teams_data):
         row['record'] = records[row['team']['id']]
         row['cut'] = i in cut
+        row['season'] = season.get(row['team']['id'])
 
     meta = category_meta(league.categories)
     return jsonify({'teams': teams_data, 'categories': [m['key'] for m in meta],

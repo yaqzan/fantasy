@@ -233,7 +233,7 @@ stats) is shared by all leagues.
   records it: `w`/`l`/`t` is the matchup result (the unit both platforms' standings count in our leagues: points and
   most-categories), `score`/`opp_score` the FPTS or category points. Sum a span for a record. Yahoo: `scoreboard;week=N`
   (`parse_scoreboard`, also behind `season_odds`), the matchup's own `winner_team_key` / `is_tied` (nested
-  `stat_winner` keys are category winners), `postevent` weeks from the first not stored, in `pull_yahoo.py sync`.
+  `stat_winner` keys are category winners), `postevent` weeks from the last stored one (re-read for stat corrections), in `pull_yahoo.py sync`.
   Fantrax: `getStandings` `view=SCHEDULE` ("Record vs Fantrax" below), the `Pts` cells compared, weeks ended before
   today, all re-read and corrections updated, in `pull_fantrax.py rosters`. A guillotine team gets no rows after its cut
   stage (Fantrax pairs cut teams with each other in filler weeks: 4.5-4.5 Pts ties, every category 0, shown as T);

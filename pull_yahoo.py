@@ -628,13 +628,14 @@ def sync(yahoo_league, apply):
 
 
 def sync_results(league, key, current_week, apply):
-    """Every finished week's head-to-head result (matchup_results), from the first week not stored yet through the current one."""
+    """Every finished week's head-to-head result (matchup_results), from the last week stored through the current one:
+    Yahoo's stat corrections land days after a week ends, and the season's points for / against are summed from these."""
     from peewee import fn
     from fantasy_database import FantasyTeam, MatchupResult
     teams = {t.platform_team_id: t for t in FantasyTeam.select().where(FantasyTeam.league == league.id) if t.platform_team_id}
     stored = MatchupResult.select(fn.MAX(MatchupResult.week)).where(MatchupResult.league == league.id).scalar() or 0
     rows = []
-    for week in range(stored + 1, current_week + 1):
+    for week in range(max(stored, 1), current_week + 1):
         for m in parse_scoreboard(fetch(f'league/{key}/scoreboard;week={week}')):
             if m['status'] != 'postevent' or len(m['teams']) != 2:
                 continue

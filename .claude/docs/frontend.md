@@ -110,7 +110,9 @@ has `trade_finder` (Courtside, points), a "not built for this league yet" note e
 
 **Standings** (`Standings.js`): one ranked table: pinned
 team cell (rank chip, name, owner, starters' OVR in category leagues), each category a filled chip (value over rank; green near the top,
-red near the bottom, grey mid-pack, the Matchup chip family). Tap a row: that team's roster opens under it (slot,
+red near the bottom, grey mid-pack, the Matchup chip family). Points leagues (owner, 2026-12-26): **Scored** and
+**Allowed** after W-L-T, the season's real FPTS over the average a week, summed from `matchup_results` (finished weeks;
+equal to Yahoo's points for / against for all 14 Courtside teams on 2026-12-26), sortable like a category. Tap a row: that team's roster opens under it (slot,
 OVR; points leagues FPTS a game and the Players tab's # instead, both in the stats picked above, owner 2026-12-26; injury pill, x = take him off, confirmed; Edit team). My roster starts open. Tap a category header to rank by
 it (playoff / guillotine lines only show in the overall order). Teams the ranking leaves out (eliminated) list last,
 dimmed. Add/edit/delete/eliminate: `TeamEditModal.js`; "+ Add team" sits under the table (syncs normally make teams).
