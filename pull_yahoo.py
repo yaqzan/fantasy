@@ -20,6 +20,8 @@ Then, for a league whose settings say platform = yahoo and platform_league_id = 
     python pull_yahoo.py sync --league <Yahoo league number> [--apply]
     python pull_yahoo.py draft --league <number> [--apply] [--watch 20]   # draft order + picks onto the board
     python pull_yahoo.py adp --league <number>                            # Yahoo's rank + ADP -> .cache/
+    python pull_yahoo.py who "<name>" --league <number>                   # free, on waivers until when, or whose
+    python pull_yahoo.py moves --league <number> [--since YYYY-MM-DD]     # who moved whom (default: the last 7 days)
 
 Dry run unless --apply. What --apply writes, all scoped to that league:
 - teams: linked by Yahoo team id (`fantasy_teams.platform_team_id`; a team without one links by its
@@ -331,6 +333,24 @@ def parse_adds(root):
     return out
 
 
+def parse_moves(root):
+    """[(ET datetime, player, from, to)] of every successful transaction in /league/<key>/transactions, newest first. from / to: a
+    team's name, 'free agents' or 'waivers' ('' = Yahoo names none)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    place = {'freeagents': 'free agents'}
+    out = []
+    for tx in root.iter(f"{{{NS['y']}}}transaction"):
+        if _text(tx, 'y:status') != 'successful':
+            continue
+        at = datetime.fromtimestamp(int(_text(tx, 'y:timestamp')), ZoneInfo('America/New_York'))
+        for p in tx.findall('y:players/y:player', NS):
+            ends = [_text(p, f'y:transaction_data/y:{end}_team_name') or _text(p, f'y:transaction_data/y:{end}_type')
+                    for end in ('source', 'destination')]
+            out.append((at, _text(p, 'y:name/y:full'), *(place.get(e, e) for e in ends)))
+    return out
+
+
 def parse_scoreboard(root):
     """[{week, status, teams: [(team_id, points or None)], winner: team_id or None, tied}] per matchup from
     /league/<key>/scoreboard;week=N. status: preevent / midevent / postevent (final)."""
@@ -419,6 +439,29 @@ def waiver_players(key):
         if len(nodes) < PAGE:
             return out
         start += PAGE
+
+
+def who(yahoo_league, name):
+    """Print where every player matching `name` is: a free agent, on waivers and until when, or whose."""
+    from urllib.parse import quote
+    root = fetch(f'league/nba.l.{yahoo_league}/players;search={quote(name)}/ownership')
+    players = list(root.iter(f"{{{NS['y']}}}player"))
+    for p in players:
+        kind, day = _text(p, 'y:ownership/y:ownership_type'), _text(p, 'y:ownership/y:waiver_date')
+        where = {'freeagents': 'free agent', 'waivers': f'waivers until {day}'}.get(kind) or \
+            _text(p, 'y:ownership/y:owner_team_name') or kind or 'unknown'
+        print(f"{_text(p, 'y:name/y:full')} ({_text(p, 'y:editorial_team_abbr')}): {where}")
+    if not players:
+        print(f'Yahoo finds no player named {name}')
+
+
+def moves(yahoo_league, since=None):
+    """Print the league's transactions from `since` (default: 7 days back) on, newest first."""
+    from datetime import timedelta
+    since = date.fromisoformat(since) if since else date.today() - timedelta(days=7)
+    for at, player, source, to in parse_moves(fetch(f'league/nba.l.{yahoo_league}/transactions')):
+        if at.date() >= since:
+            print(f'{at:%a %m-%d %H:%M}  {player:<26} {source} -> {to}')
 
 
 _my_team_synced = {}   # (league id) -> time of the last one-team refresh
@@ -783,7 +826,9 @@ def sync_schedule(yahoo_league, apply):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Yahoo Fantasy league import (dry run unless --apply).')
-    parser.add_argument('what', choices=['auth', 'sync', 'draft', 'adp', 'schedule'])
+    parser.add_argument('what', choices=['auth', 'sync', 'draft', 'adp', 'schedule', 'who', 'moves'])
+    parser.add_argument('name', nargs='?', help='who: the player to look up')
+    parser.add_argument('--since', metavar='YYYY-MM-DD', help='moves: the first day (default: 7 days ago)')
     parser.add_argument('--code', help='auth: the code Yahoo showed after approving')
     parser.add_argument('--league', help='sync: the Yahoo league number (settings platform_league_id)')
     parser.add_argument('--apply', action='store_true', help='sync, draft, schedule: write the changes')
@@ -806,6 +851,12 @@ if __name__ == '__main__':
         pull_adp(args.league)
     elif args.what == 'schedule':
         sync_schedule(args.league, args.apply)
+    elif args.what == 'who':
+        if not args.name:
+            parser.error('who needs a player name')
+        who(args.league, args.name)
+    elif args.what == 'moves':
+        moves(args.league, args.since)
     else:
         while True:
             try:
