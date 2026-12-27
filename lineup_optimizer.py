@@ -225,6 +225,7 @@ class Week:
         if not league.daily_lineups:
             players = list(best_starters(league, [p for p in players if p not in self.injured], self.stats, suffix))
         carried, locked, taken, held = None, (), None, None
+        tipped = self.actual.tipped if self.actual else ()
         key = self.my_canon if canon is None else canon
         lines = self.canon.lines.get(key) if (self.canon and key) else None
         if self.actual and lines is not None:
@@ -246,12 +247,13 @@ class Week:
             lineups = lineup_of(self.actual, owned, suffix)
             locked = {(p, day) for day, got in lineups.items() for p in got}
             taken = {day: len(got) for day, got in lineups.items()}
+            tipped = {k for k in tipped if self.actual.left.get(k, 1.0) < 1}   # due but not on yet: nobody has a line, so all would count 0
         mf = self.minutes_factor(suffix)
         eff = {}
         out = self.injured - set(self.returning)
         games, wins, game_var = player_week_games(players, self.stats, self.remaining, league, suffix, out,
                                                   availability=AVAILABILITY, variance=True, day_weights=self.day_weights,
-                                                  tipped=self.actual.tipped if self.actual else (), locked=locked, taken=taken,
+                                                  tipped=tipped, locked=locked, taken=taken,
                                                   windows=windows, doubtful=self.doubtful, minutes_factor=mf, effective=eff, sit=sit,
                                                   play_chance=self.returning, today=None if self.season_view else self.today, seats=not self.season_view,
                                                   held=held, avail_scale=self.avail_scale)
@@ -259,7 +261,7 @@ class Week:
                                   games_played=games if mf else None)
         # what Yahoo's "games played x/y" total counts: every scheduled game that fits the slots, no availability or injury discount
         scheduled = player_week_games(players, self.stats, self.remaining, league, suffix, (), day_weights=self.day_weights,
-                                      tipped=self.actual.tipped if self.actual else (), locked=locked, taken=taken, windows=windows, sit=sit)[0]
+                                      tipped=tipped, locked=locked, taken=taken, windows=windows, sit=sit)[0]
         return Side(totals, games, wins, carried, round(sum(scheduled.values())))
 
     def so_far(self, carried):
