@@ -59,6 +59,19 @@ export const Chevron = ({ open }) => (
   </svg>
 );
 
+// Which way a number went, green or red.
+export const Arrow = ({ up }) => (
+  <svg className={`mx-arrow ${up ? 'mx-up' : 'mx-dn'}`} role="img" aria-label={up ? 'up' : 'down'} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d={up ? 'M12 20V4M5 11l7-7 7 7' : 'M12 4v16M5 13l7 7 7-7'} />
+  </svg>
+);
+
+export const Cup = () => (
+  <svg className="mx-cup" role="img" aria-label="Title" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.5c0 3 1.2 5 3.8 5.3M17 6h3.5c0 3-1.2 5-3.8 5.3M12 15v5M8 20h8" />
+  </svg>
+);
+
 // A player's nights, one cell each: lit where he plays. `values` ({day: text}) prints on wide screens in place of the day's letter.
 export const Strip = ({ days, plays, split, blue, values }) => (
   <span className={`mx-strip ${blue ? 'mx-blue' : ''} ${values ? 'mx-vals' : ''}`} role="img" aria-label={`Plays ${days.filter(d => plays.includes(d)).map(dayDate).join(', ') || 'no nights'}`}>

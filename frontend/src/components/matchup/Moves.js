@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { PlayerName } from '../PlayerCard';
 import WaiverChip from '../WaiverChip';
-import { aura, Chevron, clockTime, dayDate, dayLong, dayShort, Dot, Hurt, Lock, signed, Strip, teamStyle, tone } from './parts';
+import { aura, Chevron, clockTime, Cup, dayDate, dayLong, dayShort, Dot, Hurt, Lock, signed, Strip, teamStyle, tone } from './parts';
 
 const SWING = 2;   // under 2 between "sits" and "plays" the teammate is not worth a mark on the night
 
@@ -79,16 +79,16 @@ const OtherRow = ({ name, p, diff, days, plays, onPick }) => {
   );
 };
 
-// What the swap does to my title chance over the rest of the season, in points of it. undefined = still being priced: the line is held for it.
+// What the swap does to my title chance over the rest of the season, in points of it. undefined = still being priced.
 const Title = ({ t }) => {
   if (t === null) return null;
   const v = Math.round((t || 0) * 1000) / 10;
-  return <span title="Rest of season, this swap alone">{t === undefined ? '…' : v ? <em className={tone(v)}>{v > 0 ? '+' : '−'}{Math.abs(v).toFixed(1)}%</em> : 'no change'} to title</span>;
+  return <span className="mx-cupped" title="To win the title: rest of season, this swap alone"><Cup />{t === undefined ? '…' : v ? <em className={tone(v)}>{v > 0 ? '+' : '−'}{Math.abs(v).toFixed(1)}%</em> : '0%'}</span>;
 };
 
 // One pickup: the player coming in on his team's colour, night by night; under it, dimmer, the one who makes room. Tapped: who else, and
 // what keeping the dropped player costs (`keep`: {line, run, load}).
-const Move = ({ m, points, stripDays, teamDays }) => {
+export const Move = ({ m, points, stripDays, teamDays }) => {
   const [open, setOpen] = useState(false);
   const load = m.keep?.load;
   useEffect(() => { if (open && load) load(); });   // asked once per set of kept players (loadPlans)
@@ -148,13 +148,12 @@ export const PlanDays = ({ days }) => days.map(d => (
 
 const Loading = () => <div className="mx-wait" role="status" aria-label="Loading" />;
 
-// The moves by the day they are due. `groups`: [{date, moves, notes}]; `later`: next week's plan.
-const Moves = ({ left, groups, kept, onUndo, points, stripDays, teamDays, later, loading, error, warnings, empty }) => {
-  const [open, setOpen] = useState(false);
-  const showLater = open || later?.lead;
+// This week's moves by the day they are due. `groups`: [{date, moves, notes}]. Nothing to say, no section (owner, 2026-12-26).
+const Moves = ({ groups, kept, onUndo, points, stripDays, teamDays, loading, error, warnings, empty }) => {
+  if (!groups.length && !kept.length && !loading && !error && !warnings.length && !empty) return null;
   return (
     <section aria-label="Moves" className="mx-moves">
-      <h3 className="mx-head"><b>Moves</b><span>{left}</span></h3>
+      <h3 className="mx-head"><b>Moves</b></h3>
       {kept.map(n => <button key={n} className="mx-kept" onClick={() => onUndo(n)}><Lock closed />{n} kept<span>undo</span></button>)}
       {error && <p className="mx-warn">{error}</p>}
       {loading && <Loading />}
@@ -167,13 +166,6 @@ const Moves = ({ left, groups, kept, onUndo, points, stripDays, teamDays, later,
       ))}
       {empty && !loading && <p className="mx-idle">{empty}</p>}
       {warnings.map(w => <p key={w} className="mx-warn">{w}</p>)}
-      {later && later.days.length > 0 && (
-        <>
-          {later.lead ? <h4><b>Next week’s plan</b></h4>
-            : <button className="mx-toggle" onClick={() => setOpen(!open)} aria-expanded={open}><span>Next week’s plan</span><Chevron open={open} /></button>}
-          {showLater && <PlanDays days={later.days} />}
-        </>
-      )}
     </section>
   );
 };

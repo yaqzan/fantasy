@@ -189,7 +189,8 @@ stats) is shared by all leagues.
   average of the league's other teams still playing, else none (the Lineup Optimizer shows my
   totals only, "opponent TBD"; pickups judge against a copy of my team).
 - **Pickups** (`rank_moves`): for each of the 250 best free agents (Z-VALUE) whose team plays that
-  week, every drop (or an open spot) is tried; gain = change in expected categories won. Moves
+  week, every drop is tried; gain = change in expected categories won. **With an open spot nobody is dropped** (`drop_options`; owner 2026-12-26: an
+  injured Edwards tied with the open spot and was the drop shown for Eason). Moves
   rank by gain + 0.01 x the change in summed margins (SDs), so when a week is as good as won or
   lost (Courtside against a weak team: 0.99+) a bigger margin still ranks first instead of
   everything tying at 0. The Lineup Optimizer's candidate list shows single moves; its best pickups

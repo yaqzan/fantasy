@@ -198,7 +198,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   2026-11-04 third week was weighted 1/1/1). Cost: the MILP is unchanged; the stakes read two more matchups, plan
   2.7 -> 4.3 s. It does not settle every stash: with stakes on, the DiVincenzo plan won by 2.2 (`plan_hold.MARGIN` 2).
 - **Title chance per swap (owner 2026-12-26:** a pickup can help this week and cost the title; `title_odds.py`,
-  `/api/plan-odds`, "+0.3% to title" top right on each move's card, and the page's title chance; asked with no moves too, for that number alone). Each swap alone against today's roster, rest of the season
+  `/api/plan-odds`, "+0.3%" by the cup top right on each move's card, and the page's title chance; asked with no moves too, for that number alone). Each swap alone against today's roster, rest of the season
   through `season_odds` (trade-finder.md): the week under way is excluded (its card shows the win chance), a player added
   and dropped the same week is not priced, a player who missed games only before his first counts as healthy
   (`availability.rates` counts from it). ~40 s in its own process, one at a time per league; cached per day, rosters and

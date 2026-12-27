@@ -66,8 +66,9 @@
 .mx-odds b { display: block; font-size: 66px; line-height: .95; font-weight: 700; letter-spacing: -.035em; }
 .mx-odds b.mx-long { font-size: 52px; }
 .mx-odds small { display: block; padding-top: 5px; font-size: 14px; color: rgb(var(--white) / .8); }
-.mx-before { display: block; padding-top: 7px; text-align: center; font-size: 13.5px; color: rgb(var(--white) / .72); }
-.mx-before b { font-weight: 600; }
+.mx .mx-odds small.mx-from { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 15px; white-space: nowrap; }
+.mx-arrow { flex: none; width: .95em; height: .95em; }
+.mx-side > small.mx-picks { color: rgb(var(--white) / .8); } .mx-side > small.mx-picks.mx-none { color: rgb(var(--white) / .5); }
 .mx-week { padding-top: 11px; }
 .mx-race + .mx-race { margin-top: 7px; }
 .mx-race > div:first-child { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 3px; font-size: 13px; color: rgb(var(--white) / .72); }
@@ -91,8 +92,14 @@
 .mx-quiet .mx-side > b, .mx-quiet .mx-side > b.mx-wide { font-size: 22px; font-weight: 600; color: var(--t2); }
 .mx-quiet .mx-side > b.mx-lo { font-weight: 400; color: var(--t3); }
 .mx-quiet .mx-odds b { font-size: 32px; font-weight: 600; }
-.mx-quiet .mx-before { padding-top: 4px; color: var(--t3); } .mx-quiet .mx-before b { color: var(--t2); }
-.mx-quiet.mx-ends { display: flex; font-size: 13.5px; color: var(--t3); } .mx-quiet.mx-ends b { font-size: 18px; font-weight: 600; }
+.mx .mx-quiet .mx-odds small.mx-from { padding-top: 3px; font-size: 13.5px; color: var(--t3); }
+.mx-quiet .mx-side > small.mx-picks { color: var(--t3); }
+button.mx-cap svg { display: inline-block; margin-left: 3px; }
+/* next week and the title chance beside it; what next week opens to goes under both */
+.mx-duo { display: flex; gap: 2px; margin-top: 2px; } .mx-duo > .mx-top { margin-top: 0; } .mx-duo > .mx-top:first-child { flex: 1; }
+.mx-title { flex: none; display: flex; flex-direction: column; min-width: 92px; } .mx-top.mx-title { padding-inline: 9px; }
+.mx-title .mx-odds { margin-block: auto; } .mx-title .mx-odds b { font-size: 22px; line-height: 1.25; }
+.mx-plan > .mx-later:first-child { border: 0; } .mx-plan > .mx-cats:first-child { padding-top: 0; }
 .mx-key { display: flex; align-items: baseline; margin-top: 9px; padding-top: 7px; border-top: 1px solid rgb(var(--white) / .16); white-space: nowrap; font-size: 14.5px; color: rgb(var(--white) / .85); }
 .mx-key > .mx-dot { margin-right: 7px; }
 .mx-key > span:not(.mx-end) { overflow: hidden; text-overflow: ellipsis; margin-right: 10px; }
@@ -113,7 +120,9 @@
 .mx-add { padding: 11px 12px; background: linear-gradient(100deg, color-mix(in srgb, var(--c) var(--mx-team), transparent), color-mix(in srgb, var(--c) var(--mx-teamend), transparent)); }
 .mx-add > .mx-ends:first-child { font-size: 14.5px; color: rgb(var(--white) / .8); }
 .mx-add > .mx-ends:first-child em { font-size: 17px; color: var(--t1); }
-.mx-gains { flex: none; text-align: right; } .mx-gains > span { display: block; }
+.mx-add > .mx-ends:first-child { flex-wrap: wrap; row-gap: 0; }
+.mx-gains { flex: none; display: flex; align-items: baseline; gap: 12px; margin-left: auto; }
+.mx-cup { display: inline-block; width: 15px; height: 15px; margin-right: 5px; vertical-align: -2px; }
 .mx-add .mx-gains em.mx-up { color: var(--up); } .mx-add .mx-gains em.mx-dn { color: var(--dn); }
 .mx-due { font-weight: 600; color: var(--at); }
 .mx-bid { margin-left: 6px; padding: 0 5px; border: 1px solid rgb(var(--yellow-500) / .6); background: rgb(var(--yellow-500) / .15); color: rgb(var(--yellow-300)); font-size: 13px; }
@@ -159,8 +168,6 @@ button.mx-other { min-height: 44px; }
 .mx-keep svg, .mx-kept svg { flex: none; }
 .mx-keep b, .mx-keep small { display: block; } .mx-keep b { font-size: 15.5px; font-weight: 600; }
 .mx-kept { min-height: 44px; font-weight: 500; } .mx-kept span { margin-left: auto; font-weight: 400; color: var(--t3); }
-.mx-toggle { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; font-size: 14.5px; color: var(--t3); }
-.mx-moves > h4 { padding: 8px 0 6px; }
 .mx-later { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 4px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--t3); }
 .mx-later > b { font-weight: 500; color: var(--t2); }
 .mx-later > span > span { display: inline-block; margin-right: 12px; }
@@ -220,7 +227,7 @@ button.mx-other { min-height: 44px; }
 
 @media (max-width: 379px) {
   .mx-side > b { font-size: 32px; } .mx-side > b.mx-wide { font-size: 27px; } .mx-odds b { font-size: 56px; } .mx-odds b.mx-long { font-size: 44px; } .mx .mx-side > small { font-size: 11.5px; letter-spacing: -.02em; }
-  .mx-quiet .mx-side > b, .mx-quiet .mx-side > b.mx-wide { font-size: 20px; } .mx-quiet .mx-odds b { font-size: 29px; }
+  .mx-quiet .mx-side > b, .mx-quiet .mx-side > b.mx-wide { font-size: 19px; } .mx-quiet .mx-odds b { font-size: 27px; } .mx-title .mx-odds b { font-size: 20px; } .mx-title { min-width: 84px; }
   .mx-add, .mx-drop { padding-left: 9px; padding-right: 9px; } .mx-big { font-size: 18px; } .mx-drop .mx-big { font-size: 14.5px; }
   .mx-tiles { column-gap: 7px; } .mx-tile { min-width: 46px; padding-left: 4px; padding-right: 4px; } .mx-nextdays { padding-left: 7px; } .mx-nextdays .mx-strip i { width: 11px; }
   .mx-key { font-size: 12.5px; letter-spacing: -.02em; } .mx .mx-key small { font-size: 11.5px; } .mx-key .mx-end { font-size: 12px; } .mx-key > .mx-dot { margin-right: 5px; } .mx-key > span:not(.mx-end) { margin-right: 5px; }

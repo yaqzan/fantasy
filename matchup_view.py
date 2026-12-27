@@ -384,7 +384,7 @@ def claim_options(week, roster, theirs, suffix, ranked, droppable, owned):
     win = lambda totals: category_win_chances(totals, theirs, league)  # noqa: E731
     base = win(week.team(roster, suffix, owned).totals)
     claims, wanted, tips = [], {}, {}
-    options = [p for p in roster if p in droppable] + ([None] if len(roster) < league.roster_size else [])
+    options = lo.drop_options(league, roster, set(roster) - set(droppable))
     for m in ranked[:CLAIM_ROWS]:
         rows = []
         for drop in options:

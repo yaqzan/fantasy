@@ -317,6 +317,12 @@ def _claim_windows(base, add, drop, day):
     return windows
 
 
+def drop_options(league, roster, keep=()):
+    """Who can make room for an add. An open spot (None) is the whole answer: nobody is dropped while there is one (owner,
+    2026-12-26), even a player whose drop costs nothing this week because he is out."""
+    return [None] if len(roster) < league.roster_size else [p for p in roster if p not in keep]
+
+
 def rank_moves(week, roster, theirs, suffix, candidates, keep=(), owned=None, windows=None, ghosts=()):
     """Every candidate with the drop and the day that suit him best, best first. `keep`: players that
     can't be dropped (undroppable, or added by an earlier claim). `owned`: whose played games count
@@ -331,7 +337,7 @@ def rank_moves(week, roster, theirs, suffix, candidates, keep=(), owned=None, wi
     owned = roster if owned is None else owned
     daily = league.daily_lineups
     base_expected, base_key, base = _value(week.team(list(roster) + list(ghosts), suffix, owned, windows).totals, theirs, league)
-    drops = [p for p in roster if p not in keep] + ([None] if len(roster) < league.roster_size else [])
+    drops = drop_options(league, roster, keep)
     weakest = sorted((p for p in drops if p), key=lambda p: week.stats[p].get(f'Z-SCORE{suffix}', 0) if p in week.stats else -1e9)[:3]
     moves = []
 

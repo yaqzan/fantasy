@@ -132,13 +132,16 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
 - **The week = two bars** (`Race`): a segment a day, as wide as its points, softly toned against projection (`dayTone`: grey, moss, clay), the over / under
   printed in each: a tile is never narrower than its number, out of proportion if need be, a day of no points included (owner, 2026-12-26); days to come plain and dim. Both end at the projected totals. **No colour key, no stripes.** Category leagues count games.
 - **Next week has no day tiles** (owner, 2026-12-26). In a category league a tap opens the chance per category.
-- **One win chance per week, with the moves made; "Before moves 1,263 projected, 61% to win" under it** (`Before`, both weeks; owner 2026-12-26: the
-  Moves header's own "61% -> 66%" was a second set of the same number). Hidden when the moves change neither number.
-- **To win the title** (`TitleChance`, under next week): my title chance with this week's moves, before them when it differs; also with no move left.
-- **Moves** grouped by the day they are due, soonest first. Add on his NBA team's fading
-  colour, the drop under him, dimmer: a tile per game left with projected points (minutes in a category league), top right what he adds to the week and to the title, the hurt teammate's dot (red out, amber
-  questionable) and the swing if he sits / plays on the night it touches. Tap: who else, and "Keep X" with its price (a what-if, both weeks). No claims
-  left = next week's plan opens instead of pitching this week's.
+- **One win chance per week, with the moves made; "↑ from 47%" under it** (`From`, both weeks and the title; owner 2026-12-26, picked from mockups: no
+  sentence, no second projection). This week says "to win" there when the moves change nothing.
+- **Pickups left under each side's projection** (`mx-picks`; owner 2026-12-26), mine and the opponent's, both weeks; not on a finished week.
+- **Title** (`TitleChance`) beside next week: my title chance with this week's moves; also with no move left. Points leagues only.
+- **Next week's moves open under its card on a tap** (chevron): the plan's days, or a category league's next claim once this week's is used.
+- **Moves** (this week's only) grouped by the day they are due, soonest first. No pickups left and nothing else due (an IL move, a kept player, a warning, an error), or a finished week =
+  no section at all (owner 2026-12-26). Add on his NBA team's fading
+  colour, the drop under him, dimmer: a tile per game left with projected points (minutes in a category league), top right on one line "+6% to win" and, by a cup, what
+  he does to the title, the hurt teammate's dot (red out, amber
+  questionable) and the swing if he sits / plays on the night it touches. Tap: who else, and "Keep X" with its price (a what-if, both weeks).
 - **Lineup:** a margin per night (this week coloured, next week small and grey, blue dot = move due), then the night by NBA game. A finished player's points
   glow with Tonight's `zAura` on (points - projection) / `NIGHT_SD` 13 (the measured spread of one game); a category league glows each stat by its z.
   Unplayed = "~27", grey. My pickups are blue. Box scores: `/api/daily-leaders`, refetched when due.
