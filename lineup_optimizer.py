@@ -730,6 +730,7 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
     pool of eliminated teams' players and next stage's opponents aren't known yet.
     Per week: the claim(s), the week's expected categories before and after, and `alternatives`
     next-best claims on that path (the blind auction can be lost)."""
+    import matchup_view
     info = league.stage_info()
     if not info or info.get('stage') is None:
         return {'error': 'This league has no stage in play (not a guillotine league, or the season is over)'}
@@ -801,50 +802,56 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
         return p - STAGE_TIEBREAK * expected, p
 
     n_claims = {w['start']: claims_left(league, w['start']) for w in weeks}
-    states = [((0.0, 0.0), roster, undroppable, [], [])]    # ((rank key, P(cut)), roster, keep, plan so far, chances per week)
-    for w, (label, theirs) in zip(weeks, against):
-        week = week_of(w)
-        pool = week.free_agents(suffix)
-        grown = []
-        for _s, state_roster, keep, plan, done in states:
-            theirs_now = theirs or week.team(state_roster, suffix, owned0).totals
-            _, _, chances0 = _value(week.team(state_roster, suffix, owned0).totals, theirs_now, league)
-            options = [(state_roster, keep, [], chances0)]       # no claim
-            frontier = [(state_roster, keep, [], None, {}, [])]    # + the claims' windows and dropped players
-            for _ in range(n_claims[w['start']]):
-                nxt = []
-                for r, k, made, _e, win, ghosts in frontier:
-                    ranked, _ = ranked_moves(week, r, theirs_now, [c for c in pool if c not in r], k, win, ghosts)
-                    for m in ranked:
-                        r2 = [p for p in r if p != m.drop] + [m.add]
-                        daily = league.daily_lineups
-                        nxt.append((r2, k | {m.add}, made + [m], score(done, m.chances, r2)[0],
-                                    _claim_windows(win, m.add, m.drop, m.day) if daily else win,
-                                    ghosts + ([m.drop] if daily and m.drop else [])))
-                nxt.sort(key=lambda t: t[3])
-                for r2, k2, made, _e, _w, _g in nxt[:beam]:
-                    options.append((r2, k2, made, made[-1].chances))
-                frontier = nxt[:beam]
-            for r2, k2, made, chances in options:
-                grown.append((score(done, chances, r2), r2, k2, plan + [{
-                    'week': w['week'], 'start': w['start'], 'end': w['end'], 'opponent': label,
-                    'person': next((x.owner_name for x in alive.values() if x.abv == w['opponent']), None),
-                    'before': round(sum(chances0.values()), 2), 'after': round(sum(chances.values()), 2),
-                    'win_before': round(week_win_chance(chances0.values()), 3), 'win_after': round(week_win_chance(chances.values()), 3),
-                    'claims': [{'add': m.add, 'drop': m.drop, 'day': m.day.isoformat(), 'gain': round(m.gain, 3),
-                                'games': sum(1 for d in week.add_games(m.add) if d >= m.day)} for m in made],
-                    'alternatives': []}], done + [chances]))
-        # one state per distinct roster, the best rank
-        best = {}
-        for t in grown:
-            key = tuple(sorted(t[1]))
-            if key not in best or t[0][0] < best[key][0][0]:
-                best[key] = t
-        states = sorted(best.values(), key=lambda t: t[0][0])[:beam]
-        roster = states[0][1]
-    (_, cut_chance), final, _, plan, done = states[0]
+
+    def search(barred=frozenset()):
+        """The best path of claims over the stage's weeks, adding nobody in `barred`."""
+        states = [((0.0, 0.0), roster, undroppable, [], [])]    # ((rank key, P(cut)), roster, keep, plan so far, chances per week)
+        for w, (label, theirs) in zip(weeks, against):
+            week = week_of(w)
+            pool = [p for p in week.free_agents(suffix) if p not in barred]
+            grown = []
+            for _s, state_roster, keep, plan, done in states:
+                theirs_now = theirs or week.team(state_roster, suffix, owned0).totals
+                _, _, chances0 = _value(week.team(state_roster, suffix, owned0).totals, theirs_now, league)
+                options = [(state_roster, keep, [], chances0)]       # no claim
+                frontier = [(state_roster, keep, [], None, {}, [])]    # + the claims' windows and dropped players
+                for _ in range(n_claims[w['start']]):
+                    nxt = []
+                    for r, k, made, _e, win, ghosts in frontier:
+                        ranked, _ = ranked_moves(week, r, theirs_now, [c for c in pool if c not in r], k, win, ghosts)
+                        for m in ranked:
+                            r2 = [p for p in r if p != m.drop] + [m.add]
+                            daily = league.daily_lineups
+                            nxt.append((r2, k | {m.add}, made + [m], score(done, m.chances, r2)[0],
+                                        _claim_windows(win, m.add, m.drop, m.day) if daily else win,
+                                        ghosts + ([m.drop] if daily and m.drop else [])))
+                    nxt.sort(key=lambda t: t[3])
+                    for r2, k2, made, _e, _w, _g in nxt[:beam]:
+                        options.append((r2, k2, made, made[-1].chances))
+                    frontier = nxt[:beam]
+                for r2, k2, made, chances in options:
+                    grown.append((score(done, chances, r2), r2, k2, plan + [{
+                        'week': w['week'], 'start': w['start'], 'end': w['end'], 'opponent': label,
+                        'person': next((x.owner_name for x in alive.values() if x.abv == w['opponent']), None),
+                        'before': round(sum(chances0.values()), 2), 'after': round(sum(chances.values()), 2),
+                        'win_before': round(week_win_chance(chances0.values()), 3), 'win_after': round(week_win_chance(chances.values()), 3),
+                        'claims': [{'add': m.add, 'drop': m.drop, 'day': m.day.isoformat(), 'gain': round(m.gain, 3),
+                                    'games': sum(1 for d in week.add_games(m.add) if d >= m.day)} for m in made],
+                        'alternatives': []}], done + [chances]))
+            # one state per distinct roster, the best rank
+            best = {}
+            for t in grown:
+                key = tuple(sorted(t[1]))
+                if key not in best or t[0][0] < best[key][0][0]:
+                    best[key] = t
+            states = sorted(best.values(), key=lambda t: t[0][0])[:beam]
+        return states[0]
+
+    (_, cut_chance), final, _, plan, done = search()
     # the next-best claims for each week of the chosen path, by the P(cut) of the path with that claim instead
     path = list(get_all_my_team_players(league))
+    cards = {}   # the Matchup page's claim card for the claim still to make and next week's: the plan's pick, then its backup
+    soon = (date.today() + timedelta(days=7)).isoformat()
     for i, (step, w) in enumerate(zip(plan, weeks)):
         if not n_claims[w['start']]:
             continue    # no claim left this week: nothing to bid on
@@ -856,12 +863,22 @@ def plan_stage(league, timeframe='projected', beam=4, alternatives=5):
                         key=lambda m: score(done[:i], m.chances, [p for p in path if p != m.drop] + [m.add])[0])
         step['alternatives'] = [{'add': m.add, 'drop': m.drop, 'day': m.day.isoformat(), 'gain': round(m.gain, 3)}
                                 for m in others[:alternatives]]
+        if w['start'] <= soon:
+            picked = []
+            if step['claims']:
+                first = step['claims'][0]['add']
+                backup = [c['add'] for c in search({first})[3][i]['claims'][:1]]   # a rival takes him: the plan without him
+                by_name = {m.add: m for m in ranked}
+                if first in by_name:   # the drop the plan makes for him
+                    by_name[first] = by_name[first]._replace(drop=step['claims'][0]['drop'])
+                picked = [by_name[n] for n in dict.fromkeys([first, *backup, *(m.add for m in others[:alternatives])]) if n in by_name]
+            cards[w['start']] = matchup_view.claim_options(week, path, theirs, suffix, picked, set(path) - set(undroppable), owned0)
         for c in step['claims']:
             path = [p for p in path if p != c['drop']] + [c['add']]
     return {'stage': info['stage'], 'timeframe': timeframe, 'claims_per_week': league.claims_per_week,
             'cut_chance': None if cut_chance is None else round(cut_chance, 3),
             'expected_total': round(sum(w['after'] for w in plan), 2), 'expected_wins': round(sum(w['win_after'] for w in plan), 2),
-            'faab_wins': faab_wins(league, info), 'weeks': plan, 'final_roster': final}
+            'faab_wins': faab_wins(league, info), 'weeks': plan, 'final_roster': final, 'cards': cards}
 
 
 def main(league=None, timeframe=None, moves=False, plan=False):

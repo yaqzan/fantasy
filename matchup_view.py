@@ -5,7 +5,8 @@ own (Week.team, claim_planner.score_judge, role_minutes). Shapes and rules: .cla
 from __future__ import annotations
 
 import copy
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 HURT_ROWS = 4          # teammates listed per player
 ALTERNATIVES = 3       # next-best adds per claim
@@ -374,10 +375,24 @@ def _first_tip(week, name, day, tips):
     return tips[day].get(_team_name(week.stats[name]['TEAM']))
 
 
+# The zone whose Monday midnight refills each platform's weekly pickups (owner, 2026-12-26). Yahoo's is 3 am ET: our
+# Courtside adds from 3:00 am Monday counted toward the new week.
+CLAIM_RESET = {'fantrax': 'America/New_York', 'yahoo': 'America/Los_Angeles'}
+
+
+def claim_reset(league, week_start):
+    """When a one-pickup league's claim for the week of `week_start` opens. Every team's refills at once, so its free
+    agents are first come, first served from then. None for any other league."""
+    zone = CLAIM_RESET.get(league.platform)
+    if league.claims_per_week != 1 or not zone:
+        return None
+    return datetime.combine(week_start - timedelta(days=week_start.weekday()), time(), ZoneInfo(zone))
+
+
 def claim_options(week, roster, theirs, suffix, ranked, droppable, owned):
-    """{'win_chance' with no claim, 'claims': [{'add', 'date': the claim's day, 'due', 'by': his first game from
-    then, 'drops': [{'drop', 'win_chance', 'expected'}] best first}], 'players'} for the
-    ranking's top CLAIM_ROWS adds. drop None = an open spot."""
+    """{'win_chance' with no claim, 'resets': claim_reset, 'claims': [{'add', 'date': the claim's day, 'due', 'by': his
+    first game from then, 'drops': [{'drop', 'win_chance', 'expected'}] best first}], 'players'}
+    for `ranked`'s top CLAIM_ROWS adds. drop None = an open spot."""
     import lineup_optimizer as lo
     from player_stats import category_win_chances, week_win_chance
     league = week.league
@@ -404,4 +419,6 @@ def claim_options(week, roster, theirs, suffix, ranked, droppable, owned):
         for n in [m.add, *(r['drop'] for r in rows)]:
             if n:
                 wanted.setdefault(n, m.day)
-    return {'win_chance': round(week_win_chance(base.values()), 4), 'claims': claims, 'players': player_nights(week, suffix, wanted)}
+    resets = claim_reset(league, week.week_start)
+    return {'win_chance': round(week_win_chance(base.values()), 4), 'resets': resets and resets.isoformat(), 'claims': claims,
+            'players': player_nights(week, suffix, wanted)}

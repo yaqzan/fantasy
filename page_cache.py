@@ -333,12 +333,12 @@ def warm():
                         _get('/plan', lg.id, later + [('after', 'previous')])
                 else:   # the claim still to make: this week's while one is left, else next week's
                     when = later if later and not now.get('claims_left') else [('week_start', now['week_start'])]
-                    claims = (_get('/pickups', lg.id, when).get('claims') or {}).get('claims') or []
-                    for c in claims[:1]:
+                    card = _get('/pickups', lg.id, when).get('claims') or {}
+                    if lg.capabilities().get('guillotine'):   # its card is the stage plan's pick
+                        card = (_get('/stage-plan', lg.id).get('cards') or {}).get(when[0][1]) or card
+                    for c in (card.get('claims') or [])[:1]:
                         drop = c['drops'][0]['drop'] if c['drops'] else None
                         _get('/analyze', lg.id, when + [('add', c['add'])] + ([('drop', drop)] if drop else []) + [('day', c['date'])])
-                    if lg.capabilities().get('guillotine'):
-                        _get('/stage-plan', lg.id)
                 print(f'page cache: warmed {lg.id} in {time.time() - t0:.0f} s', flush=True)
             except Exception as e:   # one league failing must not stop the rest
                 print(f'page cache: warm {lg.id}: {e}', flush=True)

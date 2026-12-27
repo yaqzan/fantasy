@@ -28,7 +28,8 @@
   fantasy, channel digest) when a player whose game tips within 90 min sits on the bench while a max matching on Yahoo's
   eligibility starts more of today's players (starters claim slots first, so only added starts are named), or sits in IL/IL+
   without an O/INJ tag. Once per finding per day (`.cache/lineup_alert.json`). Returns before any Yahoo call when nothing tips
-  within the lead. Why (owner 2026-11-22): Courtside weeks 1-5 lost ~214 FPTS benched and ~157 FPTS scored from IL. Not on the watchdog.
+  within the lead. The same run sends the weekly-reset push for one-pickup leagues (`rush`: within 30 min of the reset, once
+  per reset, names from the running API; lineup-optimizer.md "The weekly race"). Why (owner 2026-11-22): Courtside weeks 1-5 lost ~214 FPTS benched and ~157 FPTS scored from IL. Not on the watchdog.
 - **Role alert task** "Fantasy Role Alert", hourly, current user (`ops/windows/install-role-alert-task.ps1`):
   `role_alert.py --apply --log ops/windows/logs/role_alert.log`; rule and bar in role-alert.md. Not on the watchdog.
 - **Roster-sync watchdog.** Both roster tasks catch up missed runs, run on battery and die after 10 min (installers set it). A

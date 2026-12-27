@@ -75,6 +75,14 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
   (public endpoint). The page asks for both weeks when a move is opened, once per set of names, never again on failure (it looped before that).
 - Category leagues: `/api/pickups` `claims` = the ranking's top adds, each with its drops by win chance (`claim_options`); the page then asks `/api/analyze` for
   the one shown.
+- **The weekly race (owner 2026-12-26: "if it's a 1 pickup week and we're rushing, we need a backup").** One-pickup leagues
+  only (`claim_reset`). From 2 days before the reset until a day after it, while that claim is unused, the card moves from the collapsed Next week to Moves, reads "Sun midnight" (after the reset: "now") and adds
+  "If he's gone: <backup>". Once the claim is used it is all gone. `lineup_alert.rush` pushes the same two names in the 30
+  minutes before the reset (first task run in the window, about 11:32 pm).
+- **Guillotine card = the stage plan's** (`/api/stage-plan` `cards[week_start]`): its pick (ranked by P(cut), not this week's categories), then the plan re-run without him (the backup), then the
+  alternatives. The page waits for the plan (~35 s cold); no stage in play = the `/api/pickups` ranking.
+- Neither card nor push looks at waivers (none synced for Fantrax): after a stage cut a released player reads as a free
+  grab (tickets "Fantrax waiver status is not synced", "Decide - rush or hold in a stage's first week").
 - After midnight Eastern with a game still on, `score_judge` adds what my players have left in it (`late`): it is in no day of the plan, and the opponent's side counts his.
 - Trap: `/api/daily-leaders` `trend.proj` is projected MINUTES. Compare a night's points with the view's `pts`.
 

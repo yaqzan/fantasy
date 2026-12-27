@@ -125,6 +125,7 @@ button.mx-cap svg { display: inline-block; margin-left: 3px; }
 .mx-cup { display: inline-block; width: 15px; height: 15px; margin-right: 5px; vertical-align: -2px; }
 .mx-add .mx-gains em.mx-up { color: var(--up); } .mx-add .mx-gains em.mx-dn { color: var(--dn); }
 .mx-due { font-weight: 600; color: var(--at); }
+.mx-backup { display: block; margin-top: 8px; font-size: 14.5px; font-weight: 600; color: rgb(var(--white) / .85); }
 .mx-bid { margin-left: 6px; padding: 0 5px; border: 1px solid rgb(var(--yellow-500) / .6); background: rgb(var(--yellow-500) / .15); color: rgb(var(--yellow-300)); font-size: 13px; }
 .mx-big { font-size: 21px; font-weight: 700; color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mx-total { flex: none; font-size: 14.5px; color: rgb(var(--white) / .8); }

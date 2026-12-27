@@ -12,6 +12,8 @@ those (week_actuals.canon_carried). Past days cache for hours, today and yesterd
 """
 import sys
 import time
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import canon
 
@@ -104,8 +106,10 @@ def claims_remaining(league, team_id):
     if league.platform != 'fantrax' or not league.platform_league_id or not team_id:
         return None
     lid, key = league.platform_league_id, (league.platform_league_id, team_id)
+    today = datetime.now(ZoneInfo('America/New_York')).date()
+    monday = today - timedelta(days=today.weekday())   # the count refills then: an older week's answer is not this one's
     hit = _claims.get(key)
-    if hit and time.time() - hit[0] < canon.LIVE_TTL:
+    if hit and hit[2] == monday and time.time() - hit[0] < canon.LIVE_TTL:
         return hit[1]
     if canon.backed_off(PLATFORM, lid):
         return None
@@ -117,5 +121,5 @@ def claims_remaining(league, team_id):
         print(f'fantrax claims: {e}')
         canon.back_off(PLATFORM, lid)
         return None
-    _claims[key] = (time.time(), left)
+    _claims[key] = (time.time(), left, monday)
     return left

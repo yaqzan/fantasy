@@ -108,6 +108,7 @@ export const Move = ({ m, points, stripDays, teamDays }) => {
           <span className="mx-ends"><span className="mx-big"><PlayerName name={add.name} /></span><Total p={add} days={days} points={points} /></span>
           <Tiles p={add} days={days} points={points} next={next} />
           <Key p={add} days={days} points={points} />
+          {m.backup && <span className="mx-backup">If he’s gone: <PlayerName name={m.backup} /></span>}
         </div>
         {drop ? (
           <div className="mx-drop" style={teamStyle(drop.team)}>
@@ -171,4 +172,10 @@ const Moves = ({ groups, kept, onUndo, points, stripDays, teamDays, loading, err
 };
 
 export const dueText = (timing) => (!timing ? '' : timing.early ? 'now' : timing.by ? `by ${clockTime(timing.by)}` : '');
+// The weekly claim reset in the viewer's time: midnight reads as the night before ("Sun midnight").
+export const resetText = (iso) => {
+  const at = new Date(iso), midnight = !at.getHours() && !at.getMinutes();
+  if (midnight) at.setDate(at.getDate() - 1);
+  return `${at.toLocaleDateString('en-US', { weekday: 'short' })} ${midnight ? 'midnight' : clockTime(iso)}`;
+};
 export default Moves;

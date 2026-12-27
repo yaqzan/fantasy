@@ -1,4 +1,5 @@
-"""Pre-tip lineup check for Yahoo daily-lineup leagues: a Pharos push when today's stored lineup leaves points on the bench.
+"""Phone pushes that can't wait: today's lineup leaving points on the bench (Yahoo daily-lineup leagues), and the
+weekly pickup reset about to open (one-pickup leagues, `rush`).
 
 Courtside weeks 1-5 (2026-10-20..11-21) lost ~214 FPTS to players benched with a game while a slot they fit sat empty or
 held a player with no game, and ~157 FPTS scored from IL (owner asked for this push 2026-11-22). Two findings, each only
@@ -8,6 +9,8 @@ for a player whose game has not tipped and tips within `--lead` minutes:
   Yahoo's eligibility; locked players stay where they are). Names the benched players the fuller lineup starts.
 - **il**: a player in IL / IL+ with a game today and no O / INJ tag (healthy or Q / GTD: he may play, and a healthy
   one in IL also blocks adds).
+
+`rush`: in the 30 minutes before a one-pickup league's claim resets, one push with each claim card's pick and backup.
 
 A finding is pushed once per day (state in `.cache/lineup_alert.json`); a new finding later in the day pushes again.
 Dry run unless --apply (prints what it would push). Run every 15-30 min by the "Fantasy Lineup Alert" task
@@ -19,7 +22,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, '.cache', 'lineup_alert.json')
@@ -138,6 +141,88 @@ def message(found, games, now):
     return title, ' · '.join(parts)
 
 
+RUSH_LEAD_MIN = 30   # the task runs every 15 min
+
+
+def rush_targets(leagues_, now, lead_min=RUSH_LEAD_MIN):
+    """[(league, week start, reset)] for the one-pickup leagues whose weekly claim opens within `lead_min`."""
+    from matchup_view import claim_reset
+    out = []
+    for lg in leagues_:
+        for w in lg.weeks() if lg.my_team else []:
+            start = date.fromisoformat(w['start'])
+            at = claim_reset(lg, start) if start.weekday() == 0 else None
+            if at and timedelta(0) < at - now <= timedelta(minutes=lead_min):
+                out.append((lg, w['start'], at))
+    return out
+
+
+def rush_names(card, planned):
+    """The claim card's pick and backup. A ranked (not planned) pick that doesn't raise the week's chance isn't on the
+    page, so it isn't pushed."""
+    claims = card.get('claims') or []
+    if not claims or not (planned or claims[0]['drops'][0]['win_chance'] > card['win_chance'] + 0.001):
+        return []
+    return [c['add'] for c in claims[:2]]
+
+
+def _claim_card(lg, week_start):
+    """(card, is the stage plan's) the Matchup page shows for that week, from the running app."""
+    import requests
+
+    def get(path, **params):
+        return requests.get(f'http://127.0.0.1:5001/api{path}', params=params, headers={'X-League': lg.id}, timeout=200)
+    if lg.capabilities().get('guillotine'):
+        r = get('/stage-plan')
+        if r.status_code != 422:   # no stage in play: the page falls back to the ranking, so does this
+            r.raise_for_status()
+            card = (r.json().get('cards') or {}).get(week_start)
+            if card:
+                return card, True
+    r = get('/pickups', week_start=week_start)
+    r.raise_for_status()
+    return r.json().get('claims') or {}, False
+
+
+def rush(leagues_, apply, log, now=None):
+    """Just before a weekly reset, one push naming each one-pickup league's pick and backup."""
+    now = now or datetime.now(timezone.utc)
+    due = rush_targets(leagues_, now)
+    if not due:
+        return
+    key = f'rush|{min(at for _, _, at in due).date()}'
+    state = _load_state()
+    if key in state:
+        return
+    parts = []
+    for lg, week_start, _ in due:
+        try:
+            names = rush_names(*_claim_card(lg, week_start))
+        except Exception as e:   # one league (cut team, no roster) must not silence the others
+            log(f'{lg.id}: rush: {e}')
+            continue
+        if names:
+            parts.append(f"{lg.name}: {', else '.join(names)}")
+    if not parts:
+        return
+    import pharos
+    title = f"Pickups reset in {pharos.span((min(at for _, _, at in due) - now).total_seconds())}"
+    body = ' · '.join(parts)
+    if not apply:
+        log(f'would push [{title}] {body}')
+        return
+    status, _ = pharos.send(title, body, source='fantasy', channel='digest')
+    log(f'pushed [{title}] {body} -> {status}')
+    if status in ('sent', 'muted', 'dry_run'):
+        _save_state(dict(state, **{key: []}))
+
+
+def _save_state(state):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, 'w', encoding='utf-8') as f:
+        json.dump(state, f)
+
+
 def _load_state():
     try:
         with open(STATE, encoding='utf-8') as f:
@@ -189,9 +274,7 @@ def run(lg, apply, lead_min, log):
     if status in ('sent', 'muted', 'dry_run'):
         state = {k: v for k, v in state.items() if k.split('|')[-1] >= str(day)}   # keep today only
         state[key] = sorted(sent | new)
-        os.makedirs(os.path.dirname(STATE), exist_ok=True)
-        with open(STATE, 'w', encoding='utf-8') as f:
-            json.dump(state, f)
+        _save_state(state)
 
 
 def main():
@@ -221,6 +304,11 @@ def main():
         except (Exception, SystemExit) as e:   # pull_yahoo raises SystemExit on a login error
             ok = False
             log(f'{lg.id}: failed: {e}')
+    try:
+        rush(targets, args.apply, log)
+    except (Exception, SystemExit) as e:
+        ok = False
+        log(f'rush: failed: {e}')
     if args.log and ok:
         with open(args.log + '.ok', 'w'):
             pass

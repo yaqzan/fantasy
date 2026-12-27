@@ -202,6 +202,9 @@ stats) is shared by all leagues.
   reset each week, none carry over (owner 2026-12-10). Never advise "saving" one for a later week; to load up for a hard
   opponent, spend the week before's late pickups on players with a big schedule in his week. A free claim slot is not a free claim: off waivers
   in a FAAB league it costs its bid too ("Waivers and FAAB").
+  **The count resets at Monday midnight: Fantrax Eastern, Yahoo Pacific (3 am ET)** (owner 2026-12-26; `matchup_view.CLAIM_RESET`).
+  Checked: both Fantrax leagues show adds at 12:00 am Monday; Yahoo Courtside adds from 3:00 am Monday counted toward the
+  new week (counting them in the old one gives two teams 6 of 5).
   Yahoo daily points leagues (Courtside) also get a **week plan** from an ILP (`claim_planner.py`, `/api/plan`): IL
   moves, the freeze and waiver locks included; `best_moves` stays for the CLI and other leagues. lineup-optimizer.md "Week plan".
 - **Stage plan** (`plan_stage`, `/api/stage-plan`, `python lineup_optimizer.py <league> proj false true`): guillotine

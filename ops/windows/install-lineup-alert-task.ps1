@@ -4,7 +4,8 @@
 # through hidden_run.vbs (no console flash; cwd = repo root). It pushes (Pharos,
 # source fantasy) when a player with a game tipping within 90 min sits on the
 # bench while a slot he fits is open, or sits in IL without an O/INJ tag.
-# Once per finding per day. Re-run this script to change the interval.
+# Once per finding per day. The same run pushes the pick and backup just before a
+# one-pickup league's weekly reset. Re-run this script to change the interval.
 param(
     [int]$Minutes = 15,
     [string]$Python = ''

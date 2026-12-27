@@ -5,7 +5,7 @@ import useLeagueViewState, { statOptions, validStat } from '../useLeagueViewStat
 import { WeekSelect, defaultWeekStart, selectClass, shortDate, weekDays } from '../weeks';
 import RosterStatus from './RosterStatus';
 import { ThisWeek, NextWeek, TitleChance } from './matchup/Top';
-import Moves, { dueText, Move, PlanDays } from './matchup/Moves';
+import Moves, { dueText, resetText, Move, PlanDays } from './matchup/Moves';
 import { Calendar, Night } from './matchup/Lineup';
 import Roster, { FindFreeAgent } from './matchup/Roster';
 import { dayDate, dayLong, dayShort, signed } from './matchup/parts';
@@ -16,6 +16,7 @@ import '../matchup.css';
 // /api/plan (points leagues' moves), /api/pickups + what-ifs (category leagues' claim). The only maths here is the week chance from the
 // category chances.
 const NIGHTS = 10;      // nights ahead a strip shows
+const DAY_MS = 86400000;
 const CLOSE_NIGHT = 9;  // points a night under which neither side is ahead
 
 // Chance of taking more than half of the categories (Poisson-binomial); a points league's one category is the week.
@@ -119,19 +120,26 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
     const id = run.current;
     getPickups(claimWeek, stat).then(p => { if (run.current === id && p.week_start === claimWeek) setPicks(p); }).catch(err => { if (run.current === id) setPicks({ error: errorMessage(err) }); });
   }, [claimWeek, points, stat, data?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const guillotine = !!config.capabilities?.guillotine && !chosen;
+  const guillotine = !!config.capabilities?.guillotine;
   useEffect(() => {
     if (!data || !guillotine) return;
     const id = run.current;
-    getStagePlan(stat).then(s => { if (run.current === id) setStage(s); }).catch(() => {});   // no stage in play
+    getStagePlan(stat).then(s => { if (run.current === id) setStage(s); }).catch(() => { if (run.current === id) setStage({}); });   // no stage in play
   }, [data?.id, guillotine, stat]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const claims = (picks?.claims?.claims || []).map(c => ({ ...c, drops: c.drops.filter(d => !kept.includes(d.drop)) }));
-  const base = picks?.claims?.win_chance;
+  // Guillotine: the stage plan's pick and backup, not this week's ranking, so the card waits for the plan.
+  const planned = guillotine ? stage?.cards?.[claimWeek] : null;
+  const card = guillotine && !stage ? null : planned || picks?.claims;
+  const claims = (card?.claims || []).map(c => ({ ...c, drops: c.drops.filter(d => !kept.includes(d.drop)) }));
+  const base = card?.win_chance;
   const claimOf = (c) => c?.drops[0] && { add: c.add, date: c.date, due: c.due, by: c.by, ...c.drops[0], instead: c.drops[1] };
   const picked = claims.find(c => c.add === candidate);
   const best = claimOf(picked || claims[0]);
-  const claim = best && (picked || best.win_chance > base + 0.001) ? best : null;
+  const claim = best && (picked || planned || best.win_chance > base + 0.001) ? best : null;
+  // One-pickup leagues: from two days before the weekly reset until a day after it, an unused claim is a race for free agents.
+  const resets = card?.resets ? Date.parse(card.resets) : null;
+  const racing = !!claim && !!resets && now.getTime() >= resets - 2 * DAY_MS && now.getTime() < resets + DAY_MS;
+  const backup = racing ? claims.find(c => c.add !== claim.add)?.add : null;
   const claimKey = claim && `${claim.add}|${claim.drop}|${claim.date}`;
   useEffect(() => {
     if (!claimKey || asked.current.has(claimKey)) return;
@@ -204,7 +212,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
     progress.started && progress.canon === true && canonOff.length > 0 && !(progress.live > 0) && `differs from the league site: ${canonOff.join(', ')}`,
   ].filter(Boolean);
   const second = next && matchup(next, what2 || next.current, planNext, next.view, what2 && next.current);
-  const stageRow = stage?.weeks && {
+  const stageRow = !chosen && stage?.weeks && {
     cut: stage.cut_chance, ends: shortDate(stage.weeks[stage.weeks.length - 1].end),
     after: stage.weeks.filter(w => w.start > (nextWeek || week)).map(w => ({ week: w.week, who: w.person || w.opponent, chance: w.win_before }))[0] };
 
@@ -247,8 +255,10 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
     });
   };
   const claimMoves = () => {
-    const v = picks.claims, thisWeek = claimWeek === week, days = (thisWeek ? daysLeft : stripNext.days).filter(d => d >= claim.date);
-    return [{ id: claim.add, date: claim.due, at: '', due: claim.by ? dueText({ by: claim.by }) : '', gain: claim.win_chance - base, add: info(v, claim.add), drop: claim.drop && info(v, claim.drop),
+    const v = card, thisWeek = claimWeek === week, days = (thisWeek ? daysLeft : stripNext.days).filter(d => d >= claim.date);
+    const open = racing && now.getTime() >= resets;
+    return [{ id: claim.add, date: !racing ? claim.due : open ? today : claimWeek, at: '', backup,
+      due: racing ? (open ? 'now' : resetText(card.resets)) : claim.by ? dueText({ by: claim.by }) : '', gain: claim.win_chance - base, add: info(v, claim.add), drop: claim.drop && info(v, claim.drop),
       days, next: thisWeek ? stripNext : null,
       keep: claim.drop && { line: `${claim.instead ? `drops ${claim.instead.drop} instead` : 'no claim then'}, ${change((claim.instead?.win_chance ?? base) - claim.win_chance)}`,
         run: () => setKept([...kept, claim.drop]) },
@@ -260,7 +270,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const side = !plan ? [] : [...txOf(plan, 'il_out').map(t => ({ name: t.player, text: 'back from IL', date: t.date })), ...txOf(plan, 'il_in').map(t => ({ name: t.player, text: 'to IL', date: t.date })),
     ...txOf(plan, 'drop').filter(t => !paired.has(t.player)).map(t => ({ name: t.player, text: 'drop', title: titleOf(null, t.player), date: t.date }))];
   if (!plan && roster.il_slots > data.il.length) data.roster.filter(n => OUT_STATUS.includes(data.injury[n])).forEach(n => side.push({ name: n, text: 'out: to IL', date: today }));
-  const claimLater = !points && claimWeek !== week, dueNow = claimLater ? [] : moves;   // next week's claim opens under Next week
+  const claimLater = !points && claimWeek !== week && !racing, dueNow = claimLater ? [] : moves;   // next week's claim opens under Next week, until it is a race
   const dates = points ? daysLeft : [...new Set([...dueNow.map(m => m.date), ...side.map(s => s.date)])].sort();
   const lastDue = [...dueNow.map(m => m.date), ...side.map(s => s.date)].sort().pop();
   const groups = dates.filter(d => d <= lastDue || (dueNow.length > 0 && daysLeft.length <= 3))
@@ -271,13 +281,13 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   }).filter(d => d.adds.length || d.drops.length || d.back.length || d.il.length);
   const left = data.claims_left ?? 0;
   const healthyIl = data.il.filter(n => !data.injury[n]);
-  const waiting = points ? !held.settled && !plan && !held.plan : !picks;
+  const waiting = points ? !held.settled && !plan && !held.plan : !picks || (guillotine && !stage);
   const strips = { points, stripDays: ahead, teamDays: Object.fromEntries(Object.keys({ ...data.team_days, ...next?.team_days }).map(t => [t, plays(t)])) };
   const over = progress.today > data.week_end;   // a finished week has no moves
   const movesSection = !over && (
     <Moves kept={kept} onUndo={(n) => setKept(kept.filter(k => k !== n))}
       groups={groups} {...strips}
-      loading={waiting && left > 0} error={held.error || picks?.error || (held.plan && !held.plan.supported ? held.plan.reason : null)}
+      loading={waiting && (left > 0 || (!points && daysLeft.length <= 2))} error={held.error || picks?.error || (held.plan && !held.plan.supported ? held.plan.reason : null)}
       warnings={[...(healthyIl.length ? [`${healthyIl.join(', ')}: healthy but in IL, so the lineup is frozen and adds are blocked`] : []), ...(plan?.warnings || [])]}
       empty={left > 0 && !dueNow.length && !side.length && !held.error && !picks?.error && (!points || plan) ? 'No move helps' : null} />
   );
