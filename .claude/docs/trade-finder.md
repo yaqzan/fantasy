@@ -167,6 +167,9 @@ sent from a search keeps its row on the board.
   scaled so rostered players average 0.86; proven back-to-back resters (4+ second nights, sat 2/3+, other nights 70%+: LeBron,
   Embiid, George...) x0.79 on second nights. Validated on 2025-26 (Oct-Dec predicting Jan-Apr): Brier 0.2081 vs flat 0.2192; a
   league-wide b2b discount is worthless; detail in the module docstring. The weekly pages use another version (long absences cut): lineup-optimizer.md "Own play rate".
+  Known optimism, not corrected (owner's review open): a late debut (10+ team games missed, 18+ MPG) reads .99 of a regular but plays
+  .81 of his remaining games judged 3 games in (n 204), .85 judged 8 in (n 154), the same whether he missed 10 or 40; counting every miss
+  is far too harsh (2016-26, `.horizon/late-debuts-2026-12/late.py`).
   **Roster limit** (`SeasonOdds.held`, 2026-12-22; don't remove): each future week a team holds `roster.size` players plus
   IL spots for those out all week. Who sits is one order for the season, `bench`: each time the player whose loss costs the
   fewest model FPTS over the weeks someone has to sit (2026-12-26; was projection x availability, which ignored schedule
