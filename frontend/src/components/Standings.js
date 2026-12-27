@@ -126,10 +126,11 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
   const metaOf = Object.fromEntries((data?.category_meta || []).map(m => [m.key, m]));
   const n = data?.teams?.length || 0;
   const ranked = data?.teams || [];
-  // Points: rank 1 = most scored, fewest allowed; a team without the number goes last and unranked.
+  // Points: rank 1 = the most, scored and allowed alike (owner, 2026-12-27); a team without the number goes last
+  // and unranked.
   const pointRanks = Object.fromEntries((points ? POINT_COLS : []).map(([key]) => {
     const have = ranked.map(r => [r.team.id, pointsValue(r, key, view.view)]).filter(([, v]) => v !== undefined);
-    have.sort((a, b) => (key === 'for' ? b[1] - a[1] : a[1] - b[1]));
+    have.sort((a, b) => b[1] - a[1]);
     return [key, Object.fromEntries(have.map(([id], i) => [id, i + 1]))];
   }));
   const rankIn = (r, key) => (points ? pointRanks[key]?.[r.team.id] : r.category_rankings[key]);

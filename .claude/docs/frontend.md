@@ -114,8 +114,8 @@ red near the bottom, grey mid-pack, the Matchup chip family). Points leagues sho
 toggle drives **Scored** and **Allowed**. Totals: the season's FPTS summed from `matchup_results` (finished weeks; equal
 to Yahoo's points for / against for all 14 Courtside teams on 2026-12-26). Per game: that over the weeks played (a
 "game" is a matchup). This week: the platform's scoreboard so far (`canon.scores`, 90 s cache; `-` when it can't be
-read). Ranked by Scored in the view picked (tap Allowed: fewest first;
-no number yet: `-` chips, ordered by season points scored); no playoff line (that order is not the
+read). Ranked by Scored in the view picked (tap Allowed to rank by it). Rank 1 and green = the most in both columns
+(owner, 2026-12-27: more Allowed is better); no number yet: `-` chips, ordered by season points scored; no playoff line (that order is not the
 standings) and no Healthy box (it only moves projections). Tap a row: that team's roster opens under it (slot,
 OVR; points leagues FPTS a game and the Players tab's # instead, both in the stats picked above, owner 2026-12-26; injury pill, x = take him off, confirmed; Edit team). My roster starts open. Tap a category header to rank by
 it (playoff / guillotine lines only show in the overall order). Teams the ranking leaves out (eliminated) list last,
