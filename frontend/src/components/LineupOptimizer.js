@@ -5,7 +5,7 @@ import useLeagueViewState, { statOptions, validStat } from '../useLeagueViewStat
 import { WeekSelect, defaultWeekStart, selectClass, shortDate, weekDays } from '../weeks';
 import RosterStatus from './RosterStatus';
 import { ThisWeek, NextWeek, TitleChance } from './matchup/Top';
-import Moves, { dueText, resetText, Move, PlanDays } from './matchup/Moves';
+import Moves, { dueText, resetText, Hold, Move, PlanDays } from './matchup/Moves';
 import { Calendar, Night } from './matchup/Lineup';
 import Roster, { FindFreeAgent } from './matchup/Roster';
 import { clockTime, dayDate, dayLong, dayShort, signed } from './matchup/parts';
@@ -312,7 +312,12 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const strips = { points, stripDays: ahead, teamDays: Object.fromEntries(Object.keys({ ...data.team_days, ...next?.team_days }).map(t => [t, plays(t)])) };
   const over = progress.today > data.week_end;   // a finished week has no moves
   // shown where the pick would be: under Moves once its week is here or the reset is close, else under Next week
-  const hold = holding ? `Hold for the ${clockTime(card.hold).replace(':00', '')} bids` : null;
+  const bids = holding && picks?.week_start === claimWeek ? picks.claims : null;   // the full ranking, not the stage plan's few
+  const hold = holding ? <Hold text={`Hold for the ${clockTime(card.hold).replace(':00', '')} bids`} price={bids?.price}
+    targets={(bids?.claims || []).filter(c => c.on_waivers).slice(0, 5).map(c => {
+      const best = c.drops.filter(d => !kept.includes(d.drop))[0];
+      return best && { add: c.add, drop: best.drop, gain: best.win_chance - bids.win_chance };
+    }).filter(Boolean)} /> : null;
   const holdNow = holding && (claimWeek === week || now.getTime() >= Date.parse(card.resets) - 2 * DAY_MS);
   const movesSection = !over && (
     <Moves kept={kept} onUndo={(n) => setKept(kept.filter(k => k !== n))}
@@ -322,7 +327,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
       empty={holdNow ? hold : left > 0 && !dueNow.length && !side.length && !held.error && !picks?.error && (!points || plan) ? 'No move helps' : null} />
   );
   const later = planDays(planNext);
-  const nextMoves = hold && !holdNow ? <p className="mx-idle">{hold}</p> : later.length ? <PlanDays days={later} /> : claimLater && moves.length ? moves.map(m => <Move key={m.id} m={{ ...m, due: `${dayDate(m.date)} ${m.due}` }} {...strips} />) : null;
+  const nextMoves = hold && !holdNow ? hold : later.length ? <PlanDays days={later} /> : claimLater && moves.length ? moves.map(m => <Move key={m.id} m={{ ...m, due: `${dayDate(m.date)} ${m.due}` }} {...strips} />) : null;
   const title = points && !kept.length && (plan || waiting) && (!odds || odds.base != null) ? <TitleChance base={odds?.base} after={odds?.after} /> : null;
 
   // ---- roster

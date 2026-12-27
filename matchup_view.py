@@ -401,7 +401,7 @@ def bid_hold(league, week_start):
 
 
 def claim_options(week, roster, theirs, suffix, ranked, droppable, owned):
-    """{'win_chance' with no claim, 'resets': claim_reset, 'hold': bid_hold, 'claims': [{'add', 'date': the claim's day, 'due', 'by': his
+    """{'win_chance' with no claim, 'resets': claim_reset, 'hold': bid_hold, 'price': in a hold, waiver_bids.prices, 'claims': [{'add', 'date': the claim's day, 'due', 'by': his
     first game from then, 'on_waivers': still on them when the reset opens the claim, 'drops': [{'drop', 'win_chance',
     'expected'}] best first}], 'players'} for `ranked`'s top CLAIM_ROWS adds. drop None = an open spot. A one-pickup
     league also gets the next ones down until CLAIM_ROWS of them are free agents at the reset (the midnight race)."""
@@ -417,6 +417,10 @@ def claim_options(week, roster, theirs, suffix, ranked, droppable, owned):
     shown = ranked[:CLAIM_ROWS]
     if resets:
         shown = shown + [m for m in ranked[CLAIM_ROWS:] if not waits(m)][:sum(map(waits, shown))]
+    hold = bid_hold(league, week.week_start)
+    if hold:   # the bid targets: the best CLAIM_ROWS still on waivers
+        listed = {m.add for m in shown}
+        shown = shown + [m for m in [m for m in ranked if waits(m)][:CLAIM_ROWS] if m.add not in listed]
     for m in shown:
         rows = []
         for drop in options:
@@ -437,7 +441,10 @@ def claim_options(week, roster, theirs, suffix, ranked, droppable, owned):
         for n in [m.add, *(r['drop'] for r in rows)]:
             if n:
                 wanted.setdefault(n, m.day)
-    hold = bid_hold(league, week.week_start)
-    return {'win_chance': round(week_win_chance(base.values()), 4), 'resets': resets and resets.isoformat(),
+    price, target = None, next((c['add'] for c in claims if c['on_waivers']), None)
+    if hold and target:
+        import waiver_bids
+        price = waiver_bids.prices(league, [target]).get(target)   # `tops` and `left` are the same for every target
+    return {'price': price, 'win_chance': round(week_win_chance(base.values()), 4), 'resets': resets and resets.isoformat(),
             'hold': hold and hold.isoformat(), 'claims': claims,
             'players': player_nights(week, suffix, wanted)}

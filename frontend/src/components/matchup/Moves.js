@@ -149,6 +149,23 @@ export const PlanDays = ({ days }) => days.map(d => (
 
 const Loading = () => <div className="mx-wait" role="status" aria-label="Loading" />;
 
+// A guillotine stage's first week: the wait, then who to bid on. `targets`: [{add, drop, gain}]; `price`: waiver_bids.prices. A top bid
+// capped at my balance is no price to quote: a rival has paid that much or more.
+export const Hold = ({ text, targets, price }) => (
+  <div className="mx-idle">
+    <p>{text}</p>
+    {targets.map(t => (
+      <div key={t.add} className="mx-target">
+        <span><b><PlayerName name={t.add} /></b>{t.drop && <small> drops <PlayerName name={t.drop} /></small>}</span>
+        {Math.round(t.gain * 100) >= 1 && <span><em>{signed(t.gain * 100)}%</em> to win</span>}
+      </div>
+    ))}
+    {targets.length > 0 && price?.left != null && (
+      <p><small>{price.tops < price.left ? `$${price.tops} tops every rival’s biggest bid · you have $${price.left}` : `your $${price.left} may not beat ${price.by}`}</small></p>
+    )}
+  </div>
+);
+
 // This week's moves by the day they are due. `groups`: [{date, moves, notes}]. Nothing to say, no section (owner, 2026-12-26).
 const Moves = ({ groups, kept, onUndo, points, stripDays, teamDays, loading, error, warnings, empty }) => {
   if (!groups.length && !kept.length && !loading && !error && !warnings.length && !empty) return null;
@@ -165,7 +182,7 @@ const Moves = ({ groups, kept, onUndo, points, stripDays, teamDays, loading, err
           {g.moves.map(m => <Move key={m.id} m={m} points={points} stripDays={stripDays} teamDays={teamDays} />)}
         </div>
       ))}
-      {empty && !loading && <p className="mx-idle">{empty}</p>}
+      {empty && !loading && (typeof empty === 'string' ? <p className="mx-idle">{empty}</p> : empty)}
       {warnings.map(w => <p key={w} className="mx-warn">{w}</p>)}
     </section>
   );

@@ -119,6 +119,8 @@ button.mx-cap svg { display: inline-block; margin-left: 3px; }
 .mx-day > h4 b { font-size: 16px; font-weight: 600; }
 .mx-day > h4.mx-idle { border-color: var(--line); } .mx-day > h4.mx-idle b { color: var(--t3); font-weight: 500; }
 .mx-idle { color: var(--t3); }
+.mx-target { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--t2); }
+.mx-target > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mx-il { padding: 9px 0; font-size: 14.5px; color: var(--t3); }
 .mx-move { padding: 10px 0 0; }
 .mx-move + .mx-move { margin-top: 4px; border-top: 1px solid var(--line); }
