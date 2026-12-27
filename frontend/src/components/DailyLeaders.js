@@ -221,6 +221,7 @@ const DailyLeaders = ({ players, config, onBoard, wake }) => {
       onBoard?.(fresh.board_window);
     } catch (e) {
       setError(errorMessage(e));
+      setData(d => d && { ...d });   // a new object sets the timer below again: one failed request must not end the refresh
       onBoard?.();
     } finally {
       setLoading(false);
