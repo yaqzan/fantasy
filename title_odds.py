@@ -9,6 +9,7 @@ A season model takes ~40 s and season_odds changes a module constant, so the API
     python title_odds.py <league>                  price the plan the API wrote down
     python title_odds.py <league> --values <stamp>   price every player the plan could hold or add
     python title_odds.py <league> --now            price this week's plan and print it
+    python title_odds.py <league> --swap "<add>" "<drop>"   price a swap the plan did not pick (repeatable; "-" = nobody)
 """
 import hashlib
 import json
@@ -24,6 +25,8 @@ STALE_LOCK = 600     # a run older than this died with an earlier server process
 SIMS = 100_000
 KEPT = 20            # priced plans remembered
 TITLE_FPTS = 100     # this week's points that move the title about 1 point of chance (+20 = +0.24, +40 = +0.38, 2026-12-26)
+NEXT_BUMP = 40       # points added to and taken from next week to read what one is worth in title chance
+NEXT_FPTS = (50, 500)   # limits on that: a decided week would make every point past it worth more than any game in it
 VALUE_POOL = 60      # best free agents priced
 _procs = {}
 _tried = {}          # (league, key): when a run for it was last started
@@ -142,7 +145,7 @@ def values(lg):
     if lg.missing('season_odds'):
         return None, False
     from trade_board import roster_fingerprint
-    stamp = f'{datetime.now().date().isoformat()}:{roster_fingerprint(lg)}'
+    stamp = f'2:{datetime.now().date().isoformat()}:{roster_fingerprint(lg)}'   # 2 = the file's layout: an older one is priced again
     cached = _read(path(lg.id, 'values.json'), {})
     held = cached.get('values')
     if cached.get('stamp') == stamp:
@@ -150,6 +153,18 @@ def values(lg):
     with _lock:
         started = _start(lg, stamp, ['--values', stamp], 'values.lock', 'values.log')
     return held, held is None and started
+
+
+def next_start(lg, today):
+    """The first day (ISO) of the week after the one under way, None in the season's last week."""
+    return min((w['start'] for w in lg.weeks() if w['start'] > today.isoformat()), default=None)
+
+
+def next_values(lg, week_start):
+    """(values with the week starting `week_start` left out, that week's points per point of title chance) for a plan of the week
+    after this one, or (None, None): not priced for that week (a later one, or the first run is not done). Priced by `values`' run."""
+    held = _read(path(lg.id, 'values.json'), {}).get('next') or {}
+    return (held['values'], held['fpts']) if held.get('start') == str(week_start) else (None, None)
 
 
 def ask(lg, plan):
@@ -193,14 +208,15 @@ def run_job(lg):
         os.remove(lock)
 
 
-def value_players(lg, so=None):
-    """`values`' numbers, computed."""
+def value_players(lg, so=None, after=0):
+    """`values`' numbers, computed. after: only the weeks past this one (a plan of week `after` counts its own games)."""
     from fantasy_team_helper import get_available_players
     from season_odds import SeasonOdds
     so = so or SeasonOdds(lg, log=lambda *_: None)
     me = lg.my_team
     weeks = [w for w in so.wk if w not in so.so_far]
     first = so.wk[weeks[0]]
+    weeks = [w for w in weeks if w > after]   # not only `after` itself: a playoff week under way is not in so_far
 
     def title(players):
         deltas = {w: {me: so.team_week(w, me, players)[0] - so.mw[w][me][0]} for w in weeks}
@@ -220,14 +236,45 @@ def value_players(lg, so=None):
     return {p: round(v, 4) for p, v in out.items()}
 
 
+def next_week(lg, so):
+    """`next_values`' numbers, computed: {'start', 'values', 'fpts'}, or None in the season's last week."""
+    from daily_leaders import nba_today
+    start = next_start(lg, nba_today())
+    wk = next((w for w in so.wk if so.weeks[w]['start'] == start), None)
+    if wk is None:
+        return None
+    low, high = (float(so.run({wk: {lg.my_team: d}}, sims=SIMS)['title'][so.ix[lg.my_team]]) for d in (-NEXT_BUMP, NEXT_BUMP))
+    fpts = 2 * NEXT_BUMP / max((high - low) * 100, 1e-9)
+    return {'start': start, 'values': value_players(lg, so, after=wk), 'fpts': round(min(max(fpts, NEXT_FPTS[0]), NEXT_FPTS[1]))}
+
+
 def run_values(lg, stamp):
     lock = path(lg.id, 'values.lock')
     with open(lock, 'w'):
         pass
     try:
-        _write(path(lg.id, 'values.json'), {'stamp': stamp, 'values': value_players(lg)})
+        from season_odds import SeasonOdds
+        so = SeasonOdds(lg, log=lambda *_: None)
+        _write(path(lg.id, 'values.json'), {'stamp': stamp, 'values': value_players(lg, so), 'next': next_week(lg, so)})
     finally:
         os.remove(lock)
+
+
+def price_swaps(lg, swaps):
+    """Print the title change of each (add, drop) alone, from today's roster."""
+    from season_odds import SeasonOdds
+    so = SeasonOdds(lg, log=lambda *_: None)
+    mine, known = so.rosters[lg.my_team], next(iter(so.wk.values())).stats
+    moves = [{'add': add if add != '-' else None, 'drop': drop if drop != '-' else None} for add, drop in swaps]
+    for m in moves:
+        if m['add'] and (m['add'] not in known or m['add'] in mine):
+            raise SystemExit(f"{m['add']}: {'already mine' if m['add'] in mine else 'no such player'}")
+        if m['drop'] and m['drop'] not in mine:
+            raise SystemExit(f"{m['drop']}: not on my roster")
+    out = price(lg, mine, moves, so=so)
+    print(f"title {out['base']:.1%}")
+    for m in out['moves']:
+        print(f"  add {m['add'] or '-':<22} drop {m['drop'] or '-':<22} title {m['title'] * 100:+.1f}")
 
 
 def main():
@@ -235,6 +282,13 @@ def main():
     lg = leagues.get_league(sys.argv[1])
     if '--values' in sys.argv:
         run_values(lg, sys.argv[sys.argv.index('--values') + 1])
+        return
+    if '--swap' in sys.argv:
+        args = sys.argv[2:]
+        swaps = [args[i + 1:i + 3] for i, a in enumerate(args) if a == '--swap']
+        if any(len(s) < 2 for s in swaps):
+            raise SystemExit('--swap "<add>" "<drop>" ("-" = nobody)')
+        price_swaps(lg, swaps)
         return
     if '--now' not in sys.argv:
         run_job(lg)

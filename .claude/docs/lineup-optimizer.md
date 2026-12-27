@@ -185,8 +185,12 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   where DiVincenzo was the better title move). `title_odds.values`: each player's share of my title chance over the
   season (dropping him, or adding him; free agents other than the best are priced with the best already on the roster,
   as pickups overlap), x 100 x `TITLE_FPTS` 100 = FPTS (measured: +20 this week = +0.24 point of title, +40 = +0.38).
-  Replaces the keep value and the stakes re-solve for this week's plan; next week's plan keeps them (its games would
-  count twice, and a title point costs ~2.5x the FPTS there). Priced in its own process (~3 min) per day and rosters;
+  Replaces the keep value and the stakes re-solve. **Next week's plan (2026-12-27: it dropped Braun, a keeper by title)** uses
+  `next_values`: only the weeks after it (its own games would count twice) at its own price, points per point of title
+  read off next week +/- `NEXT_BUMP` 40 (Dec 28: about 300, seeds 269-383, same moves across them; 100 for the week under way). Not priced yet
+  (Monday's first minutes): the four-week keep, with the "No title values" warning, never held. That day it kept Braun and added Risacher:
+  title after next week 12.9% -> 16.9%, next week's win chance 64% -> 58%. Weeks further out: the four-week keep.
+  Priced in its own process (~4 min) per day and rosters;
   meanwhile the last values are used; injury news alone does not re-price. It costs this week: the first day's plan took
   Courtside's win chance from 57% to 51% for +2.8 points of title.
 - **Keep value (2026-11-04, `keep_values`):** before it, a player with no games left looked worthless, so plans sold
@@ -227,7 +231,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   (`availability.rates` counts from it). ~40 s in its own process, one at a time per league; cached per day, rosters and
   plan, so injury news that leaves the plan unchanged moves the number the next day. Not for `keep` what-ifs (public
   site). **"No change" is usually real:** the last bench spots are worth 0.0 while IL returners will push them off the roster (2026-12-26: Harris,
-  Raynaud, Hayes 0.0; dropping Braun -1.9, DiVincenzo -2.9). Each week plan with moves is logged to `.cache/title_odds_history.jsonl`.
+  Raynaud, Hayes 0.0; dropping Braun -1.9, DiVincenzo -2.9). A swap the plan did not pick: `title_odds.py <league> --swap "<add>" "<drop>"`. Each week plan with moves is logged to `.cache/title_odds_history.jsonl`.
 - **Next week plan (owner 2026-11-08):** the page also asks for the week after
   the one selected (`/api/plan?after=previous`): it continues from the roster THIS week's plan ends with (`claim_planner.end_state`;
   Yahoo's stored lineups are not read then, `stored_source='continued'`; the DB's free agents never overwrite its pickups: they
