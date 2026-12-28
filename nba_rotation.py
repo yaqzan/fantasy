@@ -343,6 +343,7 @@ def role_opp(day, sheet, teams, out):
         # delta was 4.79, so the two are not added)
         v['opp'] = round(max(-ROLE_OPP_CAP, min(ROLE_OPP_CAP, r['delta']['_projected'])), 1)
         v['opp_week'] = round(r['delta']['_week'], 1)   # vs the week clock: /api/fantasy moves Tonight onto it (app._rotation_json)
+        v['ramp'] = round(r['ramp'], 4)   # back from an absence (role_minutes.night_minutes, in week_mif)
         v['shots'] = round(r['shots'] / 10, 3)   # star teammates out or back: Tonight's FPTS
         v['mif'] = r['exp']
         v['rm_exp'] = r['exp']
@@ -384,14 +385,16 @@ def tonight_doubtful(doubtful, today):
 
 
 def week_mif(r, stats):
-    """Tonight's minutes if he plays on the week clock: MIN_week + the entry's `opp_week` (floored at 0), or None when
-    the entry is inactive / has no `opp_week`, he has no MIN_week (no games yet) or his projected minutes are under 4.
+    """Tonight's minutes if he plays on the week clock: MIN_week + the entry's `opp_week` with the lineup posted (role_minutes.night_minutes; floored at 0), or None when
+    the entry is inactive / not from the role model, or his projected minutes are under 4. No games yet: from his projected minutes.
     `r` = the poller entry, `stats` = his player_stats line. Shared by /api/fantasy (app._rotation_json: the Tonight
     minutes) and log_picks (`week_mif`, scored by rotation_score.py), so the logged number is the displayed one."""
     mins, week = stats.get('MIN_projected'), stats.get('MIN_week')
-    if not r or r.get('inactive') or r.get('opp_week') is None or week is None or not mins or mins < 4:
+    delta = None if not r else r.get('opp') if week is None else r.get('opp_week')   # no games yet: against his projected minutes
+    if delta is None or r.get('inactive') or 'ramp' not in r or not mins or mins < 4:
         return None
-    return max(week + r['opp_week'], 0.0)
+    from role_minutes import night_minutes
+    return max(night_minutes(mins, week, delta, 1, True, r['ramp']), 0.0)
 
 
 def log_picks(day, players, ctx):

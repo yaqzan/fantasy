@@ -441,7 +441,7 @@ def _rotation_json(r, stats, league):
     Tonight matches the optimizer (role_minutes.factors): `mif` = MIN_week + the role delta against that clock
     (`opp_week`), `opp` = that minus his projected minutes (capped +-10 for display). The week clock plus its delta
     beat the role model's own minutes on the 2024-26 replay (MAE 4.61 vs 4.78 with the sheet; projections.md "Week
-    minutes"). No MIN_week (no games yet) or no `opp_week`: the poller's own numbers stay. No surge lift (removed
+    minutes"), less his return ramp (role_minutes.night_minutes). No games yet: from his projected minutes. No role-model entry: the poller's own numbers stay. No surge lift (removed
     2026-12-08, owner: neutral, and it broke the match; rotation.md). In points leagues `fpts` (expected FPTS tonight if he plays: projected FPTS x mif / projected minutes, clipped .5-2 like
     the optimizer, x the star shots' move) and `gain` (that minus his projected FPTS). The "Tonight" sort is p x fpts."""
     fp, mins = stats.get('FPTS_projected'), stats.get('MIN_projected')

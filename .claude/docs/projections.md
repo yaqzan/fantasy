@@ -238,9 +238,9 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   - **U is calibrated for the season**: its move vs preseason carries 0.96 of itself; a streak beyond it carries ~0 (players
     10 FPTS/g above it over their last 5 delivered +0.8 vs it, like everyone). **For the next week it under-reacts**: that
     gap carried .22-.28 (10 above -> +3.0), and almost all of it is minutes.
-- **Week minutes (2026-12-08).** The optimizer's next 4 games use a faster minutes clock (faded to game 15: rotation.md "Horizon past game 4"): `inseason.week_minutes`
+- **Week minutes (2026-12-08).** The optimizer's next games use a faster minutes clock (fading with games ahead: rotation.md "Forecast nights"): `inseason.week_minutes`
   (prior Km = 16 / (1 + n/40), game a back 1 + 16 x 2^(-a/2): follows his last 2-3 games), U's per-minute rates unchanged
-  (a faster rate clock gained ~0). Stored as `MIN_week`; `role_minutes.factors` serves `(MIN_week + delta) / MIN_projected` with
+  (a faster rate clock gained ~0). Stored as `MIN_week`; `role_minutes.factors` serves `(MIN_week + delta) / MIN_projected` on posted nights (forecast nights: shares of both) with
   the role delta measured against the same clock (`'_week'` weighting + centre). **The Tonight tab and Player Rankings'
   Opp / Tonight columns use the same minutes** (`app._rotation_json`: `mif` = MIN_week + the poller's `opp_week`, `opp` =
   mif - MIN_projected, `fpts` = projected FPTS x mif / MIN_projected clipped .5-2, x the star shots' move; live 2026-12-08: mean gap to the optimizer

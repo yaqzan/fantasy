@@ -45,13 +45,15 @@ WEEK = '_week'           # ... on the week clock: MIN_week (inseason.week_minute
 FACTOR_MIN, FACTOR_MAX = 0.5, 2.0
 DELTA_CAP = 15.0         # minutes, either way
 MAX_MIN = 44.0
-FADE = ((4, 1.0), (8, 0.5), (15, 0.33))   # (team games ahead up to, share of the factor's move served); further out 1.0 (rotation.md "Horizon")
-FORECAST_GAMES = FADE[-1][0]
-REST_MIN, REST_GAMES = 25.0, 4   # a regular likely out next game who has missed at most this many: usual minutes past game 4 (rotation.md "Short absence")
+# A night with no lineup sheet, k team games ahead (rotation.md "Forecast nights"): his own recent minutes count FORM_SHARE x fade(k),
+# the teammates' part TEAM_SHARE at any distance (scored to game 30). fade halves every FADE_HALF games; the star shots use it too.
+FORM_SHARE, TEAM_SHARE, FADE_HALF = 1.21, 0.48, 8.0
+# Back from missing 2+ games he plays less than usual at first (rotation.md "Return ramp"): share of his minutes lost = RAMP x
+# sqrt(games missed - 1), fading over RAMP_GAMES games back. With the lineup posted: only players of RAMP_POSTED_MIN+ minutes.
+RAMP, RAMP_GAMES, RAMP_POSTED_MIN = 0.8 / 30, 3.0, 25.0
 # Star shots (rotation.md "Star shots"): per 10 shots a game his star teammates leave him against what his rates already contain,
 # each per-minute stat moves by SHOT_RATES (fit 2019-24, held out 2024-26; AST fit .084, .07 is as good there). REB, STL, BLK and fouls do not move.
 SHOT_RATES = {'FGA': .087, 'FGM': .073, 'PTS': .078, 'AST': .07, 'TOV': .108, 'FTA': .131, 'FTM': .136, 'FG3M': .033}
-SHOT_FADE = ((1, 1.0), (4, 0.8), (9, 0.6), (15, 0.5))   # (team games ahead up to, share served): who plays is less certain further out
 SHOT_PRIOR = 14.0        # games his preseason line is worth in his rates, at 1 + n / inseason.TAU
 SHOT_MIN = 2.0           # shots: a smaller change is left alone. A lift (a star out) is served only once tonight's sheet is posted: on
                          # forecast nights it made 2026-27 worse, a cut (a star back) made it better
@@ -61,9 +63,14 @@ _lock = threading.Lock()
 _cache = {'key': None, 'seasons': {}}
 
 
-def _step(table, k):
-    """The share for the team's k-th game from today out of a ((up to k, share), ...) table; 0 past its end."""
-    return next((share for upto, share in table if k <= upto), 0.0)
+def fade(k):
+    """The share of an adjustment still served for the team's k-th game from today: 1 for the next one, halving every FADE_HALF."""
+    return 2.0 ** (-(k - 1) / FADE_HALF)
+
+
+def return_ramp(missed, back=0.0):
+    """Share of his minutes a player gives up after `missed` games out, `back` (expected) games since."""
+    return RAMP * math.sqrt(missed - 1) * math.exp(-back / RAMP_GAMES) if missed >= 2 else 0.0
 
 
 def load_model():
@@ -153,9 +160,10 @@ class Season:
         except Exception as e:
             print(f'role_minutes depth: {e}')
             self.depth = {}
-        self._shot_ctx = {}
+        self._shot_ctx, self._profiles, self._embedded = {}, None, {}   # answers fixed once the walk is done (None: still walking)
         self.line_min = self._line_minutes(season)
         self._walk()
+        self._profiles = {}
 
     @staticmethod
     def _line_minutes(season):
@@ -167,6 +175,13 @@ class Season:
 
     # ---------------------------------------------------------------- walk
     def _prof(self, p):
+        if self._profiles is None:
+            return self._profile(p)
+        if p not in self._profiles:
+            self._profiles[p] = self._profile(p)
+        return self._profiles[p]
+
+    def _profile(self, p):
         tot = self.cum.get(p, 0) + self.prev_tot.get(p, 0)
         if isinstance(tot, int) or tot[0] <= 0:
             return np.zeros(len(self.prof_keys))
@@ -332,6 +347,12 @@ class Season:
 
     def embedded(self, p, team, weighting):
         """(Xemb(2), starter share, {j: share of his games j was out}) under `weighting`, over his games for `team`."""
+        key = (p, team, weighting)
+        if key not in self._embedded:
+            self._embedded[key] = self._embed(p, team, weighting)
+        return self._embedded[key]
+
+    def _embed(self, p, team, weighting):
         h = [x for x in self.hist.get(p, ()) if x[0] == team]
         k0, w = self._weights(p, weighting)
         w = w[-len(h):] if h else np.zeros(0)
@@ -465,10 +486,22 @@ class Season:
             return back()
         return table(streak)
 
-    def short_absence(self, p, team, ctx):
-        """Likely out next game after missing REST_GAMES or fewer: scenario() reads him as a bench player on every later night."""
-        missed = 0 if p in self.played_today else self.streak.get((team, p), 0)
-        return missed <= REST_GAMES and self.p_out(p, team, self.schedule(team)[0], 1, ctx) >= 0.5
+    def missed(self, p, team):
+        """His team's games since he last played, for whoever that was (all of them: no game yet), 0 once he has played today."""
+        if p in self.played_today:
+            return 0
+        last = self.hist[p][-1][1] if self.hist.get(p) else date.min
+        return sum(d > last for d in self.seqs.get(team, ()))
+
+    def ramp(self, p, team, k, ctx):
+        """return_ramp for the team's k-th game from today: back = the games before it he is expected to have played."""
+        n = self.missed(p, team)
+        if n < 2:
+            return 0.0
+        back = ctx.setdefault('back', {}).setdefault((p, team), [0.0])   # running sum, by games ahead
+        for i, d in enumerate(self.schedule(team)[len(back) - 1:k - 1], len(back)):
+            back.append(back[-1] + 1 - self.p_out(p, team, d, i, ctx))
+        return return_ramp(n, back[min(k, len(back)) - 1])
 
     def schedule(self, team):
         """The team's game dates from today on (sorted); every team's read in one query, once per Season."""
@@ -506,7 +539,10 @@ class Season:
         else:   # the 5 highest H likely to play the team's NEXT game, the same set every forecast night (no flip at k)
             nxt = (self.schedule(team) or [d])[0]
             P1 = P if k == 1 else {p: self.p_out(p, team, nxt, 1, ctx) for p in pool} | (known or {})
-            top5 = set(sorted((p for p in pool if P1[p] < 0.5), key=lambda p: -H[p])[:5])
+            top5 = set(sorted(pool, key=lambda p: (P1[p] >= 0.5, -H[p]))[:5])
+        tonight = d == ctx.get('today') and any(p in sheet for p in M)
+        # he is projected for the nights he plays: out next game, he still starts later if he is bigger than one of the five
+        starts = (lambda p: p in top5) if tonight else (lambda p: p in top5 or H[p] > min(H[q] for q in top5))
         X = np.zeros((len(pool), 2)); contrib = defaultdict(lambda: defaultdict(float))
         for j in M:
             h = H[j]
@@ -520,11 +556,10 @@ class Season:
         # tonight with the NBA sheet posted: the next-game fit; any other night only has a forecast of who plays:
         # the fit on forecast availability (future.py). Offsets: the typical night's (X - Xemb), so a typical
         # context is delta 0 (the projection's level is not this model's business).
-        tonight = d == ctx.get('today') and any(p in sheet for p in M)
         c = self.m['coef'] if tonight else self.m['coef_future']
         off = np.array(self.m['offset']['tonight'] if tonight else self.m['offset']['future'][min(k, 4) - 1])
         for i, p in enumerate(pool):
-            st = p in top5
+            st = starts(p)
             res = {'base': round(H[p], 1), 'p_out': round(P[p], 3), 'starter': st, 'delta': {}, 'tonight': tonight}
             pairs = self.pairs.get((team, p), {})
             den_w = self.K + self.psw.get((team, p), 0.0)
@@ -543,6 +578,7 @@ class Season:
             top = sorted(((v + self.delta_pair(team, p, j) * P.get(j, 0.0), j) for j, v in contrib[p].items() if P.get(j, 0) >= 0.5),
                          reverse=True)[:2]
             sh = self.star_shots(p, P)
+            res['ramp'] = return_ramp(self.missed(p, team)) if tonight else self.ramp(p, team, k, ctx)
             res['shots'] = 0.0 if abs(sh) < SHOT_MIN or (sh > 0 and not tonight) else sh
             res['reason'] = [(self.names.get(j, str(j)), round(v, 1), round(P[j], 2)) for v, j in top if v >= 1.0]
             out[p] = res
@@ -604,13 +640,25 @@ def tonight_sheet(today):
         return {}
 
 
+def night_minutes(base, week, delta, k, tonight, ramp):
+    """Expected minutes in the team's k-th game from today if he plays: `base` (his projected minutes) moved by his recent form
+    (`week` - base, None = no games yet), the teammates' `delta` and his return `ramp`. The optimizer and Tonight share it."""
+    form = week - base if week is not None else 0.0
+    if not tonight:
+        form, delta = FORM_SHARE * fade(k) * form, TEAM_SHARE * delta
+    elif base < RAMP_POSTED_MIN:
+        ramp = 0.0
+    return base * (1 - ramp) + form + delta
+
+
 def factors(player_stats, days, suffix, today=None, sheet=None, shots=None):
-    """{name: {day: minutes factor}} for every player in player_stats whose team plays on `days`: (MIN_week + delta)
+    """{name: {day: minutes factor}} for every player in player_stats whose team plays on `days`: night_minutes
     / MIN{suffix}: his minutes on the week clock (a faster one than THE projection's: it scores better over the next
     games, worse over the season; projections.md "Week minutes") plus the expected change vs what that clock already
     contains, clipped to [FACTOR_MIN, FACTOR_MAX]. No MIN_week (no games yet): MIN{suffix} + the '_projected' delta.
-    Its distance from 1 fades with the team's games ahead (FADE). Players without data get no entry (factor 1.0). {} if the
-    model can't be built. `shots`: a dict filled with {name: {day: star shots / 10}} (Season.star_shots, faded by SHOT_FADE):
+    With no lineup sheet for the night the two parts count FORM_SHARE x fade(k) and TEAM_SHARE; a player back from an absence
+    loses return_ramp. Players without data get no entry (factor 1.0). {} if the
+    model can't be built. `shots`: a dict filled with {name: {day: star shots / 10}} (Season.star_shots x fade(k)):
     a per-minute stat that day is x (1 + SHOT_RATES[stat] * it)."""
     from daily_leaders import nba_today
     if suffix != WT:
@@ -631,8 +679,7 @@ def factors(player_stats, days, suffix, today=None, sheet=None, shots=None):
     scen, ahead = {}, {}
     for team in teams:
         for d, k in s.team_days(team, days).items():
-            if k <= FORECAST_GAMES:
-                scen[(team, d)], ahead[(team, d)] = s.scenario(team, d, k, ctx, (WT, WEEK)), k
+            scen[(team, d)], ahead[(team, d)] = s.scenario(team, d, k, ctx, (WT, WEEK)), k
     center(scen, WT, s)
     center(scen, WEEK, s)
     out = defaultdict(dict)
@@ -640,17 +687,17 @@ def factors(player_stats, days, suffix, today=None, sheet=None, shots=None):
         for name, pid, st in teams[team]:
             r = sc.get(pid)
             base = float(st.get(f'MIN{suffix}') or 0)
+            if r is None and s.H(pid) is None and pid not in s.hist:   # no game this season and none last: only the ramp is known
+                r = {'delta': {WT: 0.0}, 'tonight': d == today and bool(ctx['sheet']), 'ramp': s.ramp(pid, team, ahead[(team, d)], ctx), 'shots': 0.0}
             if r is None or base < 4:
                 continue
             week = st.get('MIN_week')
-            f = ((week + r['delta'][WEEK]) if week is not None else (base + r['delta'][WT])) / base
-            f = 1 + _step(FADE, ahead[(team, d)]) * (min(max(f, FACTOR_MIN), FACTOR_MAX) - 1)
-            if ahead[(team, d)] > FADE[0][0] and base >= REST_MIN and s.short_absence(pid, team, ctx):
-                f = 1.0
+            f = night_minutes(base, week, r['delta'][WT if week is None else WEEK], ahead[(team, d)], r['tonight'], r['ramp']) / base
+            f = min(max(f, FACTOR_MIN), FACTOR_MAX)
             if math.isfinite(f) and abs(f - 1) > 0.005:
                 out[name][d] = round(f, 3)
             if shots is not None and r['shots']:
-                shots.setdefault(name, {})[d] = round(_step(SHOT_FADE, ahead[(team, d)]) * r['shots'] / 10, 4)
+                shots.setdefault(name, {})[d] = round(fade(ahead[(team, d)]) * r['shots'] / 10, 4)
     return dict(out)
 
 
