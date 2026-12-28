@@ -231,7 +231,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   (`availability.rates` counts from it). ~40 s in its own process, one at a time per league; cached per day, rosters and
   plan, so injury news that leaves the plan unchanged moves the number the next day. Not for `keep` what-ifs (public
   site). **"No change" is usually real:** the last bench spots are worth 0.0 while IL returners will push them off the roster (2026-12-26: Harris,
-  Raynaud, Hayes 0.0; dropping Braun -1.9, DiVincenzo -2.9). A swap the plan did not pick: `title_odds.py <league> --swap "<add>" "<drop>"`. Each week plan with moves is logged to `.cache/title_odds_history.jsonl`.
+  Raynaud, Hayes 0.0; dropping Braun -1.9, DiVincenzo -2.9). A swap the plan did not pick: `title_odds.py <league> --swap "<add>" "<drop>"`. Each priced week plan, moves or not, is logged to `.cache/title_odds_history.jsonl` (once per day per roster and plan). **Ticker** (owner, 2026-12-27): `/api/plan-odds` `last_week` = `base` of the last reading taken during the previous fantasy week, whichever week's plan it priced (no-move plans of two weeks share one job key). Readings come from opening the page only (no scheduled run): the ticker compares with the last visit of last week, and there is none after a week with no visit.
 - **Next week plan (owner 2026-11-08):** the page also asks for the week after
   the one selected (`/api/plan?after=previous`): it continues from the roster THIS week's plan ends with (`claim_planner.end_state`;
   Yahoo's stored lineups are not read then, `stored_source='continued'`; the DB's free agents never overwrite its pickups: they

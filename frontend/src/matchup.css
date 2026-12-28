@@ -104,6 +104,7 @@ button.mx-cap svg { display: inline-block; margin-left: 3px; }
 .mx-duo { display: flex; gap: 2px; margin-top: 2px; } .mx-duo > .mx-top { margin-top: 0; } .mx-duo > .mx-top:first-child { flex: 1; }
 .mx-title { flex: none; display: flex; flex-direction: column; min-width: 92px; } .mx-top.mx-title { padding-inline: 9px; }
 .mx-title .mx-odds { margin-block: auto; } .mx-title .mx-odds b { font-size: 22px; line-height: 1.25; }
+.mx-title .mx-odds small.mx-tick { padding-top: 3px; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
 .mx-plan > .mx-later:first-child { border: 0; } .mx-plan > .mx-cats:first-child { padding-top: 0; }
 .mx-key { display: flex; align-items: baseline; margin-top: 9px; padding-top: 7px; border-top: 1px solid rgb(var(--white) / .16); white-space: nowrap; font-size: 14.5px; color: rgb(var(--white) / .85); }
 .mx-key > .mx-dot { margin-right: 7px; }

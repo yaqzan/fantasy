@@ -4,7 +4,7 @@ the week plan weighs past this week; `ask` is the page's title chance and the nu
 
 A season model takes ~40 s and season_odds changes a module constant, so the API (`ask`) starts
 `python title_odds.py <league>` hidden and reads what it wrote (.cache/title_odds_<league>.json). Each priced week plan
-(not next week's) also goes to .cache/title_odds_history.jsonl.
+(not next week's) also goes to .cache/title_odds_history.jsonl, which the page's week-on-week ticker reads (`last_week`).
 
     python title_odds.py <league>                  price the plan the API wrote down
     python title_odds.py <league> --values <stamp>   price every player the plan could hold or add
@@ -21,6 +21,7 @@ import time
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+HISTORY = os.path.join(ROOT, '.cache', 'title_odds_history.jsonl')
 STALE_LOCK = 600     # a run older than this died with an earlier server process
 SIMS = 100_000
 KEPT = 20            # priced plans remembered
@@ -167,8 +168,32 @@ def next_values(lg, week_start):
     return (held['values'], held['fpts']) if held.get('start') == str(week_start) else (None, None)
 
 
+def last_week(lg, today=None):
+    """My title chance where last week left it: the last one priced during the fantasy week before today's, whichever week's
+    plan it was (no-move plans of two weeks share one reading). `base`, the roster as it stood: not moves only planned then.
+    None = the page was not opened that week."""
+    today = (today or datetime.now().date()).isoformat()
+    starts = sorted(w['start'] for w in lg.weeks() if w['start'] <= today)
+    if len(starts) < 2:
+        return None
+    prev, cur = starts[-2:]
+    out = None
+    try:
+        with open(HISTORY, encoding='utf-8') as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:   # a line cut short by a killed run
+                    continue
+                if r['league'] == lg.id and prev <= r['at'][:10] < cur:
+                    out = r['base']
+    except OSError:
+        return None
+    return out
+
+
 def ask(lg, plan):
-    """The title odds of `plan` (a /api/plan payload): {'supported', 'running', 'base', 'after', 'moves'}. Not priced
+    """The title odds of `plan` (a /api/plan payload): {'supported', 'running', 'base', 'after', 'moves', 'last_week'}. Not priced
     yet: starts the run and says running (one at a time per league). A run that failed is not retried for the same plan."""
     if lg.missing('season_odds') or not plan.get('supported'):
         return {'supported': False}
@@ -177,11 +202,11 @@ def ask(lg, plan):
     job = {'roster': start_roster(plan), 'moves': moves, 'skip': sorted(streamed(plan))}
     raw = json.dumps([datetime.now().date().isoformat(), roster_fingerprint(lg), job], sort_keys=True)
     job['key'] = hashlib.sha1(raw.encode('utf-8')).hexdigest()[:20]
-    job['week'], job['log'] = plan['week_start'], bool(moves) and not plan.get('continues_from')
+    job['week'], job['log'] = plan['week_start'], not plan.get('continues_from')
     with _lock:   # requests run side by side: one writes the job and starts the run
         done = _read(path(lg.id, 'json'), {})
         if job['key'] in done:
-            return {'supported': True, 'running': False, **done[job['key']]}
+            return {'supported': True, 'running': False, **done[job['key']], 'last_week': last_week(lg)}
         if _start(lg, job['key'], [], 'lock', 'log', job):
             return {'supported': True, 'running': True}
     return {'supported': True, 'running': False, 'moves': []}
@@ -202,7 +227,7 @@ def run_job(lg):
         done[job['key']] = out
         _write(path(lg.id, 'json'), dict(list(done.items())[-KEPT:]))
         if job['log']:
-            with open(os.path.join(ROOT, '.cache', 'title_odds_history.jsonl'), 'a', encoding='utf-8') as f:
+            with open(HISTORY, 'a', encoding='utf-8') as f:
                 f.write(json.dumps({'at': datetime.now().isoformat(timespec='seconds'), 'league': lg.id, 'week': job['week'], **out}) + '\n')
     finally:
         os.remove(lock)

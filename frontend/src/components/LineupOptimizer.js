@@ -325,7 +325,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   );
   const later = planDays(planNext);
   const nextMoves = hold && !holdNow ? hold : later.length ? <PlanDays days={later} /> : claimLater && moves.length ? moves.map(m => <Move key={m.id} m={{ ...m, due: `${dayDate(m.date)} ${m.due}` }} {...strips} />) : null;
-  const title = points && !kept.length && (plan || waiting) && (!odds || odds.base != null) ? <TitleChance base={odds?.base} after={odds?.after} /> : null;
+  const title = points && !kept.length && (plan || waiting) && (!odds || odds.base != null) ? <TitleChance base={odds?.base} after={odds?.after} was={odds?.last_week} /> : null;
 
   // ---- roster
   const when = (type, name) => [...txOf(plan, type), ...txOf(planNext, type)].find(t => t.player === name)?.date

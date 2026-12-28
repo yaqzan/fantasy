@@ -122,9 +122,15 @@ export const NextWeek = ({ m, label = 'Next week', stage, title, children }) => 
 
 // My chance of the title, this week's moves made (title_odds.py: the rest of the season). Priced behind the plan, ~40 s the first time: … till then.
 const titleText = (v) => `${(v * 100).toFixed(1)}%`;
-export const TitleChance = ({ base, after }) => (
+// Under it, up or down against where last week left it (`was`), in points of the two numbers as printed.
+const Ticker = ({ was, now }) => {
+  if (was == null) return null;
+  const v = (Math.round(now * 1000) - Math.round(was * 1000)) / 10;
+  return <small className={`mx-tick ${tone(v)}`} title="Since last week">{v ? `${v > 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}%` : '0.0%'} wk</small>;
+};
+export const TitleChance = ({ base, after, was }) => (
   <section aria-label="Title" className="mx-top mx-quiet mx-title">
     <span className="mx-cap">Title</span>
-    <span className="mx-odds"><b>{base == null ? '…' : titleText(after)}</b>{base != null && <From was={base} now={after} text={titleText} />}</span>
+    <span className="mx-odds"><b>{base == null ? '…' : titleText(after)}</b>{base != null && <><From was={base} now={after} text={titleText} /><Ticker was={was} now={after} /></>}</span>
   </section>
 );
