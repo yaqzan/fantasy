@@ -259,7 +259,7 @@ def swing(week, suffix, name, pid, day, today, hurt, usual):
 
 
 def player_nights(week, suffix, wanted):
-    """{name: {'team', 'positions', 'avg', 'nights': {ISO day: {'opp', 'pts', 'min', 'out'?, 'swing'?}}, 'hurt', 'up'}} for `wanted`
+    """{name: {'team', 'positions', 'avg', 'nights': {ISO day: {'opp', 'pts', 'min', 'out'?, 'chance'? (coming back from injury), 'swing'?}}, 'hurt', 'up'}} for `wanted`
     ({name: first day that matters}): his games from today to the week's end. up: minutes a game gained lately (role_minutes.surges)."""
     import role_minutes as rm
     from daily_leaders import nba_today
@@ -285,6 +285,8 @@ def player_nights(week, suffix, wanted):
                          'min': round(float(st.get(f'MIN{suffix}') or 0) * f)}
             if chance_to_play(week, name, d) < 0.5:
                 nights[d]['out'] = True
+            if d in week.return_odds.get(name, {}):
+                nights[d]['chance'] = round(week.return_odds[name][d], 2)
         hurt, first = [], next((d for d in sorted(nights) if d >= start), None)
         if first and pid in _rostered(today):
             try:

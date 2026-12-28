@@ -149,6 +149,8 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
   colour, the drop under him, dimmer: a tile per game left with projected points (minutes in a category league), top right on one line "+6% to win" and, by a cup, what
   he does to the title, the hurt teammate's dot (red out, amber
   questionable) and the swing if he sits / plays on the night it touches. Tap: who else, and "Keep X" with its price (a what-if, both weeks).
+  A player back from IL is a line in his own day of this timeline, never a section of his own (owner, 2026-12-28): "Jalen Johnson back", right "drops AJ Green";
+  a tap shows his chance each night ("Tue out, Thu 28%, Sat 75%") and the points of the nights the plan counts. The plan names no pairs: he takes that day's drops no pickup used, in order.
 - **Lineup:** a margin per night (this week coloured, next week small and grey, blue dot = move due), then the night by NBA game. A finished player's points
   glow with Tonight's `zAura` on (points - projection) / `NIGHT_SD` 13 (the measured spread of one game); a category league glows each stat by its z.
   Unplayed = "~27", grey. My pickups are blue. Box scores: `/api/daily-leaders`, refetched when due.

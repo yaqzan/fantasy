@@ -123,6 +123,11 @@ button.mx-cap svg { display: inline-block; margin-left: 3px; }
 .mx-target { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--t2); }
 .mx-target > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mx-il { padding: 9px 0; font-size: 14.5px; color: var(--t3); }
+.mx-il + .mx-il { border-top: 1px solid var(--line); }
+.mx-il.mx-tap { min-height: 44px; padding: 12px 0; cursor: pointer; }
+.mx-ilrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.mx-il b { font-size: 16px; }
+.mx-chances { padding-top: 5px; } .mx-chances .mx-strong { font-weight: 600; }
 .mx-move { padding: 10px 0 0; }
 .mx-move + .mx-move { margin-top: 4px; border-top: 1px solid var(--line); }
 .mx-add { padding: 11px 12px; background: linear-gradient(100deg, color-mix(in srgb, var(--c) var(--mx-team), transparent), color-mix(in srgb, var(--c) var(--mx-teamend), transparent)); }

@@ -41,7 +41,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
   plans (the current week, Dec 14, Dec 21) with the hand flags removed drop none of them. A 14-day "slump" term (best last-10 within 14 days) was
   tried and dropped: today it only added Reed (27.8 proj, 30.5 last-10, never flagged), and no replay shows a hand-flagged
   player lost without it (`player_projections` keeps no history, so past weeks can't be replayed with their projection).
-- IL on the page: a player with NO Yahoo tag still in IL freezes the lineup and blocks adds. The page never says so, under the moves or on a night (owner, 2026-12-27: they know); the plan's "back from IL" move is all it shows. Where no plan speaks, my O/INJ/OFS players on the active roster read "out: to IL" while a slot is open (`il_slots` = the league's `roster.il_slots` rule, the planner's K too).
+- IL on the page: a player with NO Yahoo tag still in IL freezes the lineup and blocks adds. The page never says so, under the moves or on a night (owner, 2026-12-27: they know); the plan's "<name> back" line is all it shows. Where no plan speaks, my O/INJ/OFS players on the active roster read "out: to IL" while a slot is open (`il_slots` = the league's `roster.il_slots` rule, the planner's K too).
 - Claim day: waiting costs (owner 2026-12-24, "later moves are not free"; before that, ties went to the latest day): `rank_moves` takes `CLAIM_WAIT` 0.001 categories a day off a claim for each day past his first claim day, in the day choice and in the ranking (`Move.key`/`gain` stay plain). So a pickup who only starts tomorrow reads "today" unless the drop's remaining games are worth more than the wait. The size is a chosen small cost, not fitted; the top row was the same player with and without it in 12 league-weeks (2026-12-24). The week plan has its own (`WAIT`, below).
 - A claim is assumed to take effect at once (a waiver claim, and its drop, on his waiver date); a player in a started game can't be dropped that day.
 - Claims left: Yahoo leagues from the sync's pickups used; Fantrax leagues ask Fantrax live (`fantrax_canon.claims_remaining`, "Claims Remaining (Week)", current week only, 90 s cache; any other week or no answer = the full allowance). Guillotine showed 1/1 while Fantrax said 0 (2026-10-29).
@@ -75,7 +75,8 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
   Seats can differ slightly from the model's layers; the totals are the model's.
 - `/api/plan` `view.moves`: each add with the drop that makes room (i-th with i-th of a day), its own `gain` (win chance with and without that pair) and the
   `ALTERNATIVES` next-best adds (the plan re-judged with him swapped in, no re-solve). `view.players` (`player_nights`): projected points and minutes per
-  night, the hurt teammates (claim_timing's rules) and the `swing` on a night one may or may not play (`COST_MIN` minutes, 25%+ to sit).
+  night, the hurt teammates (claim_timing's rules) and the `swing` on a night one may or may not play (`COST_MIN` minutes, 25%+ to sit). A night of a player coming back from injury also has `chance`
+  (`Week.return_odds`: before the .5 cut, but 0 for one under it before ESPN's date); the page reads it, the plan never does.
   The plan never waits on any of it: a failure is `view: null`.
 - `/api/plan?keep=<name>` (repeatable, my players only): a what-if that may not drop them. Never held, never remembered by `plan_hold`; one solve at a time
   (public endpoint). The page asks for both weeks when a move is opened, once per set of names, never again on failure (it looped before that).

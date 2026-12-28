@@ -272,10 +272,10 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
       got.next && planNext ? `next week ${change(got.next.plan.win_chance - planNext.plan.win_chance)}` : ''].filter(Boolean).join(', '));
     return { line, load: () => loadPlans(names), run: () => setKept(names) };
   };
+  const pairs = !plan ? [] : plan.view?.moves || txOf(plan, 'add').map((t, i) => ({ add: t.player, drop: txOf(plan, 'drop')[i]?.player || null, date: t.date, gain: null, alternatives: [] }));
   const planMoves = () => {
     const adds = Object.fromEntries(txOf(plan, 'add').map(t => [t.player, t]));
-    const list = plan.view?.moves || txOf(plan, 'add').map((t, i) => ({ add: t.player, drop: txOf(plan, 'drop')[i]?.player || null, date: t.date, gain: null, alternatives: [] }));
-    return list.map(m => {
+    return pairs.map(m => {
       const tx = adds[m.add] || {}, date = tx.timing && !tx.timing.early ? tx.timing.day : m.date;
       const until = txOf(plan, 'drop').find(t => t.player === m.add)?.date;   // dropped again this week: only the nights he is mine
       return { id: m.add, date, link: linkTo(m.add, m.drop), at: tx.timing?.early ? '' : tx.timing?.by || '', due: dueText(tx.timing), bid: tx.bid, gain: m.gain, title: titleOf(m.add, m.drop || null), add: info(plan.view, m.add), drop: m.drop && info(plan.view, m.drop),
@@ -295,9 +295,19 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
         .map(c => ({ name: c.add, p: info(v, c.add), diff: c.win_chance - claim.win_chance, onPick: () => setCandidate(c.add) })) }];
   };
   const moves = points ? (plan ? planMoves() : []) : claim ? claimMoves() : [];
-  const paired = new Set(moves.flatMap(m => [m.id, m.drop?.name]));
-  const side = !plan ? [] : [...txOf(plan, 'il_out').map(t => ({ name: t.player, text: 'back from IL', date: t.date })), ...txOf(plan, 'il_in').map(t => ({ name: t.player, text: 'to IL', date: t.date })),
-    ...txOf(plan, 'drop').filter(t => !paired.has(t.player)).map(t => ({ name: t.player, text: 'drop', title: titleOf(null, t.player), date: t.date }))];
+  // Drops no pickup takes the spot of: a player back from IL that day does (the plan names no pairs: in its order), else a line of their own.
+  // One dropped out of an IL slot (the plan's own IL moves before that day counted) frees no spot for him.
+  const paired = new Set(pairs.map(m => m.drop));
+  const free = txOf(plan, 'drop').filter(t => !paired.has(t.player)).map(t => ({ name: t.player, title: titleOf(null, t.player), date: t.date }));
+  const inIl = (name, date) => {
+    const last = [...txOf(plan, 'il_in').map(t => ({ ...t, il: true })), ...txOf(plan, 'il_out')].filter(t => t.player === name && t.date < date).sort((a, b) => a.date.localeCompare(b.date)).pop();
+    return last ? !!last.il : data.il.includes(name);
+  };
+  const back = txOf(plan, 'il_out').map(t => {
+    const i = free.findIndex(d => d.date === t.date && !inIl(d.name, d.date));
+    return { name: t.player, text: 'back', date: t.date, drop: i < 0 ? null : free.splice(i, 1)[0], nights: plan.view?.players?.[t.player]?.nights };
+  });
+  const side = !plan ? [] : [...back, ...txOf(plan, 'il_in').map(t => ({ name: t.player, text: 'to IL', date: t.date })), ...free.map(d => ({ ...d, text: 'drop' }))];
   if (!plan && roster.il_slots > data.il.length) data.roster.filter(n => OUT_STATUS.includes(data.injury[n])).forEach(n => side.push({ name: n, text: 'out: to IL', date: today }));
   const claimLater = !points && claimWeek !== week && !racing, dueNow = claimLater ? [] : moves;   // next week's claim opens under Next week, until it is a race
   const dates = points ? daysLeft : [...new Set([...dueNow.map(m => m.date), ...side.map(s => s.date)])].sort();

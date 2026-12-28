@@ -138,6 +138,30 @@ export const Move = ({ m, points, stripDays, teamDays }) => {
   );
 };
 
+// A player who changes place without a pickup, a line in his day. Back from injury: who makes room, and tapped, his chance to play each
+// night and the points of those the plan counts.
+const Line = ({ n }) => {
+  const [open, setOpen] = useState(false);
+  const nights = Object.entries(n.nights || {}).filter(([, x]) => x.chance != null);
+  const pts = nights.reduce((a, [d, x]) => a + (x.out || d < n.date ? 0 : x.pts || 0), 0);
+  const tap = nights.length ? { role: 'button', tabIndex: 0, 'aria-expanded': open, onClick: () => setOpen(!open),
+    onKeyDown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); setOpen(!open); } } } : {};
+  return (
+    <div className={`mx-il ${nights.length ? 'mx-tap' : ''}`} {...tap}>
+      <span className="mx-ilrow">
+        <span><b><PlayerName name={n.name} /></b> {n.text}{n.text === 'drop' && <> <Title t={n.title} /></>}</span>
+        {n.drop && <span className="mx-end">drops <PlayerName name={n.drop.name} /> <Title t={n.drop.title} /></span>}
+      </span>
+      {open && (
+        <span className="mx-ilrow mx-chances">
+          {nights.map(([d, x]) => <span key={d} className={x.out ? '' : 'mx-strong'}>{dayShort(d)} {x.chance ? `${Math.round(x.chance * 100)}%` : 'out'}</span>)}
+          {pts > 0 && <span className="mx-end">{Math.round(pts)} pts</span>}
+        </span>
+      )}
+    </div>
+  );
+};
+
 const Names = ({ list, sign, cls }) => list.map(p => (
   <span key={p.name}><span className={cls}>{sign} <PlayerName name={p.name} /></span> <Hurt rows={sign === '+' ? p.hurt : []} /></span>
 ));
@@ -188,7 +212,7 @@ const Moves = ({ groups, kept, onUndo, points, stripDays, teamDays, loading, err
       {groups.map(g => (
         <div key={g.date} className="mx-day">
           <h4 className={g.moves.length || g.notes.length ? '' : 'mx-idle'}><b>{g.title || dayLong(g.date)}</b>{!g.moves.length && !g.notes.length && <span>nothing due</span>}</h4>
-          {g.notes.map(n => <div key={n.name + n.text} className="mx-il"><b><PlayerName name={n.name} /></b> {n.text}{n.text === 'drop' && <> <Title t={n.title} /></>}</div>)}
+          {g.notes.map(n => <Line key={n.name + n.text} n={n} />)}
           {g.moves.map(m => <Move key={m.id} m={m} points={points} stripDays={stripDays} teamDays={teamDays} />)}
         </div>
       ))}
