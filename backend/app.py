@@ -17,7 +17,7 @@ from fantasy_database import (DB, Player, Team, FantasyTeam, FantasyTeamPlayer,
 from projections import season_label
 import canon
 from player_stats import (draft_window, league_player_stats, calculate_auction_values, calculate_team_totals, week_schedule,
-                          team_games, player_week_games, best_starters, small_sample_floor, auction_value_at,
+                          team_games, player_week_games, best_starters, small_sample_floor, auction_value_at, shot_rate,
                           TEAM_DICT, STAT_SUFFIXES, what_if_line, default_stat_type, week_trend)
 from fantasy_config import TEAMNAMES, FPOINTS_SCORING
 from fantasy_team_helper import (get_current_fantasy_week_dates, get_week_info_from_schedule, get_next_week_dates,
@@ -420,7 +420,7 @@ def _players_json(league):
             'injured_return': (player.injured_return if out else None),
             'injured_games': ((player.injured_games_to_miss or None) if out else None),
             'nba_year': stats.get('NBA_YEAR'),
-            'rotation': _rotation_json(rot_players.get(player.id) if player else None, stats, points_league),
+            'rotation': _rotation_json(rot_players.get(player.id) if player else None, stats, league),
             'surge': surge.get(player.id) if player else None,
             **_ros_json(stats, league),
             'what_if': _what_if_json(stats_all, league, player_name),
@@ -436,24 +436,25 @@ def _players_json(league):
     return app.json.dumps(players_data).encode('utf-8'), len(players_data)
 
 
-def _rotation_json(r, stats, points):
+def _rotation_json(r, stats, league):
     """The poller's tonight entry for a player (never mutated: it is shared state), moved onto the week minutes clock so
     Tonight matches the optimizer (role_minutes.factors): `mif` = MIN_week + the role delta against that clock
     (`opp_week`), `opp` = that minus his projected minutes (capped +-10 for display). The week clock plus its delta
     beat the role model's own minutes on the 2024-26 replay (MAE 4.61 vs 4.78 with the sheet; projections.md "Week
     minutes"). No MIN_week (no games yet) or no `opp_week`: the poller's own numbers stay. No surge lift (removed
     2026-12-08, owner: neutral, and it broke the match; rotation.md). In points leagues `fpts` (expected FPTS tonight if he plays: projected FPTS x mif / projected minutes, clipped .5-2 like
-    the optimizer) and `gain` (that minus his projected FPTS). The "Tonight" sort is p x fpts."""
+    the optimizer, x the star shots' move) and `gain` (that minus his projected FPTS). The "Tonight" sort is p x fpts."""
     fp, mins = stats.get('FPTS_projected'), stats.get('MIN_projected')
     mif = rotation.week_mif(r, stats)   # shared with nba_rotation.log_picks (week_mif column)
     on_week = mif is not None
     if on_week:
         r = {**r, 'mif': round(mif, 1), 'opp': round(max(-rotation.ROLE_OPP_CAP, min(rotation.ROLE_OPP_CAP, mif - mins)), 1)}
-    if not r or r.get('inactive') or not points:
+    if not r or r.get('inactive') or not league.is_points:
         return r
     if not fp or not mins or mins < 4 or r.get('opp') is None:
         return r
     f = min(max((r['mif'] if on_week else mins + r['opp']) / mins, 0.5), 2.0)   # mif: uncapped, as the optimizer
+    f *= 1 + shot_rate(stats, league) * r.get('shots', 0.0)   # star teammates out or back (Week.points_factor)
     return {**r, 'fpts': round(fp * f, 1), 'gain': round(fp * (f - 1), 1)}
 
 

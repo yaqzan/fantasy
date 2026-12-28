@@ -192,7 +192,7 @@ def _points_lineups(league, week, suffix, day, free, locked, base):
     """Points leagues: rank by tonight's projected FPTS (role-adjusted minutes x chance he plays), seated greedily
     (the slots form a matroid, so best-first filling is the best lineup). No opponent, no lineup grid."""
     st = week.stats
-    mf = week.minutes_factor(suffix)
+    mf = week.points_factor(suffix)
     pts = {p: (st[p].get(f'FPTS{suffix}') or 0) * mf.get(p, {}).get(day, 1.0) * week.doubtful.get(p, 1.0) for p in free}
     order = sorted(free, key=lambda p: -pts[p])
 

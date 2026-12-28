@@ -16,7 +16,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 | Played games, live pro-rating, tipped games | `week_actuals.py` (`WeekActuals`, `game_left`); slates from `daily_leaders.slate` |
 | Per-player games, lineups, category totals and chances | `player_stats.py` (`player_week_games`, `fill_slots`, `team_week_totals`, `category_win_chances`) |
 | Claims already used this week | `fantasy_team_helper.claims_left` (Yahoo only) |
-| Per-day minutes factor (week minutes clock + teammates out / back, ESPN return dates, tonight's sheet) | `role_minutes.factors` via `Week.minutes_factor(suffix)`; model in rotation.md "Role-aware minutes", clock in projections.md "Week minutes" |
+| Per-day minutes factor (week minutes clock + teammates out / back, ESPN return dates, tonight's sheet) | `role_minutes.factors` via `Week.minutes_factor(suffix)`; on FPTS use `Week.points_factor` (adds star shots, rotation.md "Star shots"); model in rotation.md "Role-aware minutes", clock in projections.md "Week minutes" |
 | Week plan (ILP: adds, drops, IL moves, claim days; Yahoo daily points leagues) | `claim_planner.py` (`week_plan`, `solve`, `score_judge`, `keep_values`), `/api/plan`; drawn by `components/matchup/Moves.js` |
 | Week plan's memory (no swap on a tie) / "now" or "by <tip>" on each add | `plan_hold.py` / `claim_timing.py` |
 | Free agent form scan (terminal: last-3 / last-5 vs season, missing teammates + ESPN return dates, keep, claim day, my weakest) | `pickup_scan.py` |
@@ -373,7 +373,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
 ## Start (top of Tonight; start_day.py, 2026-11-04)
 
 Fantrax category leagues (WSOP, Guillotine) set `roster.active` (6) starters of 10, and on a night when almost everyone
-plays the question is who. Capability by rule, not id: `supported` = daily lineups. Courtside (Yahoo points, positional slots, 2026-11-18): points leagues skip the opponent grid: each free player is valued at tonight's FPTS x `minutes_factor` (role) x play chance, the best lineup is `fill_slots` best-first, and bench cost / loss are in FPTS (`PTS_MUST` 5 = must, `PTS_TOSSUP` 2). Category leagues keep the grid. Not modelled: a tipped player is reseated freely; Out players with an ESPN return date are not candidates.
+plays the question is who. Capability by rule, not id: `supported` = daily lineups. Courtside (Yahoo points, positional slots, 2026-11-18): points leagues skip the opponent grid: each free player is valued at tonight's FPTS x `points_factor` (role) x play chance, the best lineup is `fill_slots` best-first, and bench cost / loss are in FPTS (`PTS_MUST` 5 = must, `PTS_TOSSUP` 2). Category leagues keep the grid. Not modelled: a tipped player is reseated freely; Out players with an ESPN return date are not candidates.
 - **Method:** every legal lineup of the players who can still start (healthy, game today, not tipped) goes through
   `Week.team`; the sat players get a window starting tomorrow, so the rest of the week plays as usual. Value = expected
   categories won against this week's opponent, plus the week-win chance (Poisson-binomial). Exact search up to

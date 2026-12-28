@@ -12,8 +12,8 @@ the projected minutes carry: role_minutes measures its minutes delta against the
 Traded mid-season: games for a team other than his latest game's weigh OLD_TEAM_MIN on the minutes clock and
 OLD_TEAM_RATE on the rates clock (fit 2016-22, scored 2023-25: traded players' error -10%; projections.md).
 The week clock (`week_minutes`, `week_minutes_weights`): the same minutes formula with constants fit for the next 7 days
-(follows his last 2-3 games, trusts the prior 4x less); the optimizer's next FORECAST_GAMES games use it through
-role_minutes.factors. It is worse for the rest of the season, so THE projection keeps the clock above
+(follows his last 2-3 games, trusts the prior 4x less); the optimizer's next games use it through
+role_minutes.factors (role_minutes.FADE). It is worse for the rest of the season, so THE projection keeps the clock above
 (.horizon/running-projection-v2, projections.md "Week minutes")."""
 import numpy as np
 

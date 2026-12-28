@@ -146,7 +146,7 @@ def values(lg):
     if lg.missing('season_odds'):
         return None, False
     from trade_board import roster_fingerprint
-    stamp = f'2:{datetime.now().date().isoformat()}:{roster_fingerprint(lg)}'   # 2 = the file's layout: an older one is priced again
+    stamp = f'3:{datetime.now().date().isoformat()}:{roster_fingerprint(lg)}'   # 3 = the file's layout and the model behind it: an older one is priced again
     cached = _read(path(lg.id, 'values.json'), {})
     held = cached.get('values')
     if cached.get('stamp') == stamp:

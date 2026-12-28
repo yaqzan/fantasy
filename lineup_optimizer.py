@@ -18,7 +18,7 @@ from statistics import mean
 from fantasy_database import FantasyTeam, FantasyTeamPlayer, MatchupResult, Player
 from player_stats import (league_player_stats, week_schedule, player_week_games, best_starters, team_week_totals,
                           calculate_team_totals, AVAILABILITY, TODAY_AVAILABILITY, today_chance,
-                          average_week_totals, category_win_chances, category_margins, week_win_chance, small_sample_floor, STAT_SUFFIXES, default_stat_type)
+                          average_week_totals, category_win_chances, category_margins, shot_rate, week_win_chance, small_sample_floor, STAT_SUFFIXES, default_stat_type)
 from week_actuals import week_actuals, lineup_of
 import canon as canon_mod
 import daily_leaders
@@ -106,7 +106,7 @@ class Week:
     def __init__(self, league, week_start, week_end, role_minutes=True):
         self.league = league
         self.use_role_minutes = role_minutes   # False: every game at the player's usual minutes (the pre-2026-11-03 model)
-        self._factors = {}
+        self._factors, self._shots, self._points = {}, {}, {}
         self.week_start, self.week_end = week_start, week_end
         self.stats = league_player_stats(league)
         self.schedule = week_schedule(week_start, week_end)
@@ -166,11 +166,28 @@ class Week:
             import role_minutes
             days = sorted({d for g in self.schedule.values() for d in g})   # the whole week (score_judge narrows remaining)
             try:
-                self._factors[suffix] = role_minutes.factors(self.stats, days, suffix)
+                self._shots[suffix] = {}
+                self._factors[suffix] = role_minutes.factors(self.stats, days, suffix, shots=self._shots[suffix])
             except Exception as e:   # never block the optimizer on it
                 print(f'role_minutes factors: {e}')
-                self._factors[suffix] = {}
+                self._factors[suffix], self._shots[suffix] = {}, {}
         return self._factors[suffix]
+
+    def star_shots(self, suffix):
+        """{player: {day: star shots / 10}}: his star teammates out or back, against what his numbers carry (role_minutes.factors)."""
+        self.minutes_factor(suffix)
+        return self._shots.get(suffix, {})
+
+    def points_factor(self, suffix):
+        """Points leagues: {player: {day: factor}} on his FPTS a game: minutes_factor x what the star shots do to his scoring."""
+        if suffix not in self._points:
+            out = {p: dict(days) for p, days in self.minutes_factor(suffix).items()}
+            for p, days in self.star_shots(suffix).items():
+                rate = shot_rate(self.stats[p], self.league, suffix)
+                for d, x in days.items():
+                    out.setdefault(p, {})[d] = out.get(p, {}).get(d, 1.0) * (1 + rate * x)
+            self._points[suffix] = out
+        return self._points[suffix]
 
     @property
     def start_day(self):
@@ -248,17 +265,19 @@ class Week:
             locked = {(p, day) for day, got in lineups.items() for p in got}
             taken = {day: len(got) for day, got in lineups.items()}
             tipped = {k for k in tipped if self.actual.left.get(k, 1.0) < 1}   # due but not on yet: nobody has a line, so all would count 0
-        mf = self.minutes_factor(suffix)
-        eff = {}
+        points = league.is_points   # one category, FPTS: the star shots are in its factor
+        mf = self.points_factor(suffix) if points else self.minutes_factor(suffix)
+        shots = {} if points else self.star_shots(suffix)
+        eff, shot_games = {}, {}
         out = self.injured - set(self.returning)
         games, wins, game_var = player_week_games(players, self.stats, self.remaining, league, suffix, out,
                                                   availability=AVAILABILITY, variance=True, day_weights=self.day_weights,
                                                   tipped=tipped, locked=locked, taken=taken,
                                                   windows=windows, doubtful=self.doubtful, minutes_factor=mf, effective=eff, sit=sit,
                                                   play_chance=self.returning, today=None if self.season_view else self.today, seats=not self.season_view,
-                                                  held=held, avail_scale=self.avail_scale)
+                                                  held=held, avail_scale=self.avail_scale, shots=shots, shot_games=shot_games)
         totals = team_week_totals(players, self.stats, eff if mf else games, wins, league.categories, suffix, game_var, carried,
-                                  games_played=games if mf else None)
+                                  games_played=games if mf else None, shot_games=shot_games)
         # what Yahoo's "games played x/y" total counts: every scheduled game that fits the slots, no availability or injury discount
         scheduled = player_week_games(players, self.stats, self.remaining, league, suffix, (), day_weights=self.day_weights,
                                       tipped=tipped, locked=locked, taken=taken, windows=windows, sit=sit)[0]

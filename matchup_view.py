@@ -102,6 +102,7 @@ def night(week, day, roster, suffix, key, opp_of, abv, stored=None):
     from player_stats import best_starters, fill_slots
     from projections import norm_name
     league, points, mf = week.league, week.league.is_points, week.minutes_factor(suffix)
+    pf = week.points_factor(suffix) if points else mf
     canon = week.canon if week.actual else None
     lines = canon.lines.get(key, {}).get(day, {}) if canon and key else {}
     waiting = canon.waiting.get(key, {}).get(day, {}) if canon and key else {}
@@ -109,9 +110,9 @@ def night(week, day, roster, suffix, key, opp_of, abv, stored=None):
 
     def row(p, slot=None, counted=False):
         s = week.stats[p]
-        f = mf.get(p, {}).get(day, 1.0)
+        f, fp = mf.get(p, {}).get(day, 1.0), pf.get(p, {}).get(day, 1.0)
         return {'name': p, 'id': s.get('NBA_ID'), 'team': abv.get(s['TEAM'], s['TEAM']), 'opp': opp_of.get((s['TEAM'], day)), 'slot': slot, 'counted': counted,
-                'pts': round(float(s.get(f'FPTS{suffix}') or 0) * f, 1) if points else None, 'min': round(float(s.get(f'MIN{suffix}') or 0) * f)}
+                'pts': round(float(s.get(f'FPTS{suffix}') or 0) * fp, 1) if points else None, 'min': round(float(s.get(f'MIN{suffix}') or 0) * f)}
     rows, slots = [], list(league.slots)
 
     def take(slot):
@@ -264,6 +265,7 @@ def player_nights(week, suffix, wanted):
     from daily_leaders import nba_today
     today = nba_today()
     opp_of, about, mf, out = opponents_by_day(week.week_start, week.week_end), people(week, suffix, wanted), week.minutes_factor(suffix), {}
+    pf = week.points_factor(suffix) if week.league.is_points else mf
     try:
         surges = rm.surges(today)
     except Exception as e:   # the numbers stand without the names behind them
@@ -278,8 +280,8 @@ def player_nights(week, suffix, wanted):
             opp = opp_of.get((st['TEAM'], d))
             if not opp:
                 continue
-            f = mf.get(name, {}).get(d, 1.0)
-            nights[d] = {'opp': opp, 'pts': round(float(st.get(f'FPTS{suffix}') or 0) * f, 1) if week.league.is_points else None,
+            f, fp = mf.get(name, {}).get(d, 1.0), pf.get(name, {}).get(d, 1.0)
+            nights[d] = {'opp': opp, 'pts': round(float(st.get(f'FPTS{suffix}') or 0) * fp, 1) if week.league.is_points else None,
                          'min': round(float(st.get(f'MIN{suffix}') or 0) * f)}
             if chance_to_play(week, name, d) < 0.5:
                 nights[d]['out'] = True

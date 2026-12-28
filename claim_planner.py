@@ -355,7 +355,7 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
     if clear_returned and start > today:   # a date already passed with him still Out is stale: keep his tag
         cleared = {p for p, d in (getattr(week, 'return_dates', None) or {}).items()
                    if today <= d <= start and first_game_chance(p) >= lo.RETURN_MIN_CHANCE}
-    mfac = week.minutes_factor(suffix)   # role_minutes: each day's minutes factor, so v[t] (and the judge) see it
+    mfac = week.points_factor(suffix)   # role_minutes: each day's factor on his FPTS, so v[t] (and the judge) see it
 
     # today's canon: who already played / is playing in a counted slot (Week.team's locked / taken)
     lines = week.canon.lines.get(week.my_canon) if (week.canon and week.my_canon) else None

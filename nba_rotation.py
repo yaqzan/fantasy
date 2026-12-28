@@ -343,6 +343,7 @@ def role_opp(day, sheet, teams, out):
         # delta was 4.79, so the two are not added)
         v['opp'] = round(max(-ROLE_OPP_CAP, min(ROLE_OPP_CAP, r['delta']['_projected'])), 1)
         v['opp_week'] = round(r['delta']['_week'], 1)   # vs the week clock: /api/fantasy moves Tonight onto it (app._rotation_json)
+        v['shots'] = round(r['shots'] / 10, 3)   # star teammates out or back: Tonight's FPTS
         v['mif'] = r['exp']
         v['rm_exp'] = r['exp']
         v['why'] = r.get('why') or ''

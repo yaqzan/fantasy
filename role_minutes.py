@@ -45,10 +45,25 @@ WEEK = '_week'           # ... on the week clock: MIN_week (inseason.week_minute
 FACTOR_MIN, FACTOR_MAX = 0.5, 2.0
 DELTA_CAP = 15.0         # minutes, either way
 MAX_MIN = 44.0
-FORECAST_GAMES = 4       # team games ahead a factor is served for; further out 1.0 (the 2023-26 walk scored k <= 4: rotation.md)
+FADE = ((4, 1.0), (8, 0.5), (15, 0.33))   # (team games ahead up to, share of the factor's move served); further out 1.0 (rotation.md "Horizon")
+FORECAST_GAMES = FADE[-1][0]
+REST_MIN, REST_GAMES = 25.0, 4   # a regular likely out next game who has missed at most this many: usual minutes past game 4 (rotation.md "Short absence")
+# Star shots (rotation.md "Star shots"): per 10 shots a game his star teammates leave him against what his rates already contain,
+# each per-minute stat moves by SHOT_RATES (fit 2019-24, held out 2024-26; AST fit .084, .07 is as good there). REB, STL, BLK and fouls do not move.
+SHOT_RATES = {'FGA': .087, 'FGM': .073, 'PTS': .078, 'AST': .07, 'TOV': .108, 'FTA': .131, 'FTM': .136, 'FG3M': .033}
+SHOT_FADE = ((1, 1.0), (4, 0.8), (9, 0.6), (15, 0.5))   # (team games ahead up to, share served): who plays is less certain further out
+SHOT_PRIOR = 14.0        # games his preseason line is worth in his rates, at 1 + n / inseason.TAU
+SHOT_MIN = 2.0           # shots: a smaller change is left alone. A lift (a star out) is served only once tonight's sheet is posted: on
+                         # forecast nights it made 2026-27 worse, a cut (a star back) made it better
+SHOT_GAMES, SHOT_MPG = 5, 15.0   # the players it was fit on
 
 _lock = threading.Lock()
 _cache = {'key': None, 'seasons': {}}
+
+
+def _step(table, k):
+    """The share for the team's k-th game from today out of a ((up to k, share), ...) table; 0 past its end."""
+    return next((share for upto, share in table if k <= upto), 0.0)
 
 
 def load_model():
@@ -97,13 +112,16 @@ class Season:
             if p.injury_status:
                 self.injury[p.id] = p.injury_status
         # last season: mpg prior, half-weight stat totals for the profile, z scaling
-        self.prior, prev_tot = {}, {}
+        self.prior, prev_tot, last = {}, {}, {}
         rates = []
         for r in PlayerSeason.select().where(PlayerSeason.season == prev):
             if not r.min:
                 continue
             tot = np.array([r.min] + [float(getattr(r, k) or 0) for k in self.prof_keys])
             prev_tot[r.player_id] = prev_tot.get(r.player_id, 0) + tot * 0.5
+            if r.gp:
+                a = last.get(r.player_id, (0, 0.0, 0.0))
+                last[r.player_id] = (a[0] + r.gp, a[1] + r.min, a[2] + (r.fga or 0))
             if r.gp and r.gp >= w['prior_min_gp']:
                 self.prior[r.player_id] = r.min / r.gp
             if r.min >= 500:
@@ -111,6 +129,7 @@ class Season:
         rates = np.array(rates) if rates else np.ones((2, len(self.prof_keys)))
         self.mu, self.sd = rates.mean(0), rates.std(0) + 1e-9
         self.prev_tot = prev_tot
+        self.last_shots = {p: (m / gp, fga / gp) for p, (gp, m, fga) in last.items() if gp >= 10}   # last season's (MPG, FGA)
         # this season's lines -> team-games
         lines = defaultdict(dict)       # (team, date) -> {pid: (min_norm, statvec)}
         for r in GameLine.select().where((GameLine.season == season) & (GameLine.game_date < self.today)):
@@ -134,7 +153,17 @@ class Season:
         except Exception as e:
             print(f'role_minutes depth: {e}')
             self.depth = {}
+        self._shot_ctx = {}
+        self.line_min = self._line_minutes(season)
         self._walk()
+
+    @staticmethod
+    def _line_minutes(season):
+        """{pid: minutes a game of his preseason line}, the prior his projected rates start from."""
+        from preseason import adjust, preseason_totals
+        from projections import player_lines
+        pre = preseason_totals(season)
+        return {p: adjust(line, pre.get(p))['min'] for p, line in player_lines(season).items()}
 
     # ---------------------------------------------------------------- walk
     def _prof(self, p):
@@ -325,6 +354,46 @@ class Season:
         v = self.pairs.get((team, i), {}).get(j)
         return v[0] / (v[1] + self.m['pair_kp']) if v else 0.0
 
+    # ---------------------------------------------------------------- star shots
+    def _star_shots(self, j):
+        """Teammate j's shots a game that move the others' rates: none up to 8 FGA, all from 16, 20+ MPG only."""
+        n = self.ng[j]
+        if n >= 5:
+            tot = self.cum[j]
+            mpg, fga = tot[0] / n, tot[1 + self.prof_keys.index('fga')] / n
+        else:
+            mpg, fga = self.last_shots.get(j, (0.0, 0.0))
+        return fga * min(max((fga - 8) / 8, 0.0), 1.0) if mpg >= 20 else 0.0
+
+    def _shot_context(self, p):
+        """(share of his rates that are this season's games, {star: share of them he played beside p}) on the projection's rate
+        weights (inseason.rate_weights x minutes, old-team games down). The preseason part assumes nothing. None: too few games."""
+        if p not in self._shot_ctx:
+            from inseason import OLD_TEAM_RATE, TAU, rate_weights
+            h, ctx = self.hist.get(p, ()), None
+            n = len(h)
+            if n >= SHOT_GAMES and self.cum[p][0] / n >= SHOT_MPG:
+                w = rate_weights(n) * np.array([(1.0 if x[0] == h[-1][0] else OLD_TEAM_RATE) * self.lines[(x[0], x[1])][p][1][0] for x in h])
+                tot = SHOT_PRIOR / (1 + n / TAU) * (self.line_min.get(p) or self.prior.get(p) or self.cum[p][0] / n) + w.sum()
+                beside = defaultdict(float)
+                for wi, x in zip(w, h):
+                    for j in self.lines[(x[0], x[1])]:
+                        if j != p:
+                            beside[j] += wi / tot
+                ctx = float(w.sum() / tot), dict(beside)
+            self._shot_ctx[p] = ctx
+        return self._shot_ctx[p]
+
+    def star_shots(self, p, out):
+        """Shots a game his star teammates leave him, against what his rates already contain (below 0: a star is back).
+        out {pid: chance he sits} for everyone on his team now; a star no longer on it plays none."""
+        ctx = self._shot_context(p)
+        if ctx is None:
+            return 0.0
+        mine, beside = ctx
+        return sum(self._star_shots(j) * (beside.get(j, 0.0) - (1 - out[j] if j in out else 0.0) * mine)
+                   for j in set(beside) | set(out) if j != p)
+
     # ---------------------------------------------------------------- availability
     def refresh_status(self):
         """Re-read Yahoo statuses and rosters (hourly sync) without rebuilding the walk."""
@@ -395,6 +464,11 @@ class Season:
                 return 1 - DAY_TO_DAY_CHANCE.get(status, 0.5)
             return back()
         return table(streak)
+
+    def short_absence(self, p, team, ctx):
+        """Likely out next game after missing REST_GAMES or fewer: scenario() reads him as a bench player on every later night."""
+        missed = 0 if p in self.played_today else self.streak.get((team, p), 0)
+        return missed <= REST_GAMES and self.p_out(p, team, self.schedule(team)[0], 1, ctx) >= 0.5
 
     def schedule(self, team):
         """The team's game dates from today on (sorted); every team's read in one query, once per Season."""
@@ -468,6 +542,8 @@ class Season:
             res['exp'] = round(float(np.clip(lin + pair_H, 0, MAX_MIN)), 1)
             top = sorted(((v + self.delta_pair(team, p, j) * P.get(j, 0.0), j) for j, v in contrib[p].items() if P.get(j, 0) >= 0.5),
                          reverse=True)[:2]
+            sh = self.star_shots(p, P)
+            res['shots'] = 0.0 if abs(sh) < SHOT_MIN or (sh > 0 and not tonight) else sh
             res['reason'] = [(self.names.get(j, str(j)), round(v, 1), round(P[j], 2)) for v, j in top if v >= 1.0]
             out[p] = res
         return out
@@ -528,12 +604,14 @@ def tonight_sheet(today):
         return {}
 
 
-def factors(player_stats, days, suffix, today=None, sheet=None):
+def factors(player_stats, days, suffix, today=None, sheet=None, shots=None):
     """{name: {day: minutes factor}} for every player in player_stats whose team plays on `days`: (MIN_week + delta)
     / MIN{suffix}: his minutes on the week clock (a faster one than THE projection's: it scores better over the next
     games, worse over the season; projections.md "Week minutes") plus the expected change vs what that clock already
     contains, clipped to [FACTOR_MIN, FACTOR_MAX]. No MIN_week (no games yet): MIN{suffix} + the '_projected' delta.
-    Players without data get no entry (factor 1.0). {} if the model can't be built."""
+    Its distance from 1 fades with the team's games ahead (FADE). Players without data get no entry (factor 1.0). {} if the
+    model can't be built. `shots`: a dict filled with {name: {day: star shots / 10}} (Season.star_shots, faded by SHOT_FADE):
+    a per-minute stat that day is x (1 + SHOT_RATES[stat] * it)."""
     from daily_leaders import nba_today
     if suffix != WT:
         return {}   # only THE projection carries a minutes line the role model's delta is measured against
@@ -550,11 +628,11 @@ def factors(player_stats, days, suffix, today=None, sheet=None):
         if team and pid is not None:
             teams[team].append((name, pid, st))
     days = sorted(d for d in days if d >= today)
-    scen = {}
+    scen, ahead = {}, {}
     for team in teams:
         for d, k in s.team_days(team, days).items():
             if k <= FORECAST_GAMES:
-                scen[(team, d)] = s.scenario(team, d, k, ctx, (WT, WEEK))
+                scen[(team, d)], ahead[(team, d)] = s.scenario(team, d, k, ctx, (WT, WEEK)), k
     center(scen, WT, s)
     center(scen, WEEK, s)
     out = defaultdict(dict)
@@ -566,8 +644,13 @@ def factors(player_stats, days, suffix, today=None, sheet=None):
                 continue
             week = st.get('MIN_week')
             f = ((week + r['delta'][WEEK]) if week is not None else (base + r['delta'][WT])) / base
+            f = 1 + _step(FADE, ahead[(team, d)]) * (min(max(f, FACTOR_MIN), FACTOR_MAX) - 1)
+            if ahead[(team, d)] > FADE[0][0] and base >= REST_MIN and s.short_absence(pid, team, ctx):
+                f = 1.0
             if math.isfinite(f) and abs(f - 1) > 0.005:
-                out[name][d] = round(min(max(f, FACTOR_MIN), FACTOR_MAX), 3)
+                out[name][d] = round(f, 3)
+            if shots is not None and r['shots']:
+                shots.setdefault(name, {})[d] = round(_step(SHOT_FADE, ahead[(team, d)]) * r['shots'] / 10, 4)
     return dict(out)
 
 
