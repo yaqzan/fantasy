@@ -166,9 +166,10 @@ export const Hold = ({ text, targets, price }) => (
   </div>
 );
 
-// This week's moves by the day they are due. `groups`: [{date, moves, notes}]. Nothing to say, no section (owner, 2026-12-26).
-const Moves = ({ groups, kept, onUndo, points, stripDays, teamDays, loading, error, warnings, empty }) => {
-  if (!groups.length && !kept.length && !loading && !error && !warnings.length && !empty) return null;
+// This week's moves by the day they are due. `groups`: [{date, moves, notes}]; `hold`: the bid card. No move, no section: a warning
+// alone never opens it (owner, 2026-12-27).
+const Moves = ({ groups, kept, onUndo, points, stripDays, teamDays, loading, error, warnings, hold }) => {
+  if (!groups.length && !kept.length && !loading && !error && !hold) return null;
   return (
     <section aria-label="Moves" className="mx-moves">
       <h3 className="mx-head"><b>Moves</b></h3>
@@ -182,7 +183,7 @@ const Moves = ({ groups, kept, onUndo, points, stripDays, teamDays, loading, err
           {g.moves.map(m => <Move key={m.id} m={m} points={points} stripDays={stripDays} teamDays={teamDays} />)}
         </div>
       ))}
-      {empty && !loading && (typeof empty === 'string' ? <p className="mx-idle">{empty}</p> : empty)}
+      {!loading && hold}
       {warnings.map(w => <p key={w} className="mx-warn">{w}</p>)}
     </section>
   );

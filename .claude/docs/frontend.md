@@ -141,8 +141,8 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
 - **Pickups left under each side's projection** (`mx-picks`; owner 2026-12-26), mine and the opponent's, both weeks; not on a finished week.
 - **Title** (`TitleChance`) beside next week: my title chance with this week's moves; also with no move left. Points leagues only.
 - **Next week's moves open under its card on a tap** (chevron): the plan's days, or a category league's next claim once this week's is used.
-- **Moves** (this week's only) grouped by the day they are due, soonest first. No pickups left and nothing else due (an IL move, a kept player, a warning, an error), or a finished week =
-  no section at all (owner 2026-12-26). Add on his NBA team's fading
+- **Moves** (this week's only) grouped by the day they are due, soonest first. No move to make (no add, IL move, kept player, bid card or error), or a finished week =
+  no section at all: no "no move helps" line, and a warning alone never opens it (owner 2026-12-26/27). Add on his NBA team's fading
   colour, the drop under him, dimmer: a tile per game left with projected points (minutes in a category league), top right on one line "+6% to win" and, by a cup, what
   he does to the title, the hurt teammate's dot (red out, amber
   questionable) and the swing if he sits / plays on the night it touches. Tap: who else, and "Keep X" with its price (a what-if, both weeks).

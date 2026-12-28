@@ -244,13 +244,12 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const stageRow = !chosen && stage?.weeks ? { cut: stage.cut_chance, ends: shortDate(stage.weeks[stage.weeks.length - 1].end) } : null;
 
   // ---- nights
-  const nightsOf = (v, p, isNext) => (v?.nights || []).map(n => {
+  const nightsOf = (v, isNext) => (v?.nights || []).map(n => {
     const d = v.days.find(x => x.date === n.date) || {}, side = (k) => (d[k] ? d[k].got + d[k].left : 0);
     const pair = !n.theirs ? null : points ? [side('mine'), side('theirs')] : [n.mine.players.length, n.theirs.players.length];
-    return { ...n, next: isNext, points: points ? [side('mine'), side('theirs')] : null, margin: pair && pair[0] - pair[1], near: points ? CLOSE_NIGHT : 0,
-      frozen: p?.days.find(x => x.date === n.date)?.frozen };
+    return { ...n, next: isNext, points: points ? [side('mine'), side('theirs')] : null, margin: pair && pair[0] - pair[1], near: points ? CLOSE_NIGHT : 0 };
   });
-  const nights = [...nightsOf(view1, plan, false), ...nightsOf(view2, planNext, true)];
+  const nights = [...nightsOf(view1, false), ...nightsOf(view2, true)];
   const ahead = nights.filter(n => n.date >= today).map(n => n.date).slice(0, NIGHTS);
   const split = nights.find(n => n.next)?.date;
   const selected = nights.find(n => n.date === night) || nights[0];
@@ -307,7 +306,6 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
     return { date: d.date, adds: names('add').map(n => info(p.view, n)), drops: names('drop').map(n => info(p.view, n)), back: names('il_out'), il: names('il_in') };
   }).filter(d => d.adds.length || d.drops.length || d.back.length || d.il.length);
   const left = data.claims_left ?? 0;
-  const healthyIl = data.il.filter(n => !data.injury[n]);
   const waiting = points ? !held.settled && !plan && !held.plan : !picks || (guillotine && !stage);
   const strips = { points, stripDays: ahead, teamDays: Object.fromEntries(Object.keys({ ...data.team_days, ...next?.team_days }).map(t => [t, plays(t)])) };
   const over = progress.today > data.week_end;   // a finished week has no moves
@@ -323,8 +321,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
     <Moves kept={kept} onUndo={(n) => setKept(kept.filter(k => k !== n))}
       groups={groups} {...strips}
       loading={waiting && (left > 0 || (!points && daysLeft.length <= 2))} error={held.error || picks?.error || (held.plan && !held.plan.supported ? held.plan.reason : null)}
-      warnings={[...(healthyIl.length ? [`${healthyIl.join(', ')}: healthy but in IL, so the lineup is frozen and adds are blocked`] : []), ...(plan?.warnings || [])]}
-      empty={holdNow ? hold : left > 0 && !dueNow.length && !side.length && !held.error && !picks?.error && (!points || plan) ? 'No move helps' : null} />
+      warnings={plan?.warnings || []} hold={holdNow ? hold : null} />
   );
   const later = planDays(planNext);
   const nextMoves = hold && !holdNow ? hold : later.length ? <PlanDays days={later} /> : claimLater && moves.length ? moves.map(m => <Move key={m.id} m={{ ...m, due: `${dayDate(m.date)} ${m.due}` }} {...strips} />) : null;

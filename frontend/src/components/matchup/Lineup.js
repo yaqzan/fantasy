@@ -129,7 +129,6 @@ export const Night = ({ night, who, go = [], points, today, slots, isNew }) => {
         })}
       </div>
       {none > 0 && <p className="mx-open">{none} open{points && free.length === none ? `: ${free.join(', ')}` : ''}</p>}
-      {night.frozen && <p className="mx-open">lineup frozen: a healthy player is in IL</p>}
       {(idle(night.mine, gone) || idle(night.theirs)) && <p className="mx-sit"><span>{idle(night.mine, gone)}</span><span>{idle(night.theirs)}</span></p>}
     </>
   );
