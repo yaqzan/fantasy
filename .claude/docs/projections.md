@@ -230,6 +230,16 @@ team wins (`team_strength`). NBA-wide, shared by every league.
   playing, test everything, keep it simple. Protocol: fit 2016-22, score 2023-25, every checkpoint, ROS and next-7-days targets.
   - **Nothing simpler competes**: ROS FPTS MAE U 4.14 vs season average 5.10, last 10 5.33, last 5 5.91, prior alone 5.36;
     next week U 6.41 vs 6.66 / 6.68 / 7.06 / 7.87.
+  - **Rejected: net points as a pickup signal (2026-12-28, `.horizon/net-points/`).** ESPN's own Net Points can't be stored:
+    espnanalytics.com's robots.txt / llms.txt refuse any automated or AI retrieval, and ESPN's game summary feed has no such
+    field. Tested instead: Dean Oliver's box-score version (points produced, possessions used, individual DRtg; team sums track
+    the real margin, r .99; overrates centers). ESPN's play-by-play version is therefore untested.
+    - Free = outside the top 170 by FPTS/g, each Monday Nov 20 - Mar 20, 11 seasons. Top 5 by net points per 36: 10% reached
+      27+ FPTS/g over 8+ later games (2022-25; 7% in 2013-18 + 2021), top 5 by last-3 / last-5 form: 47% (26%).
+    - At equal form and minutes its sign is negative: partial r with the next 28 days' FPTS/g -.11 [-.13,-.09], also for players
+      under 20 min, in years 1-3, with the center bias removed, and for next season (-.09). It rewards efficient low-usage
+      players; fantasy points come from minutes and usage.
+    - Next to THE projection: free agents' rest-of-season FPTS MAE -0.025 of 4.31 (again a negative weight), next week no gain.
   - **Rejected (no gain or too small)**: blowout / OT minutes; league scoring environment; "production earns minutes" (FPTS per
     minute, +/-, team wins); schedule (opponent pace + what each opponent allows: next week -0.4%); rookie prior weights
     (rookie stat error -5% but FPTS / ranks unchanged). **Injury replacement in the season projection**: knowing exactly who
