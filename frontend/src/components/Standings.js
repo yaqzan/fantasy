@@ -133,7 +133,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
     have.sort((a, b) => b[1] - a[1]);
     return [key, Object.fromEntries(have.map(([id], i) => [id, i + 1]))];
   }));
-  const rankIn = (r, key) => (points ? pointRanks[key]?.[r.team.id] : r.category_rankings[key]);
+  const rankIn = (r, key) => (key === 'record' ? r.standing : points ? pointRanks[key]?.[r.team.id] : r.category_rankings[key]);
   const order = points ? sortKey || 'for' : sortKey;   // a points league is ranked by what it scored
   // With no number for the view yet (the week not started, the platform unreachable): season points scored.
   const rows = order ? [...ranked].sort((a, b) => (rankIn(a, order) ?? n + 1) - (rankIn(b, order) ?? n + 1)
@@ -143,6 +143,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
   const stage = data?.stage;
   // The playoff line needs an order that stands for the standings: not one by points scored.
   const playoffTeams = !points && !sortKey ? data?.playoffs?.teams || 0 : 0;
+  const byRecord = sortKey === 'record';
   const mine = (t) => t.abbreviation === config?.MY_TEAM_ABV;
   const cols = (points ? POINT_COLS.length : categories.length) + 2;
 
@@ -199,7 +200,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
             ? view.view === 'week' && data.week_start && `${shortDate(data.week_start)} to ${shortDate(data.week_end)}`
             : <>{view.view === 'week'
                 ? `Projected for ${shortDate(data.week_start)} to ${shortDate(data.week_end)}, games teams actually play${config?.league?.settings?.roster?.daily_lineups ? `, each day's best ${data.active_slots} (bench fills empty days)` : ', starters only'}.`
-                : `One game of each team's best ${data.active_slots}.`} Ranked by the sum of category ranks. Roster strength, not the real standings.</>}
+                : `One game of each team's best ${data.active_slots}.`}{!byRecord && ' Ranked by the sum of category ranks. Roster strength, not the real standings.'}</>}
           {playoffTeams > 0 && <> Top {playoffTeams} make the playoffs{data.playoffs.first_week ? ` (week ${data.playoffs.first_week} on)` : ''} (<span className="text-green-400">green line</span>).</>}
           {stage?.stage && (stage.eliminated
             ? !sortKey && <> Stage {stage.stage} of {stage.stages} (weeks {stage.first_week}-{stage.last_week}) cuts the bottom {stage.eliminated} by stage record (<span className="text-red-400">red</span>).</>
@@ -217,7 +218,12 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
                 <th className="sticky left-0 z-[2] bg-gray-800 px-2 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-400">
                   {sortKey ? <button onClick={() => setSortKey(null)} className="text-nba-orange">Overall &larr;</button> : 'Team'}
                 </th>
-                <th className="px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap text-gray-400">W-L-T</th>
+                <th className="px-2 py-2 text-center">
+                  <button onClick={() => setSortKey(byRecord ? null : 'record')} title="Rank by record"
+                          className={`text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap ${byRecord ? 'text-nba-orange' : 'text-gray-400 hover:text-gray-200'}`}>
+                    {points ? 'W-L' : 'W-L-T'}
+                  </button>
+                </th>
                 {points && POINT_COLS.map(([key, label, verb]) => (
                   <th key={key} className="px-1 py-2 text-center">
                     <button onClick={() => setSortKey(key === 'for' || sortKey === key ? null : key)} title={`Rank by points ${verb}`}
@@ -246,7 +252,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
                         className={`cursor-pointer hover:bg-gray-700/40 ${mine(t) ? 'bg-row-mine' : ''} ${chopped ? 'bg-red-900/20' : ''} ${i === playoffTeams - 1 ? 'border-b-2 border-b-green-500' : ''}`}>
                       {teamCell(t, points ? rankIn(r, order) ?? '-' : sortKey ? rankIn(r, sortKey) : i + 1, subLine(t, r), chopped ? 'border-l-4 border-red-500' : '')}
                       <td className="px-2 py-1.5 text-center text-xs sm:text-sm tabular-nums whitespace-nowrap text-gray-200">
-                        {r.record ? `${r.record.w}-${r.record.l}-${r.record.t}` : '-'}
+                        {r.record ? `${r.record.w}-${r.record.l}${points ? '' : `-${r.record.t}`}` : '-'}
                       </td>
                       {points && POINT_COLS.map(([key, , verb]) => {
                         const value = pointsValue(r, key, view.view);

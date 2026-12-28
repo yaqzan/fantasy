@@ -118,7 +118,8 @@ read). Ranked by Scored in the view picked (tap Allowed to rank by it). Rank 1 a
 (owner, 2026-12-27: more Allowed is better); no number yet: `-` chips, ordered by season points scored; no playoff line (that order is not the
 standings) and no Healthy box (it only moves projections). Tap a row: that team's roster opens under it (slot,
 OVR; points leagues FPTS a game and the Players tab's # instead, both in the stats picked above, owner 2026-12-26; injury pill, x = take him off, confirmed; Edit team). My roster starts open. Tap a category header to rank by
-it (playoff / guillotine lines only show in the overall order). Teams the ranking leaves out (eliminated) list last,
+it, or **W-L** to rank by the real record (`standing` from the API); points leagues show no tie column (owner, 2026-12-28).
+Playoff / guillotine lines only show in the overall order. Teams the ranking leaves out (eliminated) list last,
 dimmed. Add/edit/delete/eliminate: `TeamEditModal.js`; "+ Add team" sits under the table (syncs normally make teams).
 
 ## Matchup page

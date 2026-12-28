@@ -685,8 +685,8 @@ def get_team_standings():
     only games NBA teams actually play, daily-lineup leagues counting the best `active` players of
     each day (bench players fill empty days) and weekly-lineup leagues their starters' games.
     record: the team's real head-to-head W-L-T (matchup_results), in a guillotine league the current
-    stage's only. cut: a guillotine stage's bottom `eliminated` on that record (wins + ties/2, then
-    FPTS / category points, then this ranking). Points leagues show real results only: season (null before
+    stage's only. standing: the place on that record (wins + ties/2, then FPTS / category points, then
+    this ranking). cut: a guillotine stage's bottom `eliminated` of it. Points leagues show real results only: season (null before
     a finished week) is FPTS scored and allowed over all finished weeks, week_points the platform's score of
     this week's matchup so far (null before it starts)."""
     league = current_league()
@@ -754,7 +754,9 @@ def get_team_standings():
         return records[tid]['w'] + records[tid]['t'] / 2, scores[tid], -i
 
     n_cut = stage.get('eliminated', 0) if stage else 0
-    cut = set(sorted(range(len(teams_data)), key=standing)[:n_cut])
+    worst_first = sorted(range(len(teams_data)), key=standing)
+    cut = set(worst_first[:n_cut])
+    place = {i: rank for rank, i in enumerate(reversed(worst_first), 1)}
 
     season = {}
     if league.is_points:   # every finished week, earlier stages too: the platform's points for / against
@@ -773,6 +775,7 @@ def get_team_standings():
 
     for i, row in enumerate(teams_data):
         row['record'] = records[row['team']['id']]
+        row['standing'] = place[i]
         row['cut'] = i in cut
         row['season'] = season.get(row['team']['id'])
         row['week_points'] = now.get(row['team']['id'])

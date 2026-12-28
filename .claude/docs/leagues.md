@@ -233,7 +233,8 @@ stats) is shared by all leagues.
   game each of every team's `best_starters`. `view=week`: the current fantasy week through
   `player_week_games`. Injured players are left out unless `healthy_only=false`. Ranked by the sum
   of category ranks, which in a points league is the rank by projected points. `playoffs.teams`
-  draws the cut line. Its W-L-T column is the real record ("Records"; guillotine: the current stage).
+  draws the cut line. Its W-L-T column (points leagues: W-L) is the real record ("Records"; guillotine: the current
+  stage) and sorts the table: `standing` = wins + ties/2, then FPTS / category points.
 - **Records** (`matchup_results`, 2026-12-22): every finished week's head-to-head result per team, as the platform
   records it: `w`/`l`/`t` is the matchup result (the unit both platforms' standings count in our leagues: points and
   most-categories), `score`/`opp_score` the FPTS or category points. Sum a span for a record. Yahoo: `scoreboard;week=N`
