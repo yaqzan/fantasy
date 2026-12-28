@@ -684,7 +684,7 @@ def get_team_standings():
     category, so the rank sum is the rank by projected points. view=week: this fantasy week's projection,
     only games NBA teams actually play, daily-lineup leagues counting the best `active` players of
     each day (bench players fill empty days) and weekly-lineup leagues their starters' games.
-    record: the team's real head-to-head W-L-T (matchup_results), in a guillotine league the current
+    record: the team's real regular-season head-to-head W-L-T (matchup_results), in a guillotine league the current
     stage's only. standing: the place on that record (wins + ties/2, then FPTS / category points, then
     this ranking). cut: a guillotine stage's bottom `eliminated` of it. Points leagues show real results only: season (null before
     a finished week) is FPTS scored and allowed over all finished weeks, week_points the platform's score of
@@ -741,6 +741,8 @@ def get_team_standings():
     results = MatchupResult.select().where(MatchupResult.league == league.id)
     if stage and stage.get('stage'):   # records reset each guillotine stage
         results = results.where(MatchupResult.week.between(stage['first_week'], stage['last_week']))
+    if league.settings['playoffs']['first_week']:   # seeding is the regular season: playoff results don't move it
+        results = results.where(MatchupResult.week < league.settings['playoffs']['first_week'])
     records = {t.id: {'w': 0, 'l': 0, 't': 0} for t in teams}
     scores = dict.fromkeys(records, 0.0)
     for r in results:

@@ -141,9 +141,10 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
   const listed = new Set(ranked.map(r => r.team.id));
   const out = teams.filter(t => !listed.has(t.id));   // eliminated (guillotine) teams: left out of the ranking
   const stage = data?.stage;
-  // The playoff line needs an order that stands for the standings: not one by points scored.
-  const playoffTeams = !points && !sortKey ? data?.playoffs?.teams || 0 : 0;
+  // The playoff line needs an order that stands for the standings: the record, or a category league's overall
+  // ranking. Not one by points scored.
   const byRecord = sortKey === 'record';
+  const playoffTeams = byRecord || (!points && !sortKey) ? data?.playoffs?.teams || 0 : 0;
   const mine = (t) => t.abbreviation === config?.MY_TEAM_ABV;
   const cols = (points ? POINT_COLS.length : categories.length) + 2;
 
