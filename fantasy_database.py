@@ -29,6 +29,7 @@ class Player(BaseModel):
     # A reported trade NBA's rosters don't show yet (`pull_api_data.py --trade`): the roster pull keeps `team` on it until
     # NBA agrees, then clears it.
     team_pending = CharField(null=True)
+    yahoo_id = IntegerField(null=True)   # Yahoo's player id, for the add links (pull_yahoo.py sync)
     fga = IntegerField(null=True)
     fgm = IntegerField(null=True)
     fta = IntegerField(null=True)

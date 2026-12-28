@@ -120,7 +120,7 @@ button.mx-cap svg { display: inline-block; margin-left: 3px; }
 .mx-day > h4 b { font-size: 16px; font-weight: 600; }
 .mx-day > h4.mx-idle { border-color: var(--line); } .mx-day > h4.mx-idle b { color: var(--t3); font-weight: 500; }
 .mx-idle { color: var(--t3); }
-.mx-target { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--t2); }
+.mx-target { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--t2); }
 .mx-target > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mx-il { padding: 9px 0; font-size: 14.5px; color: var(--t3); }
 .mx-move { padding: 10px 0 0; }
@@ -165,13 +165,15 @@ button.mx-cap svg { display: inline-block; margin-left: 3px; }
 .mx-drop .mx-nextdays .mx-strip i { background: var(--veil); }
 .mx-drop .mx-nextdays .mx-strip i.mx-on { background: rgb(var(--white) / .2); color: var(--t1); }
 .mx-more { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 18px; color: var(--t3); }
+.mx-go { display: flex; justify-content: center; align-items: center; min-height: 44px; margin-top: 4px; border: 1px solid var(--line2); font-size: 15px; font-weight: 600; color: var(--t1); }
+.mx-go-small { flex: none; display: inline-flex; justify-content: center; align-items: center; min-height: 36px; margin-left: auto; padding: 0 10px; border: 1px solid var(--line2); font-size: 13.5px; color: var(--t1); }
 .mx-under { padding: 0 0 10px; }
 .mx-other { display: block; width: 100%; padding: 9px 0 8px; border-top: 1px solid var(--line); }
 small + .mx-other { border: 0; }
 button.mx-other { min-height: 44px; }
 .mx-line { display: flex; align-items: center; gap: 7px; }
 .mx-line small { flex: none; }
-.mx-hurts { display: block; padding-top: 3px; }
+.mx-hurts { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 3px; }
 .mx-hurt { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; font-size: 13.5px; color: var(--t3); white-space: nowrap; }
 .mx-keep, .mx-kept { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; margin: 4px 0 6px; padding: 6px 12px; background: rgb(var(--gray-700)); color: var(--t1); }
 .mx-keep svg, .mx-kept svg { flex: none; }

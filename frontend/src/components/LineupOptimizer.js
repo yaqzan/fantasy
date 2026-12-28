@@ -10,6 +10,7 @@ import { Calendar, Night } from './matchup/Lineup';
 import Roster, { FindFreeAgent } from './matchup/Roster';
 import { clockTime, dayDate, dayLong, dayShort, signed } from './matchup/parts';
 import '../matchup.css';
+import { platformLink } from './matchup/platformLink';
 
 // The Matchup page (owner's design, 2026-12-26; .claude/docs/frontend.md "Matchup page"): who is winning, the moves, the lineup night by
 // night, the roster. One scroll on a phone, side by side on a wide screen. Every number is the server's: /api/analyze (both weeks),
@@ -260,6 +261,8 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const daysLeft = weekDays(data.week_start, data.week_end).filter(d => d >= today);
 
   // ---- moves
+  // only a player on my team now can be handed over as the drop: one the plan has yet to add is left for the site to ask
+  const linkTo = (add, drop) => platformLink(league?.settings, data.yahoo_ids, add, [...data.roster, ...data.il].includes(drop) ? drop : null);
   const keepOf = (name) => {
     if (!data.roster.includes(name)) return null;
     const names = [...kept, name], got = plans[keyOf(names)] || {};
@@ -275,15 +278,15 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
     return list.map(m => {
       const tx = adds[m.add] || {}, date = tx.timing && !tx.timing.early ? tx.timing.day : m.date;
       const until = txOf(plan, 'drop').find(t => t.player === m.add)?.date;   // dropped again this week: only the nights he is mine
-      return { id: m.add, date, at: tx.timing?.early ? '' : tx.timing?.by || '', due: dueText(tx.timing), bid: tx.bid, gain: m.gain, title: titleOf(m.add, m.drop || null), add: info(plan.view, m.add), drop: m.drop && info(plan.view, m.drop),
+      return { id: m.add, date, link: linkTo(m.add, m.drop), at: tx.timing?.early ? '' : tx.timing?.by || '', due: dueText(tx.timing), bid: tx.bid, gain: m.gain, title: titleOf(m.add, m.drop || null), add: info(plan.view, m.add), drop: m.drop && info(plan.view, m.drop),
         waiver: tx.bid && !tx.timing ? m.date : null, days: daysLeft.filter(d => d >= date && (!until || d < until)), next: until ? null : stripNext, keep: m.drop && keepOf(m.drop),
-        others: m.alternatives.map(a => ({ name: a.name, p: info(plan.view, a.name), diff: a.win_chance - plan.plan.win_chance })) };
+        others: m.alternatives.map(a => ({ name: a.name, link: linkTo(a.name, m.drop), p: info(plan.view, a.name), diff: a.win_chance - plan.plan.win_chance })) };
     });
   };
   const claimMoves = () => {
     const v = card, thisWeek = claimWeek === week, days = (thisWeek ? daysLeft : stripNext.days).filter(d => d >= claim.date);
     const open = racing && now.getTime() >= resets;
-    return [{ id: claim.add, date: !racing ? claim.due : open ? today : claimWeek, at: '', backup,
+    return [{ id: claim.add, date: !racing ? claim.due : open ? today : claimWeek, at: '', backup, link: linkTo(claim.add, claim.drop),
       due: racing ? (open ? 'now' : resetText(card.resets)) : claim.by ? dueText({ by: claim.by }) : '', gain: claim.win_chance - base, add: info(v, claim.add), drop: claim.drop && info(v, claim.drop),
       days, next: thisWeek ? stripNext : null,
       keep: claim.drop && { line: `${claim.instead ? `drops ${claim.instead.drop} instead` : 'no claim then'}, ${change((claim.instead?.win_chance ?? base) - claim.win_chance)}`,
@@ -314,7 +317,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const hold = holding ? <Hold text={`Hold for the ${clockTime(card.hold).replace(':00', '')} bids`} price={bids?.price}
     targets={(bids?.claims || []).filter(c => c.on_waivers).slice(0, 5).map(c => {
       const best = c.drops.filter(d => !kept.includes(d.drop))[0];
-      return best && { add: c.add, drop: best.drop, gain: best.win_chance - bids.win_chance };
+      return best && { add: c.add, drop: best.drop, link: platformLink(league?.settings, data.yahoo_ids, c.add, best.drop), gain: best.win_chance - bids.win_chance };
     }).filter(Boolean)} /> : null;
   const holdNow = holding && (claimWeek === week || now.getTime() >= Date.parse(card.resets) - 2 * DAY_MS);
   const movesSection = !over && (

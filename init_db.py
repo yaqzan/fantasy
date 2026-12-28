@@ -69,6 +69,8 @@ def upgrade_schema(DB):
     for col in ('faab_balance', 'waiver_priority'):
         if col not in team_cols:
             ops.append(migrator.add_column('fantasy_teams', col, IntegerField(null=True)))
+    if 'yahoo_id' not in player_cols:
+        ops.append(migrator.add_column('players', 'yahoo_id', IntegerField(null=True)))
     if 'team_pending' not in player_cols:
         ops.append(migrator.add_column('players', 'team_pending', CharField(max_length=255, null=True)))
     if 'released_roster' not in team_cols:

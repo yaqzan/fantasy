@@ -14,7 +14,7 @@ ROSTERS = f"""<?xml version="1.0" encoding="UTF-8"?>
 <fantasy_content {NS}><league><league_key>nba.l.1</league_key><teams count="1">
   <team><team_key>nba.l.1.t.3</team_key><team_id>3</team_id><name>Team Three</name>
     <roster><players count="2">
-      <player><player_key>nba.p.1</player_key><name><full>Luka Dončić</full></name>
+      <player><player_key>nba.p.1</player_key><player_id>1</player_id><name><full>Luka Dončić</full></name>
         <eligible_positions><position>PG</position><position>SG</position><position>G</position>
           <position>Util</position></eligible_positions><is_undroppable>1</is_undroppable></player>
       <player><player_key>nba.p.2</player_key><name><full>Test Center</full></name>
@@ -28,8 +28,8 @@ def test_rosters_keep_slot_positions_and_cant_cut():
     [team] = parse_rosters(ET.fromstring(ROSTERS.encode()))
     assert (team['team_id'], team['name']) == ('3', 'Team Three')
     luka, center = team['players']
-    assert luka == {'name': 'Luka Dončić', 'positions': ['PG', 'SG', 'G'], 'undroppable': True, 'status': '', 'il': False}
-    assert center == {'name': 'Test Center', 'positions': ['C'], 'undroppable': False, 'status': '', 'il': False}
+    assert luka == {'name': 'Luka Dončić', 'yahoo_id': 1, 'positions': ['PG', 'SG', 'G'], 'undroppable': True, 'status': '', 'il': False}
+    assert center == {'name': 'Test Center', 'yahoo_id': None, 'positions': ['C'], 'undroppable': False, 'status': '', 'il': False}
 
 
 def test_winning_bids_only_waiver_adds_on_the_eastern_date():

@@ -548,6 +548,10 @@ def get_matchup(league, timeframe='projected', week_start=None, week_end=None, o
         'free_agents': sorted(get_available_players(league, week.stats),
                               key=lambda p: week.stats[p].get(f'Z-VALUE{suffix}', 0), reverse=True)[:400],
     }
+    if league.platform == 'yahoo':   # the page's add / drop links name players by Yahoo's id
+        from fantasy_database import Player
+        result['yahoo_ids'] = dict(Player.select(Player.name, Player.yahoo_id)
+                                   .where(Player.name.in_(owned + result['free_agents']) & Player.yahoo_id.is_null(False)).tuples())
     opponent_team = get_team_by_abv(league, opponent_abv) if opponent_abv else None
     result['canon'] = _canon_report(week, week.so_far(mine.carried), theirs_now, opponent_team)
     import matchup_view

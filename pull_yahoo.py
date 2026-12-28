@@ -212,10 +212,11 @@ def _text(node, path):
 
 
 def parse_player(node):
-    """{name, positions, undroppable, status, il} from a Yahoo <player>. Positions keep the ones lineup slots
+    """{name, yahoo_id, positions, undroppable, status, il} from a Yahoo <player>. Positions keep the ones lineup slots
     understand (PG SG G SF PF F C); Util, IL and BN aren't positions. il: sits in the injured-list slot."""
     positions = [p.text for p in node.findall('y:eligible_positions/y:position', NS)]
     return {'name': _text(node, 'y:name/y:full'),
+            'yahoo_id': _int(node, 'y:player_id'),
             'positions': [p for p in positions if p in ('PG', 'SG', 'G', 'SF', 'PF', 'F', 'C')],
             'undroppable': _text(node, 'y:is_undroppable') == '1',
             'status': _text(node, 'y:status'),    # '' healthy; O / INJ / OFS (out for season) out, DTD / GTD day to day, NA not active
@@ -625,6 +626,13 @@ def sync(yahoo_league, apply):
                 undroppable_adds += 1
                 if apply:
                     set_league_flags(league, player.id, undroppable=True)
+        stored_ids = dict(Player.select(Player.id, Player.yahoo_id).tuples())
+        new_ids = {ours(p['name']).id: p['yahoo_id'] for p in [p for t in rosters for p in t['players']] + free
+                   if p['yahoo_id'] and ours(p['name']) and stored_ids.get(ours(p['name']).id) != p['yahoo_id']}
+        if apply:
+            for pid, yahoo_id in new_ids.items():
+                Player.update(yahoo_id=yahoo_id).where(Player.id == pid).execute()
+        print(f'  Yahoo player ids: {len(new_ids)} to update')
         statuses = {}
         for p in [p for t in rosters for p in t['players']] + free:
             if ours(p['name']):

@@ -15,6 +15,13 @@ const Bid = ({ bid }) => {
   );
 };
 
+// Out to Yahoo / Fantrax to make the move (platformLink.js). `small`: under an alternative, off its name's line.
+const Go = ({ link, name, small }) => (!link ? null : (
+  <a className={small ? 'mx-go-small' : 'mx-go'} href={link.url} target="_blank" rel="noreferrer" aria-label={`Add ${name} on ${link.site}`}>
+    {small ? 'Add \u2197' : `Add on ${link.site} \u2197`}
+  </a>
+));
+
 const Diff = ({ d }) => { const v = Math.round(d * 100); return <span className={tone(v)}>{v ? `${signed(v)}%` : 'same'}</span>; };
 
 const delta = (v) => { const n = Math.round(v); return n ? <em className={n > 0 ? 'mx-up' : 'mx-dn'}>{signed(n)}</em> : null; };
@@ -69,12 +76,12 @@ const Total = ({ p, days, points }) => {
 const others = (list, days, team_days) => list.map(o => (
   <OtherRow key={o.name} {...o} days={days} plays={(team_days[o.p?.team] || []).concat(o.extra?.[o.p?.team] || [])} />
 ));
-const OtherRow = ({ name, p, diff, days, plays, onPick }) => {
+const OtherRow = ({ name, p, diff, days, plays, onPick, link }) => {
   const Row = onPick ? 'button' : 'div';
   return (
     <Row className="mx-other" onClick={onPick}>
       <span className="mx-line"><span className="mx-name">{onPick ? name : <PlayerName name={name} />}</span><small>{p?.positions}</small><Strip days={days} plays={plays} blue /><span className="mx-num"><Diff d={diff} /></span></span>
-      {p?.hurt.length > 0 && <span className="mx-hurts"><Hurt rows={p.hurt} /></span>}
+      {(p?.hurt.length > 0 || link) && <span className="mx-hurts"><span>{p && <Hurt rows={p.hurt} />}</span><Go link={link} name={name} small /></span>}
     </Row>
   );
 };
@@ -118,6 +125,7 @@ export const Move = ({ m, points, stripDays, teamDays }) => {
         )}
         <span className="mx-more"><Chevron open={open} /></span>
       </div>
+      <Go link={m.link} name={add.name} />
       {open && (
         <div className="mx-under">
           {m.others.length > 0 && <><small>Or add instead</small>{others(m.others, stripDays, teamDays)}</>}
@@ -158,6 +166,7 @@ export const Hold = ({ text, targets, price }) => (
       <div key={t.add} className="mx-target">
         <span><b><PlayerName name={t.add} /></b>{t.drop && <small> drops <PlayerName name={t.drop} /></small>}</span>
         {Math.round(t.gain * 100) >= 1 && <span><em>{signed(t.gain * 100)}%</em> to win</span>}
+        <Go link={t.link} name={t.add} small />
       </div>
     ))}
     {targets.length > 0 && price?.left != null && (
