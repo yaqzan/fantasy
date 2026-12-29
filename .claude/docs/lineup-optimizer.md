@@ -190,7 +190,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   (mine at the week's end); `model_fpts` and the judge exclude it, so "points" and win chance stay this week's.
 - **Past this week the current plan counts title chance, not four weeks (owner 2026-12-26;** they saw Hayes and Strus
   where DiVincenzo was the better title move). `title_odds.values`: each player's share of my title chance over the
-  season (dropping him, or adding him; free agents other than the best are priced with the best already on the roster,
+  season (dropping him, or adding him; "Title values" below; free agents other than the best are priced with the best already on the roster,
   as pickups overlap), x 100 x `TITLE_FPTS` 100 = FPTS (measured: +20 this week = +0.24 point of title, +40 = +0.38).
   Replaces the keep value and the stakes re-solve. **Next week's plan (2026-12-27: it dropped Braun, a keeper by title)** uses
   `next_values`: only the weeks after it (its own games would count twice) at its own price, points per point of title
@@ -200,6 +200,27 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   Priced in its own process (~4 min) per day and rosters;
   meanwhile the last values are used; injury news alone does not re-price. It costs this week: the first day's plan took
   Courtside's win chance from 57% to 51% for +2.8 points of title.
+- **Title values (2026-12-29, `roster_worth.py`).** Owner: a free agent added with nobody dropped read -1.7 title; a $17 bid on a last-man
+  upgrade. A player's title value (`values` and each swap's tag) = the title chance on the team's points **after the week's pickups** with him,
+  less without him. Differences only: `season_odds`' own weekly strength and pickup income are untouched. Four parts, each measured or proven needed:
+  - **Who is held is chosen on the priced number**, weeks weighed by title per point (a playoff week ~10x a regular one). On plain points an
+    extra player could win a spot in January and cost March: that was the -1.7.
+  - **A spot is held or streamed**: 0-3 spots stay open for each week's best free agents. A team misses its 11th-13th man by 57 points
+    a week with the spot left empty, ~3 once it is streamed.
+  - **A free agent counts at `FREE_SHARE` .9**: over weeks 2-9 the best 12 made .916 of their projection a game, rostered players 1.014, so .904
+    [.85,.97] against them (.89-.92 by any grouping). Nobody took him for a reason: those claimed later that week made 1.12, the rest .86. He
+    counts in full once rostered (players added in the last 7 days made 1.05), so his number jumps the day he is added.
+  - **Pickups land `PICKUP_SHARE` .85** of the rest (replayed .84 [.78,.90]; the two together .77, real claims .71).
+  - **Under about .3 of title a price is a coin flip**: at .92 instead of .90 one last-man upgrade goes from 0 to +.12 and his $17 bid returns to
+    the plan, because the plan does not count what a bid costs (open, owner).
+  - Real points per point of price (112 team-weeks, projection as of each Monday, real box scores), before -> after: top 7 .49 -> .99, 8th-10th
+    .23 -> 1.23, 11th-13th .07 -> 1.14. Fit and scored on the same weeks: re-score in February (`val_free.py 0.9`).
+  - **Prices it must never give** (test_roster_worth.py): an add below 0, a drop above 0, a swap above the add alone. The search equals brute
+    force on my roster (4 cases, ~1,500 ways each); where it misses (2 of 14 teams), `deltas` enforces them.
+  - Tried and dropped: pickups that may replace anyone at a cost (a better player could price at 0), "last 3 only" (1.2-point cliffs),
+    weights from 40k sims (one week misread 10x). Ladder: +.25 FPTS/g moves a price at most .16, never down.
+  - `value_players` ~1 min in its own process, next week the same. A bid price (`waiver_bids`) never reads title value. Not in the Trades tab:
+    `trade_board` still uses `season_odds.held`. Research: `.horizon/title-bench-2026-12/RESULTS.md`.
 - **Keep value (2026-11-04, `keep_values`):** before it, a player with no games left looked worthless, so plans sold
   roster quality for one-game streams (Jalen Green, ROS rank 77, dropped on the week's last day: the old objective
   was an exact tie between dropping him and a streamer). keep = max(his FPTS/g - replacement, 0) x the games he is
@@ -238,7 +259,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
   (`availability.rates` counts from it). ~40 s in its own process, one at a time per league; cached per day, rosters and
   plan, so injury news that leaves the plan unchanged moves the number the next day. Not for `keep` what-ifs (public
   site). **"No change" is usually real:** the last bench spots are worth 0.0 while IL returners will push them off the roster (2026-12-26: Harris,
-  Raynaud, Hayes 0.0; dropping Braun -1.9, DiVincenzo -2.9). A swap the plan did not pick: `title_odds.py <league> --swap "<add>" "<drop>"`. **End-of-bench title numbers are not reliable (open, 2026-12-29):** a 13th man's price is which weeks he happens to play more, not how good he is: one swap read +1.2 for +39 FPTS over 11 weeks and 0.0 at 1.5 FPTS/g less, and adding a free agent with nobody dropped read -1.7, which a manager who can sit him cannot suffer. Each priced week plan, moves or not, is logged to `.cache/title_odds_history.jsonl` (once per day per roster and plan). **Ticker** (owner, 2026-12-27): `/api/plan-odds` `last_week` = `base` of the last reading taken during the previous fantasy week, whichever week's plan it priced (no-move plans of two weeks share one job key). Readings come from opening the page only (no scheduled run): the ticker compares with the last visit of last week, and there is none after a week with no visit.
+  Raynaud, Hayes 0.0; dropping Braun -1.9, DiVincenzo -2.9). A swap the plan did not pick: `title_odds.py <league> --swap "<add>" "<drop>"`. Each priced week plan, moves or not, is logged to `.cache/title_odds_history.jsonl` (once per day per roster and plan). **Ticker** (owner, 2026-12-27): `/api/plan-odds` `last_week` = `base` of the last reading taken during the previous fantasy week, whichever week's plan it priced (no-move plans of two weeks share one job key). Readings come from opening the page only (no scheduled run): the ticker compares with the last visit of last week, and there is none after a week with no visit.
 - **Next week plan (owner 2026-11-08):** the page also asks for the week after
   the one selected (`/api/plan?after=previous`): it continues from the roster THIS week's plan ends with (`claim_planner.end_state`;
   Yahoo's stored lineups are not read then, `stored_source='continued'`; the DB's free agents never overwrite its pickups: they

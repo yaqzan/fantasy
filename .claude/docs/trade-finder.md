@@ -175,7 +175,7 @@ sent from a search keeps its row on the board.
   fewest model FPTS over the weeks someone has to sit (2026-12-26; was projection x availability, which ignored schedule
   collisions; not every week left, or a long absentee's weeks out bench him first). Removing a player and adding nobody
   should not add points: it did for 10 of Courtside's 211 (up to +171 a season, NSY +88), now 7 (up to +90), none of
-  NSY's; single weeks can still rise. The rest is one-at-a-time picking: not worth a wider search. Without the limit IL
+  NSY's; single weeks can still rise. The week plan's title values no longer use this order (it weighs a January point like a March one: lineup-optimizer.md "Title values"); trades still do. Without the limit IL
   returners were free depth: Courtside's
   median real/model ratio went .89 -> .97 with it,
   and good 2-for-1s had read as near break-even.
