@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getTeamStandings, getTeamRosters, undraftPlayer, errorMessage } from '../services/api';
+import usePlanOdds from '../usePlanOdds';
 import useLeagueViewState, { statOptions, validStat } from '../useLeagueViewState';
-import { selectClass, shortDate } from '../weeks';
+import { defaultWeekStart, selectClass, shortDate } from '../weeks';
 import { PlayerName } from './PlayerCard';
 import Segmented from './Segmented';
 import TeamEditModal from './TeamEditModal';
@@ -24,9 +25,17 @@ const rankTone = (rank, n) => {
 const ovrTone = (z) => (z >= 75 ? 'text-green-400' : z >= 60 ? 'text-green-600' : z && z <= 25 ? 'text-red-400' : z && z <= 40 ? 'text-red-600' : 'text-gray-400');
 
 // A points league shows real results only (owner, 2026-12-26): Scored and Allowed, for the view picked.
-const POINT_COLS = [['for', 'Scored', 'scored'], ['against', 'Allowed', 'allowed']];
+const POINT_COLS = [['for', 'Scored', 'points scored'], ['against', 'Allowed', 'points allowed']];
 const pointsValue = (r, key, view) => (view === 'week' ? r.week_points?.[key]
   : r.season ? r.season[key] / (view === 'totals' ? 1 : r.season.weeks) : undefined);
+// The title chance (title_odds.py), a column of its own beside the results (owner, 2026-12-29): every team's, with my moves of this week made.
+const TITLE_COL = ['title', 'Title', 'title chance'];
+const chanceText = (v) => `${(v * 100).toFixed(1)}%`;
+// My chance against where last week left it, in points of the two numbers as printed.
+const Ticker = ({ was, now }) => {
+  const v = (Math.round(now * 1000) - Math.round(was * 1000)) / 10;
+  return <span className={v > 0 ? 'text-green-400' : v < 0 ? 'text-red-400' : ''} title="Since last week"> {v > 0 ? '▲' : v < 0 ? '▼' : ''}{Math.abs(v).toFixed(1)}</span>;
+};
 const whole = (v) => Math.round(v).toLocaleString('en-US');
 
 const formatValue = (value, meta, category) => {
@@ -115,6 +124,9 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
     focusRow.current.scrollIntoView({ block: 'start' });
   }, [standings, rosters]);
 
+  const odds = usePlanOdds(points && `${teamKey}|${refreshTrigger}`, defaultWeekStart(config?.league?.weeks), config?.default_stat_type || 'projected');
+  const pointCols = !points ? [] : odds?.supported === false ? POINT_COLS : [TITLE_COL, ...POINT_COLS];
+
   const toggle = (id) => setOpen(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const remove = async (name, team) => {
     if (!window.confirm(`Take ${name} off ${team.name}? He becomes a free agent here (the next platform sync puts him back if he is still on that roster).`)) return;
@@ -128,10 +140,10 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
   const ranked = data?.teams || [];
   // Points: rank 1 = the most, scored and allowed alike (owner, 2026-12-27); a team without the number goes last
   // and unranked.
-  const pointRanks = Object.fromEntries((points ? POINT_COLS : []).map(([key]) => {
-    const have = ranked.map(r => [r.team.id, pointsValue(r, key, view.view)]).filter(([, v]) => v !== undefined);
-    have.sort((a, b) => b[1] - a[1]);
-    return [key, Object.fromEntries(have.map(([id], i) => [id, i + 1]))];
+  const valueOf = (r, key) => (key === 'title' ? odds?.teams && r.team.abbreviation in odds.teams ? Math.round(odds.teams[r.team.abbreviation] * 1000) / 1000 : undefined : pointsValue(r, key, view.view));
+  const pointRanks = Object.fromEntries(pointCols.map(([key]) => {
+    const have = ranked.map(r => [r.team.id, valueOf(r, key)]).filter(([, v]) => v !== undefined);
+    return [key, Object.fromEntries(have.map(([id, v]) => [id, 1 + have.filter(([, x]) => x > v).length]))];   // equal numbers share a rank
   }));
   const rankIn = (r, key) => (key === 'record' ? r.standing : points ? pointRanks[key]?.[r.team.id] : r.category_rankings[key]);
   const order = points ? sortKey || 'for' : sortKey;   // a points league is ranked by what it scored
@@ -146,7 +158,7 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
   const byRecord = sortKey === 'record';
   const playoffTeams = byRecord || (!points && !sortKey) ? data?.playoffs?.teams || 0 : 0;
   const mine = (t) => t.abbreviation === config?.MY_TEAM_ABV;
-  const cols = (points ? POINT_COLS.length : categories.length) + 2;
+  const cols = (points ? pointCols.length : categories.length) + 2;
 
   const teamCell = (t, rank, sub, extra = '') => (
     <td className={`sticky left-0 z-[1] px-2 py-1.5 w-[10.5rem] min-w-[10.5rem] max-w-[10.5rem] sm:w-60 sm:min-w-[15rem] sm:max-w-[15rem] ${mine(t) ? 'bg-row-mine' : 'bg-gray-800'} ${extra}`}>
@@ -225,9 +237,9 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
                     {points ? 'W-L' : 'W-L-T'}
                   </button>
                 </th>
-                {points && POINT_COLS.map(([key, label, verb]) => (
+                {pointCols.map(([key, label, verb]) => (
                   <th key={key} className="px-1 py-2 text-center">
-                    <button onClick={() => setSortKey(key === 'for' || sortKey === key ? null : key)} title={`Rank by points ${verb}`}
+                    <button onClick={() => setSortKey(key === 'for' || sortKey === key ? null : key)} title={`Rank by ${verb}`}
                             className={`text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap ${order === key ? 'text-nba-orange' : 'text-gray-400 hover:text-gray-200'}`}>
                       {label}
                     </button>
@@ -255,16 +267,16 @@ const Standings = ({ config, teams, onTeamUpdate, refreshTrigger, focus }) => {
                       <td className="px-2 py-1.5 text-center text-xs sm:text-sm tabular-nums whitespace-nowrap text-gray-200">
                         {r.record ? `${r.record.w}-${r.record.l}${points ? '' : `-${r.record.t}`}` : '-'}
                       </td>
-                      {points && POINT_COLS.map(([key, , verb]) => {
-                        const value = pointsValue(r, key, view.view);
+                      {pointCols.map(([key, , verb]) => {
+                        const value = valueOf(r, key);
                         const rank = rankIn(r, key);
                         return (
                           <td key={key} className="px-1 py-1.5 text-center">
-                            {value === undefined ? <span className="text-gray-500">-</span> : (
-                              <div className={`inline-flex flex-col items-center min-w-[3.5rem] rounded px-1.5 py-0.5 ${rankTone(rank, n)} ${order !== key ? 'opacity-60' : ''}`}
-                                   title={`Points ${verb}: rank ${rank} of ${n}`}>
-                                <span className="text-xs sm:text-sm font-semibold tabular-nums leading-tight">{whole(value)}</span>
-                                <span className="text-[10px] opacity-75 leading-none tabular-nums">{rank}</span>
+                            {value === undefined ? <span className="text-gray-500">{key === 'title' && !odds ? '…' : '-'}</span> : (
+                              <div className={`inline-flex flex-col items-center min-w-[3rem] rounded px-1.5 py-0.5 ${rankTone(rank, n)} ${order !== key ? 'opacity-60' : ''}`}
+                                   title={`Rank ${rank} of ${n} by ${verb}`}>
+                                <span className="text-xs sm:text-sm font-semibold tabular-nums leading-tight">{key === 'title' ? chanceText(value) : whole(value)}</span>
+                                <span className="text-[10px] opacity-75 leading-none tabular-nums whitespace-nowrap">{rank}{key === 'title' && mine(t) && odds.last_week != null && <Ticker was={odds.last_week} now={value} />}</span>
                               </div>
                             )}
                           </td>

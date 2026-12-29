@@ -29,10 +29,14 @@ const Race = ({ days, who, points, go }) => {
   ));
 };
 
+// A side's name, its title chance in brackets once priced (title_odds.py, my moves of this week made; owner, 2026-12-29).
+const Named = ({ name, title, open }) => (title == null ? <TeamName open={open}>{name}</TeamName>
+  : <TeamName open={open}><span className="mx-named"><span>{name}</span><small title="To win the title">({(title * 100).toFixed(1)}%)</small></span></TeamName>);
+
 // `picks`: the pickups the team has left (null = not known, or the week is over).
-const Side = ({ name, value, other, sub, picks, left, points, open }) => (
+const Side = ({ name, title, value, other, sub, picks, left, points, open }) => (
   <div className="mx-side">
-    <TeamName open={open}>{name}</TeamName>
+    <Named name={name} title={title} open={open} />
     <b className={`${other != null && value < other ? 'mx-lo' : ''} ${points && value >= 1000 ? 'mx-wide' : ''}`}>{points || Number.isInteger(value) ? whole(value) : value.toFixed(1)}</b>
     {sub && <small>{sub}</small>}
     {picks != null && <small className={`mx-picks ${picks ? '' : 'mx-none'}`}>{picks} pickup{picks === 1 ? '' : 's'}{left ? ' left' : ''}</small>}
@@ -76,7 +80,7 @@ export const ThisWeek = ({ m, format, stage }) => {
     <section aria-label="This week" className="mx-top" style={a ? {
       backgroundImage: `radial-gradient(${55 + 45 * a}% ${70 + 50 * a}% at 50% 26%, rgb(${colour} / ${0.4 * a}), rgb(${colour} / ${0.1 * a}) 55%, transparent 82%)` } : undefined}>
       <div className="mx-v">
-        <Side name="You" value={m.now[0]} other={m.now[1]} sub={proj(m.projected[0])} picks={m.picks[0]} left points={m.points} open={m.go[0]} />
+        <Side name="You" title={m.titles?.[0]} value={m.now[0]} other={m.now[1]} sub={proj(m.projected[0])} picks={m.picks[0]} left points={m.points} open={m.go[0]} />
         {m.chance != null && (
           <div className="mx-odds">
             <b className={text.length > 3 ? 'mx-long' : ''} style={a ? {
@@ -84,7 +88,7 @@ export const ThisWeek = ({ m, format, stage }) => {
             {m.before == null || pctText(m.before) === text ? <small>to win</small> : <From was={m.before} now={m.chance} text={pctText} />}
           </div>
         )}
-        {m.now[1] != null ? <Side name={m.who} value={m.now[1]} other={m.now[0]} sub={proj(m.projected[1])} picks={m.picks[1]} left points={m.points} open={m.go[1]} /> : <div className="mx-side"><TeamName open={m.go[1]}>{m.who}</TeamName></div>}
+        {m.now[1] != null ? <Side name={m.who} title={m.titles?.[1]} value={m.now[1]} other={m.now[0]} sub={proj(m.projected[1])} picks={m.picks[1]} left points={m.points} open={m.go[1]} /> : <div className="mx-side"><Named name={m.who} title={m.titles?.[1]} open={m.go[1]} /></div>}
       </div>
       {m.days && <div className="mx-week"><Race days={m.days} who={m.who} points={m.points} go={m.go} /></div>}
       {m.cats && <Categories cats={m.cats} format={format} />}
@@ -94,43 +98,25 @@ export const ThisWeek = ({ m, format, stage }) => {
   );
 };
 
-// A later week, quieter: two rosters on paper, my title chance beside it. Tapped: the chance in each category, and `children`, the moves it counts on.
-export const NextWeek = ({ m, label = 'Next week', stage, title, children }) => {
+// A later week, quieter: two rosters on paper. Tapped: the chance in each category, and `children`, the moves it counts on.
+export const NextWeek = ({ m, label = 'Next week', stage, children }) => {
   const [open, setOpen] = useState(false);
   const more = !!(m.cats || children);
   return (
     <>
-      <div className="mx-duo">
-        <section aria-label={label} className="mx-top mx-quiet">
-          {/* a tap anywhere opens it; the team names are buttons of their own, so the card is not one */}
-          <div className={more ? 'mx-plain' : undefined} onClick={more ? () => setOpen(!open) : undefined}>
-            {more ? <button className="mx-cap" aria-expanded={open}>{label} <Chevron open={open} /></button> : <span className="mx-cap">{label}</span>}
-            <span className="mx-v">
-              <Side name="You" value={m.projected[0]} other={m.projected[1]} picks={m.picks[0]} points={m.points} open={m.go[0]} />
-              {m.chance != null && <span className="mx-odds"><b>{pctText(m.chance)}</b><From was={m.before} now={m.chance} text={pctText} /></span>}
-              {m.projected[1] != null ? <Side name={m.who} value={m.projected[1]} other={m.projected[0]} picks={m.picks[1]} points={m.points} open={m.go[1]} /> : <span className="mx-side"><TeamName open={m.go[1]}>{m.who}</TeamName></span>}
-            </span>
-          </div>
-          <Stage stage={stage} />
-        </section>
-        {title}
-      </div>
+      <section aria-label={label} className="mx-top mx-quiet">
+        {/* a tap anywhere opens it; the team names are buttons of their own, so the card is not one */}
+        <div className={more ? 'mx-plain' : undefined} onClick={more ? () => setOpen(!open) : undefined}>
+          {more ? <button className="mx-cap" aria-expanded={open}>{label} <Chevron open={open} /></button> : <span className="mx-cap">{label}</span>}
+          <span className="mx-v">
+            <Side name="You" value={m.projected[0]} other={m.projected[1]} picks={m.picks[0]} points={m.points} open={m.go[0]} />
+            {m.chance != null && <span className="mx-odds"><b>{pctText(m.chance)}</b><From was={m.before} now={m.chance} text={pctText} /></span>}
+            {m.projected[1] != null ? <Side name={m.who} value={m.projected[1]} other={m.projected[0]} picks={m.picks[1]} points={m.points} open={m.go[1]} /> : <span className="mx-side"><TeamName open={m.go[1]}>{m.who}</TeamName></span>}
+          </span>
+        </div>
+        <Stage stage={stage} />
+      </section>
       {open && more && <div className="mx-top mx-quiet mx-plan">{m.cats && <Categories cats={m.cats} quiet />}{children}</div>}
     </>
   );
 };
-
-// My chance of the title, this week's moves made (title_odds.py: the rest of the season). Priced behind the plan, ~40 s the first time: … till then.
-const titleText = (v) => `${(v * 100).toFixed(1)}%`;
-// Under it, up or down against where last week left it (`was`), in points of the two numbers as printed.
-const Ticker = ({ was, now }) => {
-  if (was == null) return null;
-  const v = (Math.round(now * 1000) - Math.round(was * 1000)) / 10;
-  return <small className={`mx-tick ${tone(v)}`} title="Since last week">{v ? `${v > 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}%` : '0.0%'} wk</small>;
-};
-export const TitleChance = ({ base, after, was }) => (
-  <section aria-label="Title" className="mx-top mx-quiet mx-title">
-    <span className="mx-cap">Title</span>
-    <span className="mx-odds"><b>{base == null ? '…' : titleText(after)}</b>{base != null && <><From was={base} now={after} text={titleText} /><Ticker was={was} now={after} /></>}</span>
-  </section>
-);

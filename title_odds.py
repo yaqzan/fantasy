@@ -64,7 +64,7 @@ def start_roster(plan):
 
 
 def price(lg, roster, moves, skip=(), so=None, sims=SIMS):
-    """{'base': title chance with `roster`, 'after': with every move made, 'moves': each with 'title', the change from
+    """{'base': title chance with `roster`, 'after': with every move made, 'teams': every team's then ({abv: chance}), 'moves': each with 'title', the change from
     making that move alone (None: only streamed players, `skip`)}. For the rest of the season; the week under way is not
     touched (its plan shows its own win chance)."""
     from season_odds import SeasonOdds
@@ -72,9 +72,11 @@ def price(lg, roster, moves, skip=(), so=None, sims=SIMS):
     me = lg.my_team
     weeks = [w for w in so.wk if w not in so.so_far]
 
-    def title(players):
+    def shares(players):
         deltas = {w: {me: so.team_week(w, me, players)[0] - so.mw[w][me][0]} for w in weeks}
-        return float(so.run(deltas, sims=sims)['title'][so.ix[me]])
+        return so.run(deltas, sims=sims)['title']
+    def title(players):
+        return float(shares(players)[so.ix[me]])
     def swap(players, m):
         drop, add = (p if p not in skip else None for p in (m['drop'], m['add']))
         return [p for p in players if p != drop] + ([add] if add and add not in players else [])
@@ -84,7 +86,9 @@ def price(lg, roster, moves, skip=(), so=None, sims=SIMS):
         alone = swap(roster, m)
         out.append({**m, 'title': None if sorted(alone) == sorted(roster) else round(title(alone) - base, 4)})
         after = swap(after, m)
-    return {'base': round(base, 4), 'after': round(title(after), 4), 'moves': out}
+    end = shares(after)
+    return {'base': round(base, 4), 'after': round(float(end[so.ix[me]]), 4), 'moves': out,
+            'teams': {t: round(float(end[i]), 4) for t, i in so.ix.items()}}
 
 
 # ---------------------------------------------------------------- the API side
@@ -193,14 +197,14 @@ def last_week(lg, today=None):
 
 
 def ask(lg, plan):
-    """The title odds of `plan` (a /api/plan payload): {'supported', 'running', 'base', 'after', 'moves', 'last_week'}. Not priced
+    """The title odds of `plan` (a /api/plan payload): {'supported', 'running', 'base', 'after', 'teams', 'moves', 'last_week'}. Not priced
     yet: starts the run and says running (one at a time per league). A run that failed is not retried for the same plan."""
     if lg.missing('season_odds') or not plan.get('supported'):
         return {'supported': False}
     moves = moves_of(plan)   # none: the title chance alone
     from trade_board import roster_fingerprint
     job = {'roster': start_roster(plan), 'moves': moves, 'skip': sorted(streamed(plan))}
-    raw = json.dumps([datetime.now().date().isoformat(), roster_fingerprint(lg), job], sort_keys=True)
+    raw = json.dumps([2, datetime.now().date().isoformat(), roster_fingerprint(lg), job], sort_keys=True)   # 2 = what `price` stores: an older reading is priced again
     job['key'] = hashlib.sha1(raw.encode('utf-8')).hexdigest()[:20]
     job['week'], job['log'] = plan['week_start'], not plan.get('continues_from')
     with _lock:   # requests run side by side: one writes the job and starts the run

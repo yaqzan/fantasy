@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { analyze, getPickups, getPlan, getPlanOdds, getSelectedLeague, getStagePlan, setUndroppable, errorMessage } from '../services/api';
+import { analyze, getPickups, getPlan, getSelectedLeague, getStagePlan, setUndroppable, errorMessage } from '../services/api';
 import useRosterRefresh from '../useRosterRefresh';
+import usePlanOdds from '../usePlanOdds';
 import useLeagueViewState, { statOptions, validStat } from '../useLeagueViewState';
 import { WeekSelect, defaultWeekStart, selectClass, shortDate, weekDays } from '../weeks';
 import RosterStatus from './RosterStatus';
-import { ThisWeek, NextWeek, TitleChance } from './matchup/Top';
+import { ThisWeek, NextWeek } from './matchup/Top';
 import Moves, { dueText, resetText, Hold, Move, PlanDays } from './matchup/Moves';
 import { Calendar, Night } from './matchup/Lineup';
 import Roster, { FindFreeAgent } from './matchup/Roster';
@@ -62,7 +63,6 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const [plans, setPlans] = useState({});         // kept names joined -> {plan, next} ({error} when the plan failed)
   const [kept, setKept] = useState([]);           // players of mine a what-if may not drop, for this visit
   const [picks, setPicks] = useState(null);       // category leagues: /api/pickups of the week the next claim lands in
-  const [odds, setOdds] = useState(null);         // title chance each swap of the plan makes (/api/plan-odds)
   const [candidate, setCandidate] = useState(null);   // the pickup chosen by hand
   const [whatIfs, setWhatIfs] = useState({});
   const [stage, setStage] = useState(null);
@@ -109,18 +109,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
 
   // Title chance per swap: asked once the plan is up (it never waits on this), then again while the server is still at it.
   const shown = !kept.length && plans['']?.plan;
-  useEffect(() => {
-    setOdds(null);
-    if (!shown?.supported) return undefined;
-    let timer, live = true, tries = 0;
-    const ask = () => getPlanOdds(week, stat).then(o => {
-      if (!live) return;
-      if (o.running && ++tries < 30) timer = setTimeout(ask, 6000);
-      else setOdds(o);
-    }).catch(() => { if (live) setOdds({}); });   // the moves stand without it
-    ask();
-    return () => { live = false; clearTimeout(timer); };
-  }, [shown, week, stat]);
+  const odds = usePlanOdds(shown?.supported ? shown : null, week, stat);   // the moves stand without it
   // undefined = still being priced, null = no number for it
   const titleOf = (add, drop) => (kept.length ? null : !odds ? undefined : odds.moves?.find(m => m.add === add && m.drop === drop)?.title ?? null);
 
@@ -231,6 +220,8 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   };
   const view1 = plan?.view || what1?.view || data.view, view2 = planNext?.view || what2?.view || next?.view;
   const top = matchup(data, what1 || data.current, plan, data.view, what1 && data.current);
+  // not beside a what-if's numbers: a kept player's plan is not priced
+  if (!kept.length && odds?.teams) top.titles = [config.MY_TEAM_ABV, data.opponent === 'league average' ? null : data.scheduled_opponent].map(t => odds.teams[t]);
   const fresh = !progress.started || top.started[0] == null;
   const canonOff = [['', data.canon?.diff_mine], ['their ', data.canon?.diff_theirs]].flatMap(([w, o]) => Object.entries(o || {}).filter(([, v]) => Math.abs(v) > 0.0015).map(([k, v]) => `${w}${k} ${v > 0 ? '+' : ''}${v}`));
   const notes = [
@@ -256,7 +247,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const selected = nights.find(n => n.date === night) || nights[0];
   const plays = (team) => [...(data.team_days[team] || []), ...(next?.team_days[team] || [])];
   const people = { ...next?.people, ...data.people };
-  const info = (v, name) => ({ name, team: people[name]?.[0], positions: people[name]?.[1], hurt: [], up: 0, nights: {}, ...v?.players?.[name] });
+  const info = (v, name) => ({ name, team: people[name]?.[0], positions: people[name]?.[1], hurt: [], up: 0, nights: {}, known: !!v?.players?.[name], ...v?.players?.[name] });   // known: false = the plan could not draw its nights
   const stripNext = nextWeek ? { days: weekDays(nextWeek, weeks.find(w => w.start === nextWeek).end), plays } : null;
   const daysLeft = weekDays(data.week_start, data.week_end).filter(d => d >= today);
 
@@ -279,7 +270,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
       const tx = adds[m.add] || {}, date = tx.timing && !tx.timing.early ? tx.timing.day : m.date;
       const until = txOf(plan, 'drop').find(t => t.player === m.add)?.date;   // dropped again this week: only the nights he is mine
       return { id: m.add, date, link: linkTo(m.add, m.drop), at: tx.timing?.early ? '' : tx.timing?.by || '', due: dueText(tx.timing), bid: tx.bid, gain: m.gain, title: titleOf(m.add, m.drop || null), add: info(plan.view, m.add), drop: m.drop && info(plan.view, m.drop),
-        waiver: tx.bid && !tx.timing ? m.date : null, days: daysLeft.filter(d => d >= date && (!until || d < until)), next: until ? null : stripNext, keep: m.drop && keepOf(m.drop),
+        waiver: tx.bid && !tx.timing ? m.date : null, days: daysLeft.filter(d => d >= date && (!until || d < until)), next: until ? null : stripNext, gone: { days: daysLeft.filter(d => d >= date), next: stripNext }, keep: m.drop && keepOf(m.drop),
         others: m.alternatives.map(a => ({ name: a.name, link: linkTo(a.name, m.drop), p: info(plan.view, a.name), diff: a.win_chance - plan.plan.win_chance })) };
     });
   };
@@ -287,8 +278,8 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
     const v = card, thisWeek = claimWeek === week, days = (thisWeek ? daysLeft : stripNext.days).filter(d => d >= claim.date);
     const open = racing && now.getTime() >= resets;
     return [{ id: claim.add, date: !racing ? claim.due : open ? today : claimWeek, at: '', backup, link: linkTo(claim.add, claim.drop),
-      due: racing ? (open ? 'now' : resetText(card.resets)) : claim.by ? dueText({ by: claim.by }) : '', gain: claim.win_chance - base, add: info(v, claim.add), drop: claim.drop && info(v, claim.drop),
-      days, next: thisWeek ? stripNext : null,
+      due: racing ? (open ? 'Now' : resetText(card.resets)) : claim.by ? dueText({ by: claim.by }) : '', gain: claim.win_chance - base, add: info(v, claim.add), drop: claim.drop && info(v, claim.drop),
+      days, next: thisWeek ? stripNext : null, gone: { days, next: thisWeek ? stripNext : null },
       keep: claim.drop && { line: `${claim.instead ? `drops ${claim.instead.drop} instead` : 'no claim then'}, ${change((claim.instead?.win_chance ?? base) - claim.win_chance)}`,
         run: () => setKept([...kept, claim.drop]) },
       others: claims.map(claimOf).filter(c => c && c.add !== claim.add)
@@ -305,15 +296,18 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   };
   const back = txOf(plan, 'il_out').map(t => {
     const i = free.findIndex(d => d.date === t.date && !inIl(d.name, d.date));
-    return { name: t.player, text: 'back', date: t.date, drop: i < 0 ? null : free.splice(i, 1)[0], nights: plan.view?.players?.[t.player]?.nights };
+    return { name: t.player, text: 'back', date: t.date, drop: i < 0 ? null : free.splice(i, 1)[0] };
   });
   const side = !plan ? [] : [...back, ...txOf(plan, 'il_in').map(t => ({ name: t.player, text: 'to IL', date: t.date })), ...free.map(d => ({ ...d, text: 'drop' }))];
   if (!plan && roster.il_slots > data.il.length) data.roster.filter(n => OUT_STATUS.includes(data.injury[n])).forEach(n => side.push({ name: n, text: 'out: to IL', date: today }));
   const claimLater = !points && claimWeek !== week && !racing, dueNow = claimLater ? [] : moves;   // next week's claim opens under Next week, until it is a race
-  const dates = points ? daysLeft : [...new Set([...dueNow.map(m => m.date), ...side.map(s => s.date)])].sort();
-  const lastDue = [...dueNow.map(m => m.date), ...side.map(s => s.date)].sort().pop();
-  const groups = dates.filter(d => d <= lastDue || (dueNow.length > 0 && daysLeft.length <= 3))
-    .map(date => ({ date, title: date === progress.today ? 'Today' : null, moves: dueNow.filter(m => m.date === date).sort((a, b) => a.at.localeCompare(b.at) || (b.title || 0) - (a.title || 0) || (b.gain || 0) - (a.gain || 0)), notes: side.filter(s => s.date === date) }));
+  // each line carries its own date; "Now" and a race for the reset ("Sun midnight") say it all themselves
+  const dayOf = (date) => (date === progress.today ? 'Today' : dayDate(date));
+  const slip = (n) => ({ ...n, day: dayOf(n.date), days: daysLeft.filter(d => d >= n.date), next: stripNext,
+    p: ['back', 'drop'].includes(n.text) ? info(plan?.view, n.name) : null, drop: n.drop && { ...n.drop, p: info(plan?.view, n.drop.name) } });
+  const byDue = (a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at) || (b.title || 0) - (a.title || 0) || (b.gain || 0) - (a.gain || 0);
+  const items = [...[...dueNow].sort(byDue).map(m => ({ date: m.date, m: { ...m, day: racing || m.due === 'Now' ? null : dayOf(m.date) } })), ...side.map(n => ({ date: n.date, n: slip(n) }))]
+    .sort((a, b) => a.date.localeCompare(b.date));   // a day's pickups before its other lines
   const planDays = (p) => (p?.days || []).map(d => {
     const names = (type) => d.transactions.filter(t => t.type === type).map(t => t.player);
     return { date: d.date, adds: names('add').map(n => info(p.view, n)), drops: names('drop').map(n => info(p.view, n)), back: names('il_out'), il: names('il_in') };
@@ -332,13 +326,12 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const holdNow = holding && (claimWeek === week || now.getTime() >= Date.parse(card.resets) - 2 * DAY_MS);
   const movesSection = !over && (
     <Moves kept={kept} onUndo={(n) => setKept(kept.filter(k => k !== n))}
-      groups={groups} {...strips}
+      items={items} {...strips}
       loading={waiting && (left > 0 || (!points && daysLeft.length <= 2))} error={held.error || picks?.error || (held.plan && !held.plan.supported ? held.plan.reason : null)}
       warnings={plan?.warnings || []} hold={holdNow ? hold : null} />
   );
   const later = planDays(planNext);
-  const nextMoves = hold && !holdNow ? hold : later.length ? <PlanDays days={later} /> : claimLater && moves.length ? moves.map(m => <Move key={m.id} m={{ ...m, due: `${dayDate(m.date)} ${m.due}` }} {...strips} />) : null;
-  const title = points && !kept.length && (plan || waiting) && (!odds || odds.base != null) ? <TitleChance base={odds?.base} after={odds?.after} was={odds?.last_week} /> : null;
+  const nextMoves = hold && !holdNow ? hold : later.length ? <PlanDays days={later} /> : claimLater && moves.length ? moves.map(m => <Move key={m.id} m={{ ...m, day: dayDate(m.date) }} {...strips} />) : null;
 
   // ---- roster
   const when = (type, name) => [...txOf(plan, type), ...txOf(planNext, type)].find(t => t.player === name)?.date
@@ -374,8 +367,8 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
       <div className="mx-cols">
         <div>
           <ThisWeek format={format} m={{ ...top, fresh, now: fresh ? top.projected : top.started, days: view1?.days, notes }} stage={showNext ? null : stageRow} />
-          {showNext && second ? <NextWeek m={second} stage={last ? null : stageRow} title={title}>{nextMoves}</NextWeek>
-            : <>{title}{nextMoves && <div className="mx-top mx-quiet mx-plan"><span className="mx-cap">Next week</span>{nextMoves}</div>}</>}
+          {showNext && second ? <NextWeek m={second} stage={last ? null : stageRow}>{nextMoves}</NextWeek>
+            : nextMoves && <div className="mx-top mx-quiet mx-plan"><span className="mx-cap">Next week</span>{nextMoves}</div>}
           {last && <NextWeek m={last} label={`Week ${at + 3}`} stage={stageRow} />}
           {movesSection}
         </div>

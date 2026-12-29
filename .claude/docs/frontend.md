@@ -114,7 +114,9 @@ red near the bottom, grey mid-pack, the Matchup chip family). Points leagues sho
 toggle drives **Scored** and **Allowed**. Totals: the season's FPTS summed from `matchup_results` (finished weeks; equal
 to Yahoo's points for / against for all 14 Courtside teams on 2026-12-26). Per game: that over the weeks played (a
 "game" is a matchup). This week: the platform's scoreboard so far (`canon.scores`, 90 s cache; `-` when it can't be
-read). Ranked by Scored in the view picked (tap Allowed to rank by it). Rank 1 and green = the most in both columns
+read). **Title** (owner, 2026-12-29), first of the three: every team's title chance (`/api/plan-odds` `teams`, Matchup's numbers when it stands on its default week and stats, "…" while
+they are priced), under mine the ticker, "▼1.7": its change in points since last week ended (`title_odds.last_week`; owner, 2026-12-27; none
+when nothing was priced last week). Ranked by Scored in the view picked (tap Title or Allowed to rank by it). Rank 1 and green = the most in every column
 (owner, 2026-12-27: more Allowed is better); no number yet: `-` chips, ordered by season points scored; no playoff line (that order is not the
 standings) and no Healthy box (it only moves projections). Tap a row: that team's roster opens under it (slot,
 OVR; points leagues FPTS a game and the Players tab's # instead, both in the stats picked above, owner 2026-12-26; injury pill, x = take him off, confirmed; Edit team). My roster starts open. Tap a category header to rank by
@@ -137,20 +139,25 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
 - **The week = two bars** (`Race`): a segment a day, as wide as its points, softly toned against projection (`dayTone`: grey, moss, clay), the over / under
   printed in each: a tile is never narrower than its number, out of proportion if need be, a day of no points included (owner, 2026-12-26); days to come plain and dim. Both end at the projected totals. **No colour key, no stripes.** Category leagues count games.
 - **Next week has no day tiles** (owner, 2026-12-26). In a category league a tap opens the chance per category.
-- **One win chance per week, with the moves made; "↑ from 47%" under it** (`From`, both weeks and the title; owner 2026-12-26, picked from mockups: no
+- **One win chance per week, with the moves made; "↑ from 47%" under it** (`From`, both weeks; owner 2026-12-26, picked from mockups: no
   sentence, no second projection). This week says "to win" there when the moves change nothing.
 - **Pickups left under each side's projection** (`mx-picks`; owner 2026-12-26), mine and the opponent's, both weeks; not on a finished week.
-- **Title** (`TitleChance`) beside next week: my title chance with this week's moves; also with no move left. Points leagues only.
-  Under it a ticker (owner, 2026-12-27), "▲ 1.2% wk": the change in points since last week ended (`title_odds.last_week`); none when
-  nothing was priced last week.
+- **Title chance in brackets after each name** at the top, "You (16.4%)", "Opponent (0.0%)" (`Named`; owner, 2026-12-29: moved out of its own card
+  beside next week). This week's matchup only, with my moves of this week made; not in a `keep` what-if. Points leagues only (`usePlanOdds.js`,
+  shared with Standings, which also has the weekly ticker).
 - **Next week's moves open under its card on a tap** (chevron): the plan's days, or a category league's next claim once this week's is used.
-- **Moves** (this week's only) grouped by the day they are due, soonest first. No move to make (no add, IL move, kept player, bid card or error), or a finished week =
-  no section at all: no "no move helps" line, and a warning alone never opens it (owner 2026-12-26/27). Add on his NBA team's fading
-  colour, the drop under him, dimmer: a tile per game left with projected points (minutes in a category league), top right on one line "+6% to win" and, by a cup, what
-  he does to the title, the hurt teammate's dot (red out, amber
-  questionable) and the swing if he sits / plays on the night it touches. Tap: who else, and "Keep X" with its price (a what-if, both weeks).
-  A player back from IL is a line in his own day of this timeline, never a section of his own (owner, 2026-12-28): "Jalen Johnson back", right "drops AJ Green";
-  a tap shows his chance each night ("Tue out, Thu 28%, Sat 75%") and the points of the nights the plan counts. The plan names no pairs: he takes that day's drops no pickup used, in order.
+- **Moves** (this week's only), soonest first, each **a slip of two short rows** (`Slip`; owner, 2026-12-29, "Rows" from mockups in
+  `.horizon/pickup-cards-2026-12-28/`: less scrolling, about 430 px against 2,000). No day headers, no "nothing due" days, no big card for the
+  next one: date over deadline ("Today" / "9 PM"; "Now" alone), the pickup over "drops X", each with his next four games (`Days`: this week's
+  lit, then next week's faint; a corner dot = a hurt teammate swings that night), right +% to win over his points this week. The title
+  chance shows only when not 0.0: in place of the points, or on top when the week gains under 1%. Under 380 px a faint fourth day goes. In a race for the reset the backup ("If he's gone: X") is a third row. No move
+  to make (no add, IL move, kept player, bid card or error), or a finished week = no section at all: no "no move helps" line, and a warning
+  alone never opens it (owner 2026-12-26/27).
+  Tap a slip: the card. Add on his NBA team's fading colour, the drop under him, dimmer: a tile per game left with projected points (minutes
+  in a category league), the hurt teammate's dot (red out, amber questionable) and the swing if he sits / plays, next week's strip, the
+  Add button, the bid and backup, who else, and "Keep X" with its price (a what-if, both weeks).
+  A player back from IL is a slip in this timeline, never a section of his own (owner, 2026-12-28): "Jalen Johnson" / "back, drops AJ Green",
+  right his chance to play the first night the plan counts; a tap shows the chance each night. The plan names no pairs: he takes that day's drops no pickup used, in order.
 - **Lineup:** a margin per night (this week coloured, next week small and grey, blue dot = move due), then the night by NBA game. A finished player's points
   glow with Tonight's `zAura` on (points - projection) / `NIGHT_SD` 13 (the measured spread of one game); a category league glows each stat by its z.
   Unplayed = "~27", grey. My pickups are blue. Box scores: `/api/daily-leaders`, refetched when due.
