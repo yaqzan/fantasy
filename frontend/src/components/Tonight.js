@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import DailyLeaders, { GameModal, Scoreboard, INLINE_GAMES } from './DailyLeaders';
+import DailyLeaders, { GameModal, Scoreboard } from './DailyLeaders';
 import StartDay from './StartDay';
 import TonightPickups from './TonightPickups';
 import { boardLeads } from '../dailyLeaders';
@@ -62,20 +62,14 @@ const Tonight = ({ players, config, startStatus }) => {
   const scoreboard = tiles && <Scoreboard games={tiles} gameId={game?.id ?? null} onPick={setGameId} onInfo={setInfoId} />;
   const pickups = (
     <section className="min-w-0">
-      <h3 className="sm:hidden text-xs uppercase tracking-wide text-gray-400 mb-2">Pickups tonight</h3>
-      <TonightPickups players={players} config={config} scoreboard={scoreboard} inline={tiles?.length <= INLINE_GAMES}
-                      game={game} onClear={() => setGameId(null)} />
+      <TonightPickups players={players} config={config} game={game} onClear={() => setGameId(null)} />
     </section>
   );
   // Wide screens: the pickups keep the left edge, so their toolbar lines up with the other tabs'.
   const decisions = !startStatus ? pickups : (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,49rem)_minmax(0,18rem)] min-[1800px]:grid-cols-[minmax(0,49rem)_minmax(0,26rem)] items-start">
       <section className="min-w-0 lg:order-2 lg:sticky lg:top-2">
-        <h3 className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-nba-orange mb-2">
-          <span className="w-2 h-2 rounded-full bg-nba-orange animate-pulse" aria-hidden="true" />
-          Your lineup: more players than {startStatus.slots} spots
-        </h3>
-        <StartDay config={config} status={startStatus} />
+        <StartDay status={startStatus} />
       </section>
       {pickups}
     </div>
@@ -87,8 +81,8 @@ const Tonight = ({ players, config, startStatus }) => {
       <div className={`min-w-0 ${lead === null ? 'hidden' : lead ? 'order-1' : 'order-2'}`}>
         <DailyLeaders players={players} config={config} onBoard={onBoard} wake={wake} tilesAbove={tiles ? tonight.date : null} />
       </div>
-      <div className={`min-w-0 sm:px-2 sm:py-1 ${lead === null || (lead && !loaded) ? 'hidden' : lead ? 'order-2' : 'order-1'}`}>
-        {scoreboard && <div className="sm:hidden mb-2">{scoreboard}</div>}{/* phones: over everything; wider: the pickups' toolbar */}
+      <div className={`min-w-0 py-2 sm:px-2 sm:py-1 ${lead === null || (lead && !loaded) ? 'hidden' : lead ? 'order-2' : 'order-1'}`}>
+        {scoreboard}
         {decisions}
       </div>
     </div>

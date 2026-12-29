@@ -33,7 +33,7 @@ const PlayerRow = ({ p, labels, pick, points }) => {
   );
 };
 
-const StartDay = ({ config, status }) => {
+const StartDay = ({ status }) => {
   const days = status?.conflict_days || [];
   const [day, setDay] = useState(null);
   const [data, setData] = useState(null);
@@ -53,7 +53,6 @@ const StartDay = ({ config, status }) => {
   const musts = data?.players?.filter(p => p.role === 'must') || [];
   const options = data?.players?.filter(p => p.role === 'toss-up') || [];
   const bench = data?.players?.filter(p => p.role === 'bench') || [];
-  const slots = data?.slots ?? config?.league?.settings?.roster?.active;
 
   return (
     <div className="bg-gray-700 rounded-lg border border-gray-600 p-2 sm:p-3 min-w-0 max-w-3xl">
@@ -70,18 +69,18 @@ const StartDay = ({ config, status }) => {
       {!data && !error && <div className="text-xs text-gray-400 mt-2">Trying every lineup...</div>}
       {error && <div className="text-xs text-red-300 mt-2">{error}</div>}
       {data?.error && <div className="text-xs text-red-300 mt-2">{data.error}</div>}
-      {data && !data.conflict && <div className="text-xs text-gray-300 mt-2">No conflict: {data.candidates} can start for {slots} spots, so everyone does.</div>}
+      {data && !data.conflict && <div className="text-xs text-gray-300 mt-2">No conflict</div>}
       {data?.too_many && <div className="text-xs text-gray-300 mt-2">Too many lineups to try ({data.candidates} players for {data.slots - data.locked.length} spots).</div>}
       {data?.best && (
         <>
           {points ? (
             <div className="mt-2 text-xs text-gray-300">
-              Best lineup tonight: <span className="font-bold text-green-300 tabular-nums">{data.best.fpts}</span> projected points, by role and who is playing.
+              Best lineup: <span className="font-bold text-green-300 tabular-nums">{data.best.fpts}</span> pts
             </div>
           ) : (
           <div className="mt-2 text-xs text-gray-300">
-            Start {data.open_slots} of {data.candidates} vs {data.opponent}. The right group is <span className="font-bold text-green-300 tabular-nums">{pct(data.best.win)}</span> to
-            win the week {!points && `(${data.best.expected} categories)`}; the worst is <span className="font-bold text-red-300 tabular-nums">{pct(data.worst.win)}</span> {!points && `(${data.worst.expected})`}.
+            Start {data.open_slots} of {data.candidates} vs {data.opponent} · best <span className="font-bold text-green-300 tabular-nums">{pct(data.best.win)}</span> to
+            win {!points && `(${data.best.expected} cats)`} · worst <span className="font-bold text-red-300 tabular-nums">{pct(data.worst.win)}</span> {!points && `(${data.worst.expected})`}
           </div>
           )}
           {data.locked.length > 0 && <div className="mt-1 text-[11px] text-gray-400">Already in a game: {data.locked.join(', ')}.</div>}

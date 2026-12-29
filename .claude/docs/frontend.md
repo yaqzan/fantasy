@@ -94,8 +94,10 @@ the tab gets a pulsing dot then; pickups `TonightPickups.js`). The board leads f
 whatever date it shows; the decisions lead otherwise. One rule, `daily_leaders.board_window` ({from, until}, poller's cache
 only), sent in the `/api/fantasy` config and with every board load; the page compares it with its own clock (`boardLeads`), so a
 page left open is not stuck on an old answer; one that has run out reloads the board, neither block showing meanwhile. **Tiles over the pickups** (owner, 2026-12-29): while the decisions
-lead, tonight's scoreboard sits on top, placed as on the live board (`Scoreboard`; phones: the first row; wider: the pickups' toolbar, own row
-over `INLINE_GAMES` under 1800px). A tap narrows the pickups to that game, a second tap opens TV channels. They are `tonight`, not the board's
+lead, tonight's scoreboard sits on top. **The scoreboard is the first row on both views at every width**, the controls (sort included) under it
+(owner, 2026-12-29: "scoreboard first before the other stuff"; never back inside the toolbar row). **No explaining text** on Tonight (same day):
+no "Pickups tonight" title, lineup count, season-averages note or "no game has tipped" line. A board with no stat lines hides its chips and sort.
+A board day with no tiles of its own keeps the row's height (invisible), so the date buttons don't move under the finger. A tap narrows the pickups to that game, a second tap opens TV channels. They are `tonight`, not the board's
 games (before noon Eastern the board shows last night): in the `/api/fantasy` config until the first tip (painted with the pickups; live
 scores would churn its ETag) and in every `/api/daily-leaders` answer, whose `tonight.next_refresh_at` also times the board's refetch. The
 board leaves its own tiles out while it shows that same date. **No flash, no swap in use** (owner, 2026-12-24): under a leading board the
@@ -201,13 +203,13 @@ must keep its `sm:` twin.
 - Tabs are the bottom bar (see Tabs); the draft-mode pill is desktop-only (phones: the menu switch).
 - Rosters live in Standings (tap a team); there is no Fantasy Teams panel above the tabs any more.
 - **One desktop toolbar row** (`Toolbar.js`; owner 2026-12-26: never look for the same toggle on one side of a tab and
-  then the other). Box scores, pickups and Players share the slots, at the same x and y: lead 14rem (date stepper |
-  search | "Pickups tonight" + lineup count), Available, My team, a 12rem switch (Best|Pace | Rankings|Projections |
+  then the other). Box scores, pickups and Players share the slots at the same x (Tonight's row sits under its scoreboard,
+  so not the same y as Players'): lead 14rem (date stepper | search | empty on the pickups), Available, My team, a 12rem switch (Best|Pace | Rankings|Projections |
   pickups sort), then Likely to play or the page's own controls. A page without a slot leaves its gap; never let an
   optional control push a shared one (Today and Clear sit at the right end). Shared label = shared word: "Available",
   not "Free agents". Saved filter state stays per tab.
 - Under 1800px Players' stats, positions and checkboxes fold into a Filters button (they wrapped into a column on the
-  laptop); not in draft mode. The box-score scoreboard with more than 8 games gets its own row below only under 1800px.
+  laptop); not in draft mode. Tonight's scoreboard is its own row above the toolbar.
 - Player Rankings table (in-season) copies Daily Leaders' geometry so tab switches don't jump (owner, 2026-10-20): bare toolbar row
   (60px min, same on both tabs), pinned 15rem Player column (rank + the owner's two-letter chip under it (`OwnerChip`: first and last word's initials, else the first two letters; a muted tint hashed from the name) (other teams only; `fantasy_teams.owner_name`, the Yahoo manager nickname filled by `pull_yahoo sync`, else the team name), name, `F · BOS · 2 + 4 GP`; no status text: dimming
   and the chip say it), 4rem OVR column (5rem in points leagues), stat cards (value + percentile, tinted), stats in `orderColumns` order. Header
@@ -238,8 +240,7 @@ must keep its `sm:` twin.
   points that column paid (FG/FT: made + attempted weights) vs the day's 10+ minute lines, mean/SD, same
   `zTint` steps; columns the league doesn't score stay plain; needs 8+ such lines.
   Desktop is dense (owner, 2026-10-20): tabs and Fantasy Teams (collapsed by default, a muted one-liner) hug the top;
-  title, date, owner chips, Best|Pace, scoreboard and status share one wrapping row; the scoreboard drops to
-  its own scrolling row only past `INLINE_GAMES` (8) games; the "All" chip is gone everywhere (tap the lit owner chip to clear it); "next HH:MM" shows from 2xl up.
+  title, date, owner chips, Best|Pace and status share one wrapping row, under the scoreboard's own row; the "All" chip is gone everywhere (tap the lit owner chip to clear it); "next HH:MM" shows from 2xl up.
 - Draft board: the key/legend is off on phones; the room strip is one line (top bid, spot bar, aim %,
   room factor once picks have prices, pace only when it warns) with team chips behind "Teams".
 - The board's scroll box fills the rest of the screen on phones (measured in `DraftBoard`), so the

@@ -159,12 +159,10 @@ const GameChip = ({ game, selected, dimmed, onOpen }) => {
   );
 };
 
-export const INLINE_GAMES = 8;   // this many games or fewer sit in the toolbar row
-
-// A day's games as one scrolling row (the board's, and tonight's over the pickups). Tap: pick the game; tap the picked
-// one: its TV channels.
+// A day's games as one scrolling row, the first thing on the page (owner, 2026-12-29): the board's, or tonight's over the
+// pickups. Tap: pick the game; tap the picked one: its TV channels.
 export const Scoreboard = ({ games, gameId, onPick, onInfo }) => (
-  <div className="flex gap-1.5 overflow-x-auto thin-scrollbar">
+  <div className="flex gap-1.5 overflow-x-auto thin-scrollbar pb-1 mb-2 sm:mb-1.5">
     {orderGames(games).map(g => (
       <GameChip key={g.id} game={g} selected={g.id === gameId} dimmed={gameId !== null && g.id !== gameId}
                 onOpen={() => (g.id === gameId ? onInfo(g.id) : onPick(g.id))} />
@@ -264,6 +262,12 @@ const DailyLeaders = ({ players, config, onBoard, wake, tilesAbove }) => {
   }, [data, load]);
 
   const shown = data?.date || day;
+  const unplayed = Boolean(data) && !data.players.length;   // nobody to filter or sort
+  const untipped = Boolean(data?.games?.length) && data.games.every(g => g.state === 'pre');
+  // The last games drawn hold the row's height on a day that shows none (no games, or its tiles are on top of the page),
+  // so the date buttons under it stay under the finger.
+  const lastGames = useRef([]);
+  if (data?.games?.length) lastGames.current = data.games;
   const tiled = Boolean(tilesAbove) && data?.date === tilesAbove;
   useEffect(() => { if (tiled) setGameId(null); }, [tiled]);   // no tiles here to unpick it with
   const [minDay, maxDay] = data?.season_range || [];
@@ -316,35 +320,37 @@ const DailyLeaders = ({ players, config, onBoard, wake, tilesAbove }) => {
   // Points leagues: FPTS is the primary column in every sort (wider, bold; pace goes under it in Pace
   // order), paid for by narrower stat columns, which hold plain 1-2 digit counts there:
   // 166 + 48 + 5 x 32 = 374px, against 166 + 38 + 5 x 36 = 384px for categories.
-  const filtering = ownerOn.length > 0 || gameId !== null;
+  const filtering = gameId !== null || (!unplayed && ownerOn.length > 0);   // something visible to clear
   const clearFilters = () => { setView({ owner: 'all' }); setGameId(null); };
-  const confirmed = Boolean(data?.stats_refresh?.done) && ['refreshed', 'already refreshed'].includes(data.stats_refresh.last);
-  const averages = (data?.espn_folded?.folded > 0 || data?.stats_refresh) && {
-    confirmed,
-    folded: data.espn_folded?.folded > 0 ? 'include tonight (ESPN)' : 'not updated yet',
-    official: !data.stats_refresh ? '' : ` · official NBA ${data.stats_refresh.done
-      ? (confirmed ? 'confirmed' : data.stats_refresh.last)
-      : data.stats_refresh.running ? 'updating…' : 'pending'}`,
-  };
-  const inlineBoard = (data?.games?.length || 0) > 0 && data.games.length <= INLINE_GAMES;
-  const scoreboard = !tiled && <Scoreboard games={data?.games || []} gameId={gameId} onPick={setGameId} onInfo={setInfoId} />;
   const PLAYER_W ='w-[10.375rem] min-w-[10.375rem] max-w-[10.375rem] sm:w-60 sm:min-w-[15rem] sm:max-w-[15rem]';
   const VALUE_W = points
     ? 'w-[3rem] min-w-[3rem] max-w-[3rem] sm:w-20 sm:min-w-[5rem] sm:max-w-none left-[10.375rem] sm:left-60'
     : 'w-[2.375rem] min-w-[2.375rem] max-w-[2.375rem] sm:w-16 sm:min-w-[4rem] sm:max-w-none left-[10.375rem] sm:left-60';
   const STAT_W = points ? 'min-w-[2rem] px-0.5 sm:min-w-0 sm:px-2' : 'min-w-[2.25rem] px-0.5 sm:min-w-0 sm:px-2';
   const infoGame = (data?.games || []).find(g => g.id === infoId) || null;
+  // First load: the spinner alone, so the toolbar never moves down for tiles arriving above it.
+  if (loading && !data) {
+    return (
+      <div className="flex justify-center py-8">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-nba-orange" />
+      </div>
+    );
+  }
   return (
     <div className="py-2 sm:px-2 sm:py-1">
       {infoGame && (
         <GameModal game={infoGame} onClose={() => setInfoId(null)} />
       )}
+      {lastGames.current.length > 0 && (
+        <div className={tiled || !data?.games?.length ? 'invisible' : ''}>
+          <Scoreboard games={lastGames.current} gameId={gameId} onPick={setGameId} onInfo={setInfoId} />
+        </div>
+      )}
       {/* Phones: date stepper, the two owner chips (tap the lit one to go back to everything)
           and the sort toggle share ONE row. Status text and Today link are desktop-only: on a phone the date
           turns orange on today, and tapping the date from another day jumps back to today.
           Desktop: the shared toolbar row (Toolbar.js), date stepper in the lead slot; what comes and goes (Today,
-          Clear) sits at the right end so nothing shifts. The scoreboard fills the middle; with more games than
-          INLINE_GAMES it drops to its own scrolling row below, except from 1800px, where it always fits or scrolls. */}
+          Clear) sits at the right end so nothing shifts. A day with no stat lines has nothing to filter or sort. */}
       <div className={`flex items-center justify-between gap-0.5 mb-2 sm:mb-1.5 sm:min-h-[60px] ${TOOLBAR}`}>
         <div className="relative shrink-0 flex items-center bg-gray-700 border border-gray-600 rounded-md text-sm sm:text-base sm:w-56 sm:h-[42px]">
           <button onClick={() => shown && (!minDay || shown > minDay) && setDay(shiftDate(shown, -1))}
@@ -377,7 +383,7 @@ const DailyLeaders = ({ players, config, onBoard, wake, tilesAbove }) => {
           <button onClick={() => shown && (!maxDay || shown < maxDay) && setDay(shiftDate(shown, 1))}
                   className="px-3 sm:px-3 py-2.5 min-w-[2.75rem] text-gray-300 hover:text-white rounded-r-md touch-manipulation" aria-label="Next day">›</button>
         </div>
-        {OWNER_FILTERS.filter(([key]) => key !== 'all').map(([key, label, short]) => (
+        {!unplayed && OWNER_FILTERS.filter(([key]) => key !== 'all').map(([key, label, short]) => (
           <FilterChip key={key} on={ownerOn.includes(key)} onClick={() => setView({ owner: toggleOwner(ownerFilter, key) })}>
             <span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span>{counts[key] ? <span className="hidden sm:inline opacity-70"> {counts[key]}</span> : ''}
           </FilterChip>
@@ -388,55 +394,29 @@ const DailyLeaders = ({ players, config, onBoard, wake, tilesAbove }) => {
             Clear
           </button>
         )}
-        <div className="shrink-0 flex sm:hidden rounded-full border border-gray-600 text-xs overflow-hidden">
+        {!unplayed && <div className="shrink-0 flex sm:hidden rounded-full border border-gray-600 text-xs overflow-hidden">
           {SORTS.map(([key, label]) => (
             <button key={key} onClick={() => setView({ sort: key })}
                     className={`px-2 py-1 ${sort === key ? 'bg-gray-600 text-white' : 'text-gray-400'}`}>{label}</button>
           ))}
-        </div>
-        <div className="hidden sm:flex shrink-0"
+        </div>}
+        {!unplayed && <div className="hidden sm:flex shrink-0"
              title="Best: what he put up tonight in this league's scoring. Pace: how far ahead of his own per-minute norm.">
           <Segmented options={SORTS} value={sort} onChange={(key) => setView({ sort: key })} className={SWITCH} />
-        </div>
-        <div className={`hidden ${inlineBoard ? 'sm:flex' : 'min-[1800px]:flex'} flex-1 min-w-[9rem]`}>{scoreboard}</div>
+        </div>}
         <div className="hidden sm:flex items-center gap-2 ml-auto">
           {data && shown !== data.today && (
             <button onClick={() => setDay(data.today)} className="text-xs text-nba-orange px-1">Today</button>
           )}
           {filtering && <button onClick={clearFilters} className="text-xs text-nba-orange px-1">Clear</button>}
-          <div className="flex flex-col items-end">
-            {status}
-            {averages && (
-              <span className="text-[11px] text-gray-500 whitespace-nowrap" title={`Season averages: ${averages.folded}${averages.official}`}>
-                Averages {averages.confirmed ? 'official' : data.espn_folded?.folded > 0 ? '+ ESPN' : 'not updated'}
-              </span>
-            )}
-          </div>
+          {status}
         </div>
       </div>
 
-      {averages && (
-        <div className="sm:hidden text-[11px] text-gray-400 mb-2">
-          Season averages: {averages.folded}{averages.official}
-        </div>
-      )}
-
-      {!tiled && data?.games?.length > 0 && (
-        <div className={`${inlineBoard ? 'sm:hidden' : 'min-[1800px]:hidden'} flex gap-1.5 overflow-x-auto pb-1 mb-2 sm:mb-1.5`}>{scoreboard}</div>
-      )}
-
       {error && <div className="text-red-400 text-sm mb-2">{error}</div>}
 
-      {loading && !data ? (
-        <div className="flex justify-center py-8">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-nba-orange" />
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="text-center py-8 text-gray-400">
-          {data?.games?.length && data.games.every(g => g.state === 'pre')
-            ? `No game has tipped yet (first at ${clock(orderGames(data.games)[0].start)})`
-            : hidden > 0 ? 'Nobody standing out yet' : 'No stat lines'}
-        </div>
+      {rows.length === 0 ? (
+        !untipped && <div className={`text-center py-8 text-gray-400 ${data?.games?.length === 0 ? 'sm:hidden' : ''}`}>{hidden > 0 ? 'Nobody standing out yet' : 'No stat lines'}</div>
       ) : (
         <div className={`overflow-x-auto bg-gray-800 rounded-lg shadow-xl ${loading ? 'opacity-60' : ''}`}>
           <table className="min-w-full text-xs sm:text-sm">
