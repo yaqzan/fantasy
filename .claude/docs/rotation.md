@@ -106,6 +106,9 @@ Data: game logs 2013-14..2025-26 (`.horizon/preseason-2026/data/rs_*.csv`; MySQL
   3+ min over their projection (2025-26 games 1-4 +.086), traded players at games 16-30 (2025-26 +.145).
   Tried and dropped: weighting each star by how certain his status is (healthy today or not, the forecast delivers about the same .64-.68: what is lost is a healthy
   star's own chance of sitting later); a star-only rule; full strength past game 4; ESPN's depth chart on forecast nights (adds nothing).
+- **Tested and not built (2026-12-29, `.horizon/injury-exit-2026-12/RESULTS.md`).** Dropping a game a player left hurt from
+  the clocks: minutes MAE +0.6..+2.1 worse (it acts as a return discount). Cutting a fill-in harder on far nights (bigger or
+  context-matched teammate share): no reliable gain; he is over-forecast only if every teammate's availability were known.
 - **Starter label (2026-12-28; own-absence/cause.py).** The five starters of every forecast night are the ones likely to play the NEXT game (short of five, the next highest H).
   A player out for it used to read as a bench player on the nights he is back: MAE +.51 in games 2-4 for regulars who missed 1-4 (2023-25). Now he starts if his H beats
   the lowest of the five (`starts` in `Season.scenario`). Nobody else's label moves, so no flips between nights. Missed games were never counted as zeros (H and both
