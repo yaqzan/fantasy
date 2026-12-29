@@ -93,7 +93,12 @@ there in Projections); Team Standings + the Fantasy Teams panel / phone Teams ta
 the tab gets a pulsing dot then; pickups `TonightPickups.js`). The board leads from the first scheduled tip-off until 8 am Eastern,
 whatever date it shows; the decisions lead otherwise. One rule, `daily_leaders.board_window` ({from, until}, poller's cache
 only), sent in the `/api/fantasy` config and with every board load; the page compares it with its own clock (`boardLeads`), so a
-page left open is not stuck on an old answer; one that has run out reloads the board, neither block showing meanwhile. **No flash, no swap in use** (owner, 2026-12-24): under a leading board the
+page left open is not stuck on an old answer; one that has run out reloads the board, neither block showing meanwhile. **Tiles over the pickups** (owner, 2026-12-29): while the decisions
+lead, tonight's scoreboard sits on top, placed as on the live board (`Scoreboard`; phones: the first row; wider: the pickups' toolbar, own row
+over `INLINE_GAMES` under 1800px). A tap narrows the pickups to that game, a second tap opens TV channels. They are `tonight`, not the board's
+games (before noon Eastern the board shows last night): in the `/api/fantasy` config until the first tip (painted with the pickups; live
+scores would churn its ETag) and in every `/api/daily-leaders` answer, whose `tonight.next_refresh_at` also times the board's refetch. The
+board leaves its own tiles out while it shows that same date. **No flash, no swap in use** (owner, 2026-12-24): under a leading board the
 decisions stay hidden until it has loaded, and the order changes only on opening or returning to the page or after a minute
 without a touch. The order used to hang on "today's stat lines", which put the pickups on top after midnight Eastern and on
 stepping to another date. The blocks swap by CSS `order` so the board never remounts (keeps its fetch and refresh

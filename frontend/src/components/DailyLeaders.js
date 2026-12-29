@@ -87,7 +87,8 @@ const DatePopover = ({ value, today, min, max, onPick, onClose }) => {
 const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
 
 // ESPN's abbreviations that differ from NBA's (logo files are named by NBA's)
-const LOGO_ABBR = { GS: 'GSW', NO: 'NOP', NY: 'NYK', SA: 'SAS', UTAH: 'UTA', WSH: 'WAS', PHO: 'PHX', CHA: 'CHA' };
+// Also our players' BRK / CHO / PHO, so a team matches its game.
+const LOGO_ABBR = { GS: 'GSW', NO: 'NOP', NY: 'NYK', SA: 'SAS', UTAH: 'UTA', WSH: 'WAS', PHO: 'PHX', BRK: 'BKN', CHO: 'CHA' };
 export const nbaAbbr = (abbr) => LOGO_ABBR[abbr] || abbr;
 export const TeamLogo = ({ abbr, className = 'w-4 h-4' }) => (
   <img src={`/logos/${nbaAbbr(abbr)}.svg`} alt="" loading="lazy" className={`${className} shrink-0 object-contain`}
@@ -95,7 +96,7 @@ export const TeamLogo = ({ abbr, className = 'w-4 h-4' }) => (
 );
 
 // Tap a selected scoreboard chip: score, status and TV channels. Close with the X, a tap outside or Escape.
-const GameModal = ({ game, onClose }) => {
+export const GameModal = ({ game, onClose }) => {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -158,6 +159,19 @@ const GameChip = ({ game, selected, dimmed, onOpen }) => {
   );
 };
 
+export const INLINE_GAMES = 8;   // this many games or fewer sit in the toolbar row
+
+// A day's games as one scrolling row (the board's, and tonight's over the pickups). Tap: pick the game; tap the picked
+// one: its TV channels.
+export const Scoreboard = ({ games, gameId, onPick, onInfo }) => (
+  <div className="flex gap-1.5 overflow-x-auto thin-scrollbar">
+    {orderGames(games).map(g => (
+      <GameChip key={g.id} game={g} selected={g.id === gameId} dimmed={gameId !== null && g.id !== gameId}
+                onOpen={() => (g.id === gameId ? onInfo(g.id) : onPick(g.id))} />
+    ))}
+  </div>
+);
+
 // Where his game stands, in the sub-line under the name: four quarter pips (the current one
 // pulses red while he is on the floor, plain grey on the bench) and the clock; a finished game
 // shows only the muted result. Overtime: all four filled, clock says OT.
@@ -188,9 +202,11 @@ const GameProgress = ({ p }) => {
 
 const SORTS = [['val', 'Best'], ['pace', 'Pace']];
 
-// Tonight's live board (Tonight.js). `onBoard(window)` passes on the server's board_window after every load, whichever day is
-// shown; nothing after a failed one. A new `wake` number makes it load again. Past phone widths the board shows only the lines that stand out (standsOut) until "Show all".
-const DailyLeaders = ({ players, config, onBoard, wake }) => {
+// Tonight's live board (Tonight.js). `onBoard(window, tonight)` passes on the server's board_window and tonight's games after
+// every load, whichever day is shown; nothing after a failed one. A new `wake` number makes it load again. `tilesAbove` is the
+// date whose scoreboard the page already shows on top: the board leaves its own out for that day. Past phone widths the board
+// shows only the lines that stand out (standsOut) until "Show all".
+const DailyLeaders = ({ players, config, onBoard, wake, tilesAbove }) => {
   const points = config?.capabilities?.scoring === 'points';
   const [{ owner: savedOwner, sort: pickedSort }, setView] = useLeagueViewState(config?.league?.id, 'daily', { owner: 'all' });
   const ownerFilter = ownerKeys(savedOwner).join(',') || 'all'; // one or several chips; the old Pickups chip is Available now
@@ -218,7 +234,7 @@ const DailyLeaders = ({ players, config, onBoard, wake }) => {
       fetchedAt.current = fresh.fetched_at;
       setData(fresh);
       setError(null);
-      onBoard?.(fresh.board_window);
+      onBoard?.(fresh.board_window, fresh.tonight);
     } catch (e) {
       setError(errorMessage(e));
       setData(d => d && { ...d });   // a new object sets the timer below again: one failed request must not end the refresh
@@ -233,18 +249,23 @@ const DailyLeaders = ({ players, config, onBoard, wake }) => {
   useEffect(() => { setGameId(null); setInfoId(null); }, [day]);
 
   // While games are unfinished, ask again just after the server's next refetch (at least a
-  // minute apart); skipped while the browser tab is hidden, caught up when it shows again.
+  // minute apart); skipped while the browser tab is hidden, caught up when it shows again. Tonight's tiles count too: a
+  // finished day on the board has no refetch of its own.
   useEffect(() => {
     clearTimeout(timer.current);
-    if (!data?.next_refresh_at) return undefined;
-    const wait = Math.max(60_000, new Date(data.next_refresh_at) - Date.now() + 10_000);
+    const due = [data?.next_refresh_at, data?.tonight?.next_refresh_at].filter(Boolean).map(t => Date.parse(t));
+    if (!due.length) return undefined;
+    const next = Math.min(...due);
+    const wait = Math.max(60_000, next - Date.now() + 10_000);
     timer.current = setTimeout(() => { if (!document.hidden) load(); }, wait);
-    const onShow = () => { if (!document.hidden && Date.now() > new Date(data.next_refresh_at)) load(); };
+    const onShow = () => { if (!document.hidden && Date.now() > next) load(); };
     document.addEventListener('visibilitychange', onShow);
     return () => { clearTimeout(timer.current); document.removeEventListener('visibilitychange', onShow); };
   }, [data, load]);
 
   const shown = data?.date || day;
+  const tiled = Boolean(tilesAbove) && data?.date === tilesAbove;
+  useEffect(() => { if (tiled) setGameId(null); }, [tiled]);   // no tiles here to unpick it with
   const [minDay, maxDay] = data?.season_range || [];
   // Tap the date for the native calendar (min/max keep it inside the season); hold it for today.
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -305,16 +326,8 @@ const DailyLeaders = ({ players, config, onBoard, wake }) => {
       ? (confirmed ? 'confirmed' : data.stats_refresh.last)
       : data.stats_refresh.running ? 'updating…' : 'pending'}`,
   };
-  const INLINE_GAMES = 8;
   const inlineBoard = (data?.games?.length || 0) > 0 && data.games.length <= INLINE_GAMES;
-  const scoreboard = (
-    <div className="flex gap-1.5 overflow-x-auto thin-scrollbar">
-      {orderGames(data?.games || []).map(g => (
-        <GameChip key={g.id} game={g} selected={g.id === gameId} dimmed={gameId !== null && g.id !== gameId}
-                  onOpen={() => (g.id === gameId ? setInfoId(g.id) : setGameId(g.id))} />
-      ))}
-    </div>
-  );
+  const scoreboard = !tiled && <Scoreboard games={data?.games || []} gameId={gameId} onPick={setGameId} onInfo={setInfoId} />;
   const PLAYER_W ='w-[10.375rem] min-w-[10.375rem] max-w-[10.375rem] sm:w-60 sm:min-w-[15rem] sm:max-w-[15rem]';
   const VALUE_W = points
     ? 'w-[3rem] min-w-[3rem] max-w-[3rem] sm:w-20 sm:min-w-[5rem] sm:max-w-none left-[10.375rem] sm:left-60'
@@ -408,7 +421,7 @@ const DailyLeaders = ({ players, config, onBoard, wake }) => {
         </div>
       )}
 
-      {data?.games?.length > 0 && (
+      {!tiled && data?.games?.length > 0 && (
         <div className={`${inlineBoard ? 'sm:hidden' : 'min-[1800px]:hidden'} flex gap-1.5 overflow-x-auto pb-1 mb-2 sm:mb-1.5`}>{scoreboard}</div>
       )}
 

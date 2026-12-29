@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import DailyLeaders from './DailyLeaders';
+import DailyLeaders, { GameModal, Scoreboard, INLINE_GAMES } from './DailyLeaders';
 import StartDay from './StartDay';
 import TonightPickups from './TonightPickups';
 import { boardLeads } from '../dailyLeaders';
@@ -10,6 +10,8 @@ const IDLE_MS = 60_000;
 // (DailyLeaders, cut to the standouts) and the decisions. The box scores lead from the first tip-off to 8 am Eastern
 // (boardLeads), whatever date they show; the decisions lead the rest of the time. On a day with more healthy players than
 // active slots (startStatus set), "who to start" sits right of the pickups on wide screens, above them on phones.
+// While the decisions lead, tonight's scoreboard tiles sit on top as they do on the live board (owner, 2026-12-29); a
+// tapped game narrows the pickups to its two teams.
 // A window that has run out (a tab left open overnight) makes the board load again; until it answers neither block shows.
 // Never a flash or a swap under the finger (owner, 2026-12-24): under a leading board the decisions stay hidden until it has
 // loaded, and the order changes only on opening or coming back to the page, or after IDLE_MS without a touch.
@@ -20,7 +22,11 @@ const Tonight = ({ players, config, startStatus }) => {
   const [lead, setLead] = useState(() => boardLeads(config.board_window));   // null = not known yet
   const [loaded, setLoaded] = useState(false);
   const [wake, setWake] = useState(0);
-  const onBoard = useCallback((w) => {   // w undefined: the load failed
+  const [tonight, setTonight] = useState(config.tonight || null);   // {date, games}; every board load brings a newer one
+  const [gameId, setGameId] = useState(null);     // a tapped tile
+  const [infoId, setInfoId] = useState(null);     // its TV channels are open
+  const onBoard = useCallback((w, games) => {   // w undefined: the load failed
+    if (games !== undefined) setTonight(games);
     if (w) board.current = w;
     const next = w ? boardLeads(w) : null;
     setLoaded(true);
@@ -50,10 +56,15 @@ const Tonight = ({ players, config, startStatus }) => {
       document.removeEventListener('visibilitychange', onShow);
     };
   }, []);
+  const tiles = lead === false && tonight?.games.length ? tonight.games : null;
+  const game = tiles?.find(g => g.id === gameId) || null;
+  const infoGame = tiles?.find(g => g.id === infoId) || null;
+  const scoreboard = tiles && <Scoreboard games={tiles} gameId={game?.id ?? null} onPick={setGameId} onInfo={setInfoId} />;
   const pickups = (
     <section className="min-w-0">
       <h3 className="sm:hidden text-xs uppercase tracking-wide text-gray-400 mb-2">Pickups tonight</h3>
-      <TonightPickups players={players} config={config} />
+      <TonightPickups players={players} config={config} scoreboard={scoreboard} inline={tiles?.length <= INLINE_GAMES}
+                      game={game} onClear={() => setGameId(null)} />
     </section>
   );
   // Wide screens: the pickups keep the left edge, so their toolbar lines up with the other tabs'.
@@ -71,11 +82,15 @@ const Tonight = ({ players, config, startStatus }) => {
   );
   return (
     <div className="py-2 sm:py-0 flex flex-col gap-4">
+      {infoGame && <GameModal game={infoGame} onClose={() => setInfoId(null)} />}
       {lead === null && <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-nba-orange mx-auto my-8" />}
       <div className={`min-w-0 ${lead === null ? 'hidden' : lead ? 'order-1' : 'order-2'}`}>
-        <DailyLeaders players={players} config={config} onBoard={onBoard} wake={wake} />
+        <DailyLeaders players={players} config={config} onBoard={onBoard} wake={wake} tilesAbove={tiles ? tonight.date : null} />
       </div>
-      <div className={`min-w-0 sm:px-2 sm:py-1 ${lead === null || (lead && !loaded) ? 'hidden' : lead ? 'order-2' : 'order-1'}`}>{decisions}</div>
+      <div className={`min-w-0 sm:px-2 sm:py-1 ${lead === null || (lead && !loaded) ? 'hidden' : lead ? 'order-2' : 'order-1'}`}>
+        {scoreboard && <div className="sm:hidden mb-2">{scoreboard}</div>}{/* phones: over everything; wider: the pickups' toolbar */}
+        {decisions}
+      </div>
     </div>
   );
 };

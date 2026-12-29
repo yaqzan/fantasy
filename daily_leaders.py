@@ -334,6 +334,26 @@ def board_window():
     return {'from': None, 'until': at(now.date() + timedelta(days=1), 0).isoformat()}
 
 
+def _iso_due(t):
+    """A due time as the page's next refetch: never in the past; None stays None."""
+    return datetime.fromtimestamp(max(t, time.time())).astimezone().isoformat() if t is not None else None
+
+
+def tonight_slate():
+    """{date, games} of today from the poller's cache (no lock, as board_window), or None before it has them: the tiles
+    over Tonight's pickups, whatever date the board shows."""
+    today = nba_today()
+    cur = _days.get(today)
+    return {'date': today.isoformat(), 'games': cur['scoreboard']} if cur else None
+
+
+def tonight_before_tip():
+    """tonight_slate while no game has started, else None: it travels in the /api/fantasy config, whose ETag a live
+    score would change every REFRESH_SECONDS."""
+    t = tonight_slate()
+    return t if t and all(g['state'] == 'pre' for g in t['games']) else None
+
+
 RECHECK_AFTER_FINAL = (30 * 60, 3 * 3600)   # seconds after a night's last game went final: refetch every final box score
 RECHECK_MORNING_HOUR = 9                     # Eastern, the morning after: the last refetch (the stat-correction window is over)
 _rechecks = {}  # NBA date -> {'final_at': epoch every game was first seen final, 'done': refetches made}
@@ -788,14 +808,16 @@ def daily_leaders(league, day=None, force=False):
                 'game_state': 'post', 'game_period': g.get('period'), 'game_clock': g.get('clock'),
                 'game_result': _result(g, d['team']), 'on_court': None, 'preseason': bool(g.get('preseason')),
             })
+    tonight = tonight_slate()
+    if tonight:   # its own refetch time: a finished board has none, and the tiles still move
+        tonight['next_refresh_at'] = _iso_due(due_at(_days[nba_today()]))
     live = any(g['state'] == 'in' for g in s['scoreboard'])
     pending = any(g['state'] != 'post' for g in s['scoreboard'])
     fetched = datetime.fromtimestamp(s['fetched']).astimezone()
     return {
-        'date': day.isoformat(), 'today': nba_today().isoformat(), 'board_window': board_window(),
+        'date': day.isoformat(), 'today': nba_today().isoformat(), 'board_window': board_window(), 'tonight': tonight,
         'fetched_at': fetched.isoformat(),
-        'next_refresh_at': (lambda t: datetime.fromtimestamp(max(t, time.time())).astimezone().isoformat() if t is not None else None)(
-            due_at(s) if day in _polled_days() else (s['fetched'] + REFRESH_SECONDS if pending else None)),
+        'next_refresh_at': _iso_due(due_at(s) if day in _polled_days() else (s['fetched'] + REFRESH_SECONDS if pending else None)),
         'refresh_seconds': REFRESH_SECONDS, 'live': live, 'espn_calls_today': _calls.get(nba_today(), 0),
         'games': s['scoreboard'], 'players': players,
         'scoring': 'points' if league.is_points else 'categories',

@@ -4,6 +4,7 @@ import { PlayerName } from './PlayerCard';
 import OwnerChip from './OwnerChip';
 import { DayPill } from './WaiverChip';
 import { TOOLBAR, SWITCH, FilterChip, ChipGap } from './Toolbar';
+import { nbaAbbr } from './DailyLeaders';
 
 // Tonight: who plays well tonight, built for a phone. Every player whose team has a posted NBA lineup carries a
 // `rotation` payload (nba_rotation.py + role_minutes.py; app._rotation_json): his chance to play (p), minutes if he plays
@@ -26,7 +27,9 @@ const bidTonight = (p) => p.waiver_until && new Date(`${p.waiver_until}T12:00`) 
 const waiverRow = (p) => (bidTonight(p) ? 'border-l-4 border-yellow-500' : '');
 const dimFor = (p, taken, confirmed) => (p.waiver_until ? 'opacity-40' : taken ? 'opacity-50' : confirmed ? '' : 'opacity-70');
 
-const TonightPickups = ({ players, config }) => {
+// `scoreboard`: tonight's tiles (Tonight.js), placed as the live board places them: in the toolbar (`inline`, 8 games or
+// fewer) or on their own row under it until 1800px. `game`: the tapped tile, only its players.
+const TonightPickups = ({ players, config, scoreboard, inline, game, onClear }) => {
   const points = config.capabilities?.scoring === 'points';
   const [view, setView] = useLeagueViewState(config.league?.id, 'tonight', { freeOnly: true, likely: true, sort: points ? 'expected' : 'minutes' });
   const mineAbv = config.MY_TEAM_ABV;
@@ -35,7 +38,8 @@ const TonightPickups = ({ players, config }) => {
   const key = (p) => (view.sort === 'minutes' || !points ? p.rotation.opp
     : view.sort === 'gain' ? p.rotation.gain
       : p.rotation.fpts);
-  const free = (p) => !view.freeOnly || (!p.drafted && p.fantasy_team?.abbreviation !== mineAbv);
+  const inGame = (p) => !game || game.teams.some(t => nbaAbbr(t.abbr) === nbaAbbr(p.team_abv));
+  const free = (p) => inGame(p) && (!view.freeOnly || (!p.drafted && p.fantasy_team?.abbreviation !== mineAbv));
   const waiting = players
     .filter(p => !p.rotation && p.surge && p.plays_today && !p.is_injured && free(p))
     .sort((a, b) => b.surge.min - a.surge.min);
@@ -71,7 +75,10 @@ const TonightPickups = ({ players, config }) => {
         <ChipGap />
         {points ? sortSelect(`${SWITCH} shrink-0`) : <span className={`shrink-0 ${SWITCH}`} aria-hidden="true" />}
         <FilterChip on={view.likely} onClick={() => setView({ likely: !view.likely })} title="At least an 80% chance of playing tonight">Likely to play</FilterChip>
+        {scoreboard && <div className={`hidden ${inline ? 'sm:flex' : 'min-[1800px]:flex'} flex-1 min-w-[9rem]`}>{scoreboard}</div>}
+        {game && <button onClick={onClear} className="ml-auto text-xs text-nba-orange px-1">Clear</button>}
       </div>
+      {scoreboard && !inline && <div className="hidden sm:block min-[1800px]:hidden mb-1.5">{scoreboard}</div>}
       <div className="space-y-3 sm:space-y-0">
         <div className="flex sm:hidden flex-wrap items-center gap-x-4 gap-y-2">
           <label className="flex items-center" title="Hide players on any roster">
@@ -83,6 +90,7 @@ const TonightPickups = ({ players, config }) => {
             <span className="ml-2 text-sm text-gray-300">Likely to play</span>
           </label>
           {points && sortSelect('')}
+          {game && <button onClick={onClear} className="px-1.5 py-1 rounded-full border border-gray-600 text-xs font-medium text-gray-300">Clear</button>}
         </div>
         <div className="sm:hidden text-[11px] text-gray-500">{posted}</div>
         <div className="bg-gray-800 rounded-lg shadow-xl divide-y divide-gray-700 max-w-3xl">
