@@ -165,9 +165,10 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
   Add button, the bid and backup, who else, and "Keep X" with its price (a what-if, both weeks).
   A player back from IL is a slip in this timeline, never a section of his own (owner, 2026-12-28): "Jalen Johnson" / "back, drops AJ Green",
   right his chance to play the first night the plan counts; a tap shows the chance each night. The plan names no pairs: he takes that day's drops no pickup used, in order.
-- **Lineup:** a margin per night (this week coloured, next week small and grey, blue dot = move due), then the night by NBA game. A finished player's points
-  glow with Tonight's `zAura` on (points - projection) / `NIGHT_SD` 13 (the measured spread of one game); a category league glows each stat by its z.
-  Unplayed = "~27", grey. My pickups are blue. Box scores: `/api/daily-leaders`, refetched when due.
+- **Lineup (points leagues only):** a margin per night (this week coloured, next week small and grey, blue dot = move due), then the night by NBA game. A
+  finished player's points glow with Tonight's `zAura` on (points - projection) / `NIGHT_SD` 13 (the measured spread of one game).
+  Unplayed = "~27", grey. My pickups are blue. Box scores: `/api/daily-leaders`, refetched when due. A category league has no Lineup section (owner,
+  2026-12-30: "redundant"): its margin was a bare player count, and Tonight has the games and who to start.
 - **Roster:** a row a player, lock = never drop (stored on this machine; on the public site, which can't write, a what-if for the visit), what happens to him,
   ten nights ahead (wide screens print each night's points). Free-agent search at the end.
 - **A team's name (You / the opponent) opens Standings** with that roster alone open, scrolled to (`TeamName`, `App.openTeam`; owner 2026-12-26); plain text
