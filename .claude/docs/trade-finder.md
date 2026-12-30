@@ -19,22 +19,30 @@ matchups are skipped). Streamers (and their waiver clearing dates, the market ru
 - **Their side = the room's value, not lineup math (owner 2026-11-08: "nobody gives up Wemby for breadcrumbs like CMB").** The first
   version accepted a trade when the partner's LINEUP FPTS rose; FPTS is linear and the lineup has empty slots, so it offered Rank 2 for
   Rank 103 + a mid player. In season `market_values` = max(0, FPG - 18), FPG = what the league SEES (owner 2026-12-08:
-  league mates use the Yahoo app, its season numbers and the game logs, never our projections): `league_view_fpg` = mean of season
-  FPG and last-10 FPG. **Fitted** (2026-12-08, after a manager insta-rejected an offer that the old curve
+  league mates use the Yahoo app, its season numbers and the game logs, never our projections): `league_view_fpg`, season and last-10
+  FPG (weights: below; the first fit used their mean). **Fitted** (2026-12-08, after a manager insta-rejected an offer that the old curve
   called +16% for them): the 8 arm's-length Courtside trades (7 from 2025-26, 2026-27's Nov 5; each player's view 2 days before the
   trade, no games yet = 0; 2026-27's earlier three came in the first two weeks, preseason-rank trades; 2025-26 teams 1+2 swapped
   the same players ~20 times, out). Agreed trades balance to 13% mean |log ratio| on FPG surplus over 18 (k 1.0; 1.25 is a coin
   flip, leave-one-out 0.18); the old 100 x exp(-(rank-1)/35) on a rank view: 0.86; power in rank: 0.36+. Discounting by games
   played (x GP share^a, the owner's "a missed-games player is unreliable", 2026-12-09) fits worse: a 0.5 -> 0.30, 1 -> 0.49 (this
   room traded for injured players at full FPG), so the curve ignores availability. A second offer rejected 2026-12-09 was +9% on
-  the live board (+14% at the fit's 2-days-before view): 3 healthy mid players for the partner's best player + a starter. The rejected offer was
+  the live board (+14 to +17% by view date): 3 healthy mid players for the partner's best player + a starter. The rejected offer was
   about even for them (+4%): an even deal is refused, so the board requires a 10% win for the partner (judgement; agreed trades
-  miss balance by +-13%, so it sits inside the noise). Script and data:
+  miss balance by +-13%, so it sits inside the noise). **Packages are not sums, and last-10 counts a quarter** (owner
+  2026-12-30, `package_value`, `view_fpg`): the best player counts in full, each one after it 0.4 of the one before, on both
+  sides, the forced cut included; the view is 0.75 season + 0.25 last-10. Summed and half last-10, a fill-in plus a hot mid
+  player for a star read +30% for them (the owner: "an instant refusal"). Set on the owner's calls, not fitted:
+  the 8 trades barely move with the last-10 weight and prefer a package weight of 0.6-0.7 (mean |log ratio| 0.11; sums,
+  half last-10 0.13; 0.25 / 0.4 0.15, noise at n=8). At 0.25 / 0.4 every offer he named and both refused ones are under the
+  10% bar (that one -6%; refused -32% / -14% viewed Dec 7, sums +4% / +17%); at 0.6 it still reads +1%. Don't revert to
+  sums. Script `package_fit.py`, same folder as the fit. `sent_share` rows from before this are on the summed scale (one
+  manager's 0.15 bar comes from one; left, it errs strict). The first fit's script and data:
   `.horizon/courtside-standings-2026-12-08/trade_value_fit.py` (2025-26 game log `gamelog_2025-26.csv`, trades
   `league_trades_raw.json`; old seasons' Yahoo data was read through the in-app browser). A player with no games this season is worth 0 to them, and a partner's forced cut is near the line, ~0. Our side
   stays on our projections. Preseason (`is_preseason`: the stats are last season's): 100 x exp(-(rank-1)/tau 35) on the mean of
   Yahoo's pre-draft rank (`.cache/yahoo_adp_<league>.json`) and today's projected FPTS/g rank (no trades to fit). A partner needs
-  `market = value(what they get) - value(what they give) - value(the player they cut)` >= `min_market` x value(what they give)
+  `market = package(what they get) - package(what they give + the player they cut)` >= `min_market` x package(what they give)
   (a share: the board asks 0.10, since an even deal was rejected). A trade must
   ALSO raise their own lineup (no claims, forced cut, OUT players to a free IL slot first) by `min_lineup` (default 0).
 - **How a 2-for-1 improves a partner's roster (owner asked 2026-11-08; numbers for the first, lineup-only version's Wemby-for-CMB-and-
@@ -88,7 +96,7 @@ would be the chance of surviving the stage. Same payload as points plus `units: 
 - **Value** = all-play expected weekly wins: each sample week, my roster vs every alive team (a partner on its post-trade
   roster; eliminated teams dropped), `category_win_chances` -> `week_win_chance`, averaged over opponents and weeks. Ranked by
   d wins/wk + `STAGE_TIEBREAK` 0.01 x d cats/wk. One win a week: a 7th category in a lost week is worth nothing.
-- **Room value** = max(0, mean(season VALUE, last-10 VALUE) - line), line = season VALUE of the (teams alive x roster
+- **Room value** (packaged as in points leagues, `package_value`) = max(0, mean(season VALUE, last-10 VALUE) - line), line = season VALUE of the (teams alive x roster
   size)-th player. Judgement, not fitted: Fantrax 2026-27 has 2 WSOP trades (both preseason) and 0 Guillotine (2026-12-22;
   `pull_fantrax.py trades` keeps `.cache/fantrax_trades.json`, refit with `.horizon/trade-cats-t3/room_value_fit.py` at 15+).
   `STREAM_CAPTURE` here is 0.64, measured on 146 Fantrax claims (both leagues; WSOP alone 0.55, n=57, 90% .35-.71),

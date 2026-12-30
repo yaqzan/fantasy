@@ -254,8 +254,8 @@ def _room_cut(ctx, names):
 
 
 def _market(ctx, out, get, cut):
-    mv = ctx.mv
-    return sum(mv.get(p, 0.0) for p in out) - sum(mv.get(p, 0.0) for p in get) - sum(mv.get(p, 0.0) for p in cut)
+    from trade_finder import room_market   # packages, not sums: the same rule as points leagues
+    return room_market(ctx.mv, out, get, cut)
 
 
 def _exact(ctx, abv, out, get, cut):
@@ -320,8 +320,8 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, top=15, 
             for get in gets:
                 after_them = [p for p in tm['active'] if p not in get] + out
                 cut = _room_cut(ctx, after_them)
-                get_m = sum(ctx.mv.get(p, 0.0) for p in get)
-                if _market(ctx, out, get, cut) < bar * get_m:
+                m = _market(ctx, out, get, cut)
+                if m['they'] < bar * m['get']:
                     continue
                 combos.append((abv, out, list(get), cut))
     considered = len(combos)
@@ -406,9 +406,8 @@ def _detail(ctx, abv, out, get, base_me, base_claim, base_them, capture, bar=Non
         return None
     them_v, cut, them_s = best
     market = _market(ctx, out, get, cut)
-    get_m = sum(ctx.mv.get(p, 0.0) for p in get)
     gain_them = key_of(*them_v) - key_of(*_mean(base_them[abv]))
-    if (bar is not None and market < bar * get_m) or (min_lineup is not None and gain_them < min_lineup):
+    if (bar is not None and market['they'] < bar * market['get']) or (min_lineup is not None and gain_them < min_lineup):
         return None
     swap = [ctx.value(w, ctx.me, me_s[w], {abv: them_s[w]}) for w in range(W)]
     streamed = [ctx.stream(w, after_me) for w in range(W)]
@@ -429,7 +428,7 @@ def _detail(ctx, abv, out, get, base_me, base_claim, base_them, capture, bar=Non
         'partner_cats': round(them_v[1] - _mean(base_them[abv])[1], 3),
         'partner_adds': ctx.adds_used.get(abv),
         'streamers': list(dict.fromkeys(a for _, a in streamed if a)),
-        'market': {'they': round(market, 2), 'give': round(sum(ctx.mv.get(p, 0.0) for p in out), 2), 'get': round(get_m, 2)},
+        'market': {k: round(v, 2) for k, v in market.items()},
     }
 
 

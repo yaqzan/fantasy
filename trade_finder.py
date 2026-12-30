@@ -27,12 +27,17 @@ from datetime import date
 import numpy as np
 
 MARKET_TAU = 35.0         # preseason only: value = 100 x exp(-(draft rank - 1) / tau)
-# In season the room prices FPTS per game as Yahoo shows it (season and last-10 averaged) above a replacement line:
+# In season the room prices FPTS per game as Yahoo shows it (season and last-10, `view_fpg`) above a replacement line:
 # value = max(0, FPG - VIEW_LINE) ** VIEW_K. Fitted 2026-12-08 on the 8 arm's-length Courtside trades with every player's
 # view at the trade: agreed trades balance to 13% on average (exp-in-rank at tau 35: 86%). k 1.0 vs 1.25 is a coin flip
 # (leave-one-out picks each about half the time); 1.0 fits all 8 best. The rejected Castle+Young+Bailey -> Doncic+Black was
 # about even for the rejecter (+4%; the rank curve said +16%): an even deal is refused, hence the board's MIN_MARKET margin.
 VIEW_LINE, VIEW_K = 18.0, 1.0
+# A package is not the sum of its players (a roster spot can always be streamed): the best counts in full, each one after it
+# PACKAGE_W of the one before. Last-10 counts VIEW_RECENT against the season. Both set on the owner's calls of 2026-12-30
+# (summed and half last-10, two mid players for a star read +30% for them); package_fit.py, trade-finder.md.
+PACKAGE_W = 0.4
+VIEW_RECENT = 0.25
 SAMPLE_WEEKS = 3          # normal 7-day weeks after the current one that the value is averaged over
 STAGE_A_KEEP = (1200, 6000)   # combinations (2 for 1, 3 for 2) that get the exact no-claims lineup value
 STAGE_C = (36, 90)        # combinations (2 for 1, 3 for 2) that get the ILP: 3 for 2 has more near-ties
@@ -217,15 +222,20 @@ def context(lg, suffix, n=SAMPLE_WEEKS):
 
 # ---------------------------------------------------------------- what the room thinks a player is worth
 
+def view_fpg(season, last10):
+    """FPTS per game as the room reads a player: mostly his season, VIEW_RECENT of it his last 10 games."""
+    return (1 - VIEW_RECENT) * season + VIEW_RECENT * last10
+
+
 def league_view_fpg(lg):
     """{player: FPTS per game as the other managers see him in the Yahoo app} (owner 2026-12-08: they don't have our
-    projections; they see Yahoo's season numbers and the game log, so recency matters): the mean of his season FPG and his
-    last-10 FPG. {} preseason (July to opening night the stats are last season's): the caller falls back to the draft ranks."""
+    projections; they see Yahoo's season numbers and the game log, so recency matters): `view_fpg` of his season and last-10
+    FPG. {} preseason (July to opening night the stats are last season's): the caller falls back to the draft ranks."""
     from player_stats import is_preseason, league_player_stats
     if is_preseason():
         return {}
     ps = league_player_stats(lg)
-    return {p: ((s.get('FPTS') or 0.0) + (s.get('FPTS_10') or 0.0)) / 2 for p, s in ps.items() if (s.get('GP') or 0) > 0}
+    return {p: view_fpg(s.get('FPTS') or 0.0, s.get('FPTS_10') or 0.0) for p, s in ps.items() if (s.get('GP') or 0) > 0}
 
 
 def market_values(ctx, tau=MARKET_TAU):
@@ -255,6 +265,19 @@ def market_values(ctx, tau=MARKET_TAU):
         rank = (r + a) / 2.0 if a else float(r)
         out[p] = 100.0 * float(np.exp(-(rank - 1.0) / tau))
     return out
+
+
+def package_value(values):
+    """What a set of players is worth together in a trade, from each one's `market_values`."""
+    return sum(v * PACKAGE_W ** i for i, v in enumerate(sorted(values, reverse=True)))
+
+
+def room_market(mv, out, get, cut):
+    """The partner's view of a trade: what they get (`out`, mine) less what they give (`get` plus the player they `cut`), as
+    {'they': the difference, 'give': my package, 'get': theirs without the cut}."""
+    give = package_value(mv.get(p, 0.0) for p in out)
+    lost = package_value(mv.get(p, 0.0) for p in list(get) + list(cut))
+    return {'they': give - lost, 'give': give, 'get': package_value(mv.get(p, 0.0) for p in get)}
 
 
 # ---------------------------------------------------------------- the search
@@ -323,13 +346,13 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
                 continue
             targets = [p for p in targets if p != want]
         # k in, k-1 out: one player over the size if they are full; they cut the one the room values least
-        cut = min((mv.get(p, 0.0) for p in their if ctx.droppable(p)), default=0.0) if len(their) + 1 > ctx.N else 0.0
+        cut = sorted((p for p in their if ctx.droppable(p)), key=lambda p: mv.get(p, 0.0))[:1] if len(their) + 1 > ctx.N else []
         for fill in itertools.combinations(fillers_pool, x - len(give)):
             out = list(give) + list(fill)
-            out_p, out_m = sum(proxy.get(p, 0.0) for p in out), sum(mv.get(p, 0.0) for p in out)
+            out_p = sum(proxy.get(p, 0.0) for p in out)
             for get in (((want,) + c for c in itertools.combinations(targets, x - 2)) if want else itertools.combinations(targets, x - 1)):
-                get_m = sum(mv.get(p, 0.0) for p in get)
-                if out_m - get_m - cut < bar * get_m - 1.0:   # the room says they don't win enough
+                m = room_market(mv, out, get, cut)
+                if m['they'] < bar * m['get'] - 1.0:   # the room says they don't win enough
                     continue
                 get_p = sum(proxy.get(p, 0.0) for p in get)
                 cands.append((None, get_p - out_p, abv, out, list(get)))   # (-, my swap proxy, ...)
@@ -347,8 +370,8 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
         after_them = [p for p in their if p not in get] + out
         v_them, cut = ctx.with_forced_drop(after_them, len(ctx.rosters[abv]['il']))
         gain_them = v_them - base_theirs[abv]
-        market = sum(mv.get(p, 0.0) for p in out) - sum(mv.get(p, 0.0) for p in get) - sum(mv.get(p, 0.0) for p in cut)
-        if market < (bars or {}).get(abv, min_market) * sum(mv.get(p, 0.0) for p in get) or gain_them < min_lineup:
+        market = room_market(mv, out, get, cut)
+        if market['they'] < (bars or {}).get(abv, min_market) * market['get'] or gain_them < min_lineup:
             continue
         after_me = [p for p in mine if p not in out] + list(get)
         swap = ctx.lineup_avg(after_me) - base_lineup
@@ -375,8 +398,7 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
                    'by_week': [round(a - b, 1) for a, b in zip(stream, base_stream)]},
             'partner_week': round(gain_them, 1), 'partner_games': round(games, 1), 'partner_adds': ctx.adds_used.get(abv),
             'streamers': adds,
-            'market': {'they': round(market, 1), 'give': round(sum(mv.get(p, 0.0) for p in out), 1),
-                       'get': round(sum(mv.get(p, 0.0) for p in get), 1)},
+            'market': {k: round(v, 1) for k, v in market.items()},
         }
 
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -429,13 +451,11 @@ def evaluate_trade(lg, partner, give, get, tau=MARKET_TAU, timeframe=None):
     base = [ctx.plan(w, mine, my_il, claims).model_fpts for w in range(W)]
     stream = [ctx.plan(w, after_me, my_il, claims).model_fpts for w in range(W)]
     d_me = sum(stream) / W - sum(base) / W
-    market = sum(mv.get(p, 0.0) for p in give) - sum(mv.get(p, 0.0) for p in get) - sum(mv.get(p, 0.0) for p in cut)
     return {'partner': partner, 'partner_name': tm['name'], 'give': list(give), 'get': list(get), 'cut': cut,
             'me': {'week': round(d_me, 1), 'swap': round(swap, 1), 'slot': round(d_me - swap, 1),
                    'by_week': [round(a - b, 1) for a, b in zip(stream, base)]},
             'partner_week': round(v_them - ctx.lineup_avg(tm['active']), 1),
-            'market': {'they': round(market, 1), 'give': round(sum(mv.get(p, 0.0) for p in give), 1),
-                       'get': round(sum(mv.get(p, 0.0) for p in get), 1)}}
+            'market': {k: round(v, 1) for k, v in room_market(mv, give, get, cut).items()}}
 
 
 def main(league=None, *give):

@@ -143,6 +143,7 @@ const TradeBoard = () => {
           {found.trades.filter(t => showInactive || !away(t)).map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={found.base} owner={owner(t.partner)} act={(found.activity || b?.activity)?.[t.partner]} bar={barOf(t.partner, found)} units={found.units} />)}
         </div>
       )}
+      {b && !all.length && <div className="mt-2 text-xs text-gray-400">{b.base ? 'No offer raises your title odds' : 'No offers'}</div>}
       <div className="mt-2 space-y-1">
         {rows.map(t => <OfferRow key={t.key} t={t} status={statuses[t.key]} onStatus={onStatus} tied={tied(t)} base={b?.base} owner={owner(t.partner)} act={b?.activity?.[t.partner]} bar={barOf(t.partner, b)} units={b?.units} />)}
       </div>
