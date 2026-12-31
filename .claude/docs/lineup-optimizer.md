@@ -21,7 +21,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 | Week plan's memory (no swap on a tie) / "now" or "by <tip>" on each add | `plan_hold.py` / `claim_timing.py` |
 | Free agent form scan (terminal: last-3 / last-5 vs season, missing teammates + ESPN return dates, keep, claim day, my weakest; `--player` / `--without`: named players, split by a teammate) | `pickup_scan.py` |
 | What the page draws beyond totals: days, nights, a player's nights, claim options | `matchup_view.py` ("Matchup page payload" below) |
-| "Add on Yahoo / Fantrax" buttons | `components/matchup/platformLink.js` ("Add links" below) |
+| "Add on Yahoo / Fantrax" buttons, and submitting from them | `components/matchup/platformLink.js`, `submit_pickup.py` ("Add links" below) |
 | Page | `frontend/src/components/LineupOptimizer.js` + `components/matchup/`; API client `services/api.js` (`analyze`, `getPickups`, `getPlan`, `getStagePlan`) |
 | Crowded day: who to start (top of the Tonight tab on a conflict day; any daily-lineup league) | `start_day.py` (`status`, `lineups`), `/api/start-day[/status]`; `components/StartDay.js`, tab logic in `App.js` |
 | Terminal | `python lineup_optimizer.py <league> proj [moves] [plan]` ; `python claim_planner.py <league>` |
@@ -51,9 +51,15 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 - Not yet looked at in a browser by the owner as of 2026-10-26; verify with endpoint probes and the build, not a screenshot.
 
 ## Add links (owner 2026-12-28: a button on each pickup that gets as close to doing it as the site allows)
-- **Yahoo:** `/nba/<league>/addplayer?apid=<id>&dpid=<id>` is the confirm screen (stage 2) with add and drop filled (seen with one GET for a free agent; what it asks for a waiver / FAAB claim has not been seen). A GET changes nothing. Drop only when he is on my roster now (a planned drop not yet added is left for Yahoo to ask). Ids: `players.yahoo_id` (`pull_yahoo.py sync`), sent as `/api/analyze` `yahoo_ids`. No id = no button (Yahoo's name search doesn't filter from a link).
+- **Yahoo:** `/nba/<league>/addplayer?apid=<id>&dpid=<id>` is the confirm screen (stage 2) with add and drop filled (seen with one GET for a free agent; a waiver player adds one field, `faab`). A GET changes nothing. Drop only when he is on my roster now (a planned drop not yet added is left for Yahoo to ask). Ids: `players.yahoo_id` (`pull_yahoo.py sync`), sent as `/api/analyze` `yahoo_ids`. No id = no button (Yahoo's name search doesn't filter from a link).
 - **Fantrax:** no add link exists (their claim is a dialog); the players list takes `;searchName=` (checked against `getPlayerStats`, not yet in a signed-in browser). Search without Jr. / III: Fantrax's names carry none and "Tim Hardaway Jr." finds nothing.
 - **Phone:** both domains are claimed by their iPhone apps (`/.well-known/apple-app-site-association`: Yahoo `/nba/*/*`, Fantrax `*`), so the same link should open the app. Not verified on the device; whether Yahoo's app reads `apid`/`dpid` is unknown.
+- **Submit (owner 2026-12-28: "allow submit on tailscale").** On a `*.ts.net` page the button is "Add": it asks with both names, then `POST /api/submit-pickup` sends it (`submit_pickup.py`: `prepare` gives a token, `confirm` spends it; who may call: ops.md "Tailscale"). Anywhere else it stays the link. A drop the plan has yet to add keeps the link too.
+  - **Never sent for real as of 2026-12-31** (no Yahoo POST, no `createClaimDrop`): the first press is the owner's. The site's answer to the last one is kept in `.cache/last_submit.json`.
+  - Once only: a token works once, 2 minutes, for its own add / drop / bid; the same add + drop is refused for 3 days after a try (`_sent`, gone on an API restart and unknown to the terminal: a waiting claim leaves both players looking unmoved); the POST is never retried or redirected (don't route it through `pull_fantrax.call`, which asks twice). Success is the site's own record (Yahoo: the move in its transaction list; Fantrax: a lone `EXECUTED` / `ACCEPTED_WAITING_FOR_CLAIM_RESOLUTION`), all else reads "unknown, check the site".
+  - A FAAB bid is the model's (`waiver_bids.prices` `bid`); with none to quote (category leagues) it refuses, since `tops` can be the whole budget.
+  - Yahoo: the form behind the link above, posted with its own fields. It may send scripted page loads to sign in: the fix is the owner signing in to Yahoo in Firefox. Each press loads one page.
+  - Fantrax: slot and status come from `getClaimDropConfirmInfo` (their site's read before its Submit button exists; it changed nothing when called with no claim left, 2026-12-31).
 
 ## Sim audit (2026-12-21): what was measured
 - **Weekly noise is right.** Points: a team's 7-day score swings 214 FPTS around its own mean, but 113 once the league-wide week effect is out too (weeks 2-8, 10 active teams); the season sim uses about 146. Don't raise `NOISE_X` off the 214. Categories: real SD of one side's weekly score 1.6 (9-cat), 1.8 (11-cat) vs 1.6 assumed.

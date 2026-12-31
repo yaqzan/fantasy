@@ -11,7 +11,7 @@ import { Calendar, Night } from './matchup/Lineup';
 import Roster, { FindFreeAgent } from './matchup/Roster';
 import { clockTime, dayDate, dayLong, dayShort, signed } from './matchup/parts';
 import '../matchup.css';
-import { platformLink } from './matchup/platformLink';
+import { canSubmit, platformLink } from './matchup/platformLink';
 
 // The Matchup page (owner's design, 2026-12-26; .claude/docs/frontend.md "Matchup page"): who is winning, the moves, the lineup night by
 // night, the roster. One scroll on a phone, side by side on a wide screen. Every number is the server's: /api/analyze (both weeks),
@@ -253,7 +253,11 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
 
   // ---- moves
   // only a player on my team now can be handed over as the drop: one the plan has yet to add is left for the site to ask
-  const linkTo = (add, drop) => platformLink(league?.settings, data.yahoo_ids, add, [...data.roster, ...data.il].includes(drop) ? drop : null);
+  // (and never submitted from here without its drop)
+  const linkTo = (add, drop) => {
+    const mine = [...data.roster, ...data.il].includes(drop), link = platformLink(league?.settings, data.yahoo_ids, add, mine ? drop : null);
+    return link && (mine || !drop) && canSubmit() ? { ...link, move: { add, drop } } : link;
+  };
   const keepOf = (name) => {
     if (!data.roster.includes(name)) return null;
     const names = [...kept, name], got = plans[keyOf(names)] || {};

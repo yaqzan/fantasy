@@ -241,6 +241,9 @@ export const searchTradeBoard = async (player) => (await api.post('/trade-board/
 export const setTradeOfferStatus = async (t, status) =>
   (await api.post('/trade-board/status', { key: t.key, status, partner: t.partner, give: t.give, get: t.get })).data;
 
+// {add, drop}: what would be sent, and a token; {token, add, drop, bid}: send it (submit_pickup.py). It reads the site first and after.
+export const submitPickup = async (body) => (await api.post('/submit-pickup', body, { timeout: 90000 })).data;
+
 // Daily Leaders: date null = the server's default day; refresh asks for a refetch (floored at 2 min).
 export const getDailyLeaders = async (date, refresh = false) => {
   const params = {};

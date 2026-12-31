@@ -47,6 +47,8 @@ CORS(app, resources={
 
 PUBLIC_WRITES = {'/api/roster-sync', '/api/roster-sync/league', '/api/calculate-zscores', '/api/calculate-auction-values'}   # no stored change a visitor could abuse
 OWNER_HOSTS = (f'127.0.0.1:{PORT}', f'localhost:{PORT}')
+TAILNET_HOST = os.getenv('FANTASY_TAILNET_HOST', '').strip().lower()   # <machine>.<tailnet>.ts.net:<port> of `tailscale serve`; unset = off
+SUBMIT_PATH = '/api/submit-pickup'
 
 
 def _via_tunnel():
@@ -55,16 +57,28 @@ def _via_tunnel():
                 or request.headers.get('X-Forwarded-For')) or request.remote_addr not in ('127.0.0.1', '::1')
 
 
+def _tailnet_submit():
+    """Submitting a pickup: only over the owner's Tailscale (his words, 2026-12-28), from the page `tailscale serve` shows, not
+    even from this machine's own address; it is the one write the tailnet has over the public site. Serve adds X-Forwarded-For as the tunnel does;
+    what tells them apart is that Cloudflare always stamps Cf-* headers. Tailscale-* headers prove nothing: a visitor can
+    send them through Cloudflare."""
+    return bool(TAILNET_HOST and request.path == SUBMIT_PATH and request.remote_addr in ('127.0.0.1', '::1')
+                and not any(name.lower().startswith('cf-') for name in request.headers.keys())
+                and request.host == TAILNET_HOST and request.headers.get('Origin') == f'https://{TAILNET_HOST}')
+
+
 @app.before_request
 def _public_site_is_read_only():
     """The site is public with no login: a write that arrives through the tunnel is refused, except PUBLIC_WRITES from
-    the site's own pages. Edits are made on this machine at http://127.0.0.1:5001; Host and Origin are checked so that
+    the site's own pages (and _tailnet_submit). Edits are made on this machine at http://127.0.0.1:5001; Host and Origin are checked so that
     another website open in a browser here cannot write as the owner (cross-site request, DNS rebinding). A script
     sends no Origin. Every write is logged with the visitor's IP and body, refused or not."""
     if request.method in ('GET', 'HEAD', 'OPTIONS'):
         return None
     origin = request.headers.get('Origin')
-    if _via_tunnel():
+    if request.path == SUBMIT_PATH:
+        allowed = _tailnet_submit()
+    elif _via_tunnel():
         allowed = request.path in PUBLIC_WRITES and origin in (None, f'https://{request.host}', f'http://{request.host}')
     else:
         allowed = request.host in OWNER_HOSTS and (
@@ -87,7 +101,7 @@ def _security_headers(response):
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     response.headers['Content-Security-Policy'] = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
-    if _via_tunnel():
+    if _via_tunnel() and request.host != TAILNET_HOST:   # there it would force https on every other port of this machine's name
         response.headers['Strict-Transport-Security'] = 'max-age=31536000'
     return response
 
@@ -852,6 +866,21 @@ def cache_after_pull():
     import page_cache
     page_cache.after_pull(str((request.get_json(silent=True) or {}).get('source') or 'a pull')[:40])
     return jsonify({'ok': True}), 202
+
+
+@fantasy_api.route('/submit-pickup', methods=['POST'])
+def submit_pickup_route():
+    """Send a pickup to Yahoo / Fantrax, in two calls. {add, drop}: what would be sent, and a token. {token, add, drop, bid}: send
+    it. 409 = refused, nothing sent. Only from the owner's tailnet (_tailnet_submit)."""
+    import submit_pickup
+    data = request.get_json() or {}
+    league, add, drop = current_league(), str(data.get('add') or ''), str(data.get('drop') or '') or None
+    try:
+        if 'token' in data:
+            return jsonify(submit_pickup.confirm(league, data['token'], add, drop, data.get('bid')))
+        return jsonify(submit_pickup.prepare(league, add, drop))
+    except submit_pickup.Refused as e:
+        return jsonify({'error': str(e)}), 409
 
 
 @fantasy_api.route('/analyze')

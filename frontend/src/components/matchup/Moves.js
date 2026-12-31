@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { PlayerName } from '../PlayerCard';
 import WaiverChip from '../WaiverChip';
+import { submitMove } from './platformLink';
 import { aura, clockTime, Cup, dayDate, dayShort, Dot, Hurt, Lock, signed, Strip, teamStyle, tone } from './parts';
 
 const SWING = 2;   // under 2 between "sits" and "plays" the teammate is not worth a mark on the night
@@ -15,10 +16,19 @@ const Bid = ({ bid }) => {
   );
 };
 
-// Out to Yahoo / Fantrax to make the move (platformLink.js). `small`: under an alternative, off its name's line; else on the drop's line.
-const Go = ({ link, name, small }) => (!link ? null : (
-  <a className={small ? 'mx-go-small' : 'mx-go'} href={link.url} target="_blank" rel="noreferrer" aria-label={`Add ${name} on ${link.site}`} onClick={(e) => e.stopPropagation()}>Add {'\u2197'}</a>
-));
+// Out to Yahoo / Fantrax to make the move, or with `link.move` make it from here (platformLink.js). `small`: under an alternative, off
+// its name's line; else on the drop's line.
+export const Go = ({ link, name, small }) => {
+  const [state, setState] = useState('Add');   // the button's word; 'site' = the link after all
+  if (!link) return null;
+  const look = small ? 'mx-go-small' : 'mx-go';
+  if (!link.move || state === 'site') return <a className={look} href={link.url} target="_blank" rel="noreferrer" aria-label={`Add ${name} on ${link.site}`} onClick={(e) => e.stopPropagation()}>Add {'\u2197'}</a>;
+  const go = (e) => {
+    e.stopPropagation();   // always: a second tap must not close the card under the answer (so aria-disabled, not disabled)
+    if (state === 'Add') { setState('\u2026'); submitMove(link.move, link.site).then(setState); }
+  };
+  return <button type="button" className={look} aria-disabled={state !== 'Add'} aria-label={`${state} ${name}`} onClick={go}>{state}</button>;
+};
 
 const Diff = ({ d }) => { const v = Math.round(d * 100); return <span className={tone(v)}>{v ? `${signed(v)}%` : 'same'}</span>; };
 

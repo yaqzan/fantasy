@@ -32,6 +32,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - `python pull_yahoo.py schedule --league <yahoo league number> [--apply]` - our weeks + opponents from Yahoo's scoreboards
 - `python pull_yahoo.py draft --league <n> [--apply] [--watch 20]` / `adp --league <n>` - draft order + live picks onto the board / Yahoo rank + ADP
 - `python pull_yahoo.py who "<player>" --league <n>` / `moves --league <n> [--since YYYY-MM-DD]` - is he free, on waivers or whose / who moved whom
+- `python submit_pickup.py "<add>" ["<drop>"] [--league <id>] [--apply]` - make the pickup on Yahoo / Fantrax; without `--apply` it prints the request. Never `--apply` without the owner's word: it can't be undone
 - `python lineup_optimizer.py [league] [timeframe] [moves]` - this week's matchup (and best pickups) in the terminal
 - `python pickup_scan.py [league]` - free agents by last-3 / last-5 form, who is out ahead of them and until when, beside my weakest spots; `--player "<name>" [--without "<teammate>"]` looks up named players (points leagues)
 - `python claim_planner.py [league] [timeframe]` - the week plan (ILP: adds, drops, IL moves; Yahoo daily points leagues)
@@ -47,7 +48,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
   second host for the frontend (it used to be a Cloudflare Pages project; retired 2026-09-24).
 - **Bind 127.0.0.1**, never `0.0.0.0`, and never `FLASK_DEBUG=1` on a reachable host (the
   Werkzeug debugger runs arbitrary code).
-- **Public and read-only** (owner 2026-12-19, after an unknown visitor saved League settings through the open site and flipped Courtside to Fantrax): no login by design; `backend/app.py` `_public_site_is_read_only` refuses every write that arrives through the tunnel (`Cf-*`/`X-Forwarded-For`) except `PUBLIC_WRITES`. Edit leagues, teams, drafts, projections at `http://127.0.0.1:5001` (a local write also needs that `Host`, or `localhost`, and no foreign `Origin`); the League settings buttons show only there (`App.js` `editLeague`). Writes are logged (`write ok|REFUSED ... from <ip> body=`). Never add a public write route without putting it in that set on purpose.
+- **Public and read-only** (owner 2026-12-19, after an unknown visitor saved League settings through the open site and flipped Courtside to Fantrax): no login by design; `backend/app.py` `_public_site_is_read_only` refuses every write that arrives through the tunnel (`Cf-*`/`X-Forwarded-For`) except `PUBLIC_WRITES`. Edit leagues, teams, drafts, projections at `http://127.0.0.1:5001` (a local write also needs that `Host`, or `localhost`, and no foreign `Origin`); the League settings buttons show only there (`App.js` `editLeague`). Writes are logged (`write ok|REFUSED ... from <ip> body=`). Never add a public write route without putting it in that set on purpose. One exception: `/api/submit-pickup` (sends a real add / drop) opens only to the owner's tailnet, not here either (`_tailnet_submit`), off unless `.env` has `FANTASY_TAILNET_HOST` (ops.md "Tailscale").
 - **Own tunnel** `fantasy` (locally managed, `ops/cloudflared-config.yml`). Never route Fantasy
   through the dashboard-managed `trading-api` tunnel again.
 - Credentials only from `.env`; never a default league id or password in code.

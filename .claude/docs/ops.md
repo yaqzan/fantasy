@@ -13,6 +13,11 @@
   answer 400 to an unknown `timeframe` or `add`/`drop` name, since those go into cache keys. A `PUBLIC_WRITES` call needs no `Origin`
   or the site's own. `_security_headers` goes on every response (HSTS through the tunnel only; the CSP has no script/style/img/connect
   rules: never browser-tested). No CORS origin unless `FANTASY_CORS_ORIGINS` lists one; the deployed build has no source map.
+- **Tailscale** (submit a pickup from the phone; lineup-optimizer.md "Add links"): `tailscale serve --bg --https=8444 http://127.0.0.1:5001`
+  and `.env` `FANTASY_TAILNET_HOST=<machine>.<tailnet>.ts.net:8444`, then restart `fantasy`. Unset = off. That page is the whole app, but
+  `_tailnet_submit` opens one write more than the public site has: exact Host and Origin, and no `Cf-*` header, which is what tells serve from
+  Cloudflare (both add `X-Forwarded-For`; a visitor can forge `Tailscale-*`). Port 8444 because Funnel can't publish it (443, 8443 and 10000 only).
+  No HSTS there: it would cover every port of the machine's name.
 - **Watchdog**: on this machine the shared "Sites Watchdog" task (`C:\Development\Spore\ops\sites_watchdog.ps1`, every 5 min),
   stale-roster push included. The repo's own `ops/windows/watchdog.ps1` (via the bundled `hidden_run.vbs`) is for anyone
   running this app alone: don't register it here. With `-Controller` it calls `server.ps1 start -Service fantasy-api|fantasy-tunnel`;
