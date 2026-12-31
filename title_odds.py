@@ -69,7 +69,9 @@ def _worth(lg, so):
     from fantasy_team_helper import get_available_players
     from player_stats import AVAILABILITY
     from roster_worth import POOL, RosterWorth
-    week = next(week for w, week in so.wk.items() if w not in so.so_far)
+    week = next((week for w, week in so.wk.items() if w not in so.so_far), None)
+    if week is None:   # the final under way or played: no move changes the title past this week
+        return RosterWorth(so, []), []
     fpts = lambda p: (week.stats[p].get('FPTS_projected') or 0.0) * (week.avail or {}).get(p, (AVAILABILITY,))[0]  # noqa: E731
     free = sorted(get_available_players(lg, week.stats), key=lambda p: (-fpts(p), p))[:POOL]
     return RosterWorth(so, free), free[:VALUE_POOL]
@@ -257,7 +259,7 @@ def value_players(lg, so=None, after=0, worth=None):
     from season_odds import SeasonOdds
     so = so or SeasonOdds(lg, log=lambda *_: None)
     worth, free = worth or _worth(lg, so)
-    weeks = [w for w in worth.weeks if w > after]   # not only `after` itself: a playoff week under way is not in so_far
+    weeks = [w for w in worth.weeks if w > after]   # not only `after` itself: a week whose first game is still to come is not in so_far
     mine = list(so.rosters[lg.my_team])
     done = {}
 

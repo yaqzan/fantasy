@@ -176,7 +176,11 @@ sent from a search keeps its row on the board.
 - **Ranking**: `season_odds.SeasonOdds` (`league.missing('season_odds')`: points, playoffs, platform scoreboards, so
   Yahoo today): 40k seasons from Yahoo's scoreboards (record, points for,
   schedule, the week under way), each team's weekly model x its real/model ratio shrunk halfway to the median, playoffs reseeded
-  or fixed (`playoffs.reseed`), `playoffs.byes` top seeds skipping round 1, one round per playoff week. Every player at his own availability (`availability.py`, passed to the week model as
+  or fixed (`playoffs.reseed`), `playoffs.byes` top seeds skipping round 1, one round per playoff week.
+  **In the playoffs (2026-12-31, `_bracket`)** the field, finished rounds and the round under way are Yahoo's; the ratio's model side is the
+  playoff weeks left. Before, it was nan and one team read 1.0. Yahoo's consolation flag misses the 3rd- and 5th-place games (they
+  read as playoff games), so who is still in is tracked from the results; a tie with no Yahoo winner goes to the higher seed. Checked on 2025-26's real
+  bracket (6 teams, 2 byes). During the final no move has a title value: no week is left to price. Every player at his own availability (`availability.py`, passed to the week model as
   `Week.use_rates(season=True)` -> `player_week_games(avail_scale=)`), not the flat 0.86: his games-played rate shrunk with 20 team games,
   scaled so rostered players average 0.86; proven back-to-back resters (4+ second nights, sat 2/3+, other nights 70%+: LeBron,
   Embiid, George...) x0.79 on second nights. Validated on 2025-26 (Oct-Dec predicting Jan-Apr): Brier 0.2081 vs flat 0.2192; a

@@ -353,8 +353,9 @@ def parse_moves(root):
 
 
 def parse_scoreboard(root):
-    """[{week, status, teams: [(team_id, points or None)], winner: team_id or None, tied}] per matchup from
-    /league/<key>/scoreboard;week=N. status: preevent / midevent / postevent (final)."""
+    """[{week, status, teams: [(team_id, points or None)], winner: team_id or None, tied, consolation}] per matchup from
+    /league/<key>/scoreboard;week=N. status: preevent / midevent / postevent (final). consolation: a game of the teams that missed
+    the playoffs; the 3rd- and 5th-place games of playoff teams already out are not flagged."""
     out = []
     for m in root.iter(f"{{{NS['y']}}}matchup"):
         teams = []
@@ -362,7 +363,8 @@ def parse_scoreboard(root):
             pts = _text(t, 'y:team_points/y:total')
             teams.append((_text(t, 'y:team_key').rsplit('.t.', 1)[-1], float(pts) if pts else None))
         out.append({'week': _int(m, 'y:week'), 'status': _text(m, 'y:status'), 'teams': teams,
-                    'winner': _text(m, 'y:winner_team_key').rsplit('.t.', 1)[-1] or None, 'tied': _text(m, 'y:is_tied') == '1'})
+                    'winner': _text(m, 'y:winner_team_key').rsplit('.t.', 1)[-1] or None, 'tied': _text(m, 'y:is_tied') == '1',
+                    'consolation': _text(m, 'y:is_consolation') == '1'})
     return out
 
 

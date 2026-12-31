@@ -61,5 +61,5 @@ def test_scoreboard_result_is_the_matchup_winner_not_a_category_winner():
            f"<teams>{team(3, '900.00')}{team(4, '900.00')}</teams></matchup>"
            "</matchups></scoreboard></league></fantasy_content>")
     won, tied = parse_scoreboard(ET.fromstring(xml.encode()))
-    assert won == {'week': 8, 'status': 'postevent', 'teams': [('1', 1711.7), ('2', 1077.2)], 'winner': '1', 'tied': False}
+    assert won == {'week': 8, 'status': 'postevent', 'teams': [('1', 1711.7), ('2', 1077.2)], 'winner': '1', 'tied': False, 'consolation': False}
     assert (tied['winner'], tied['tied'], tied['teams']) == (None, True, [('3', 900.0), ('4', 900.0)])

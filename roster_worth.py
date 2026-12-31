@@ -100,6 +100,8 @@ class RosterWorth:
         self.weeks = [w for w in so.wk if w not in so.so_far]
         self.claims = min(so.lg.claims_per_week, PICKUPS)
         self.points, self._week, self._plan, self._il, self.weight = {}, {}, {}, {}, {}
+        if not self.weeks:   # the final under way or played: no week left to price, every delta is {}
+            return
         first = so.wk[self.weeks[0]]
         everyone = sorted({p for r in so.rosters.values() for p in r if p in first.stats} | set(self.free))
         share = dict.fromkeys(self.free, FREE_SHARE)
