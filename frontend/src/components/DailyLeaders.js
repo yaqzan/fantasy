@@ -6,7 +6,7 @@ import OwnerChip from './OwnerChip';
 import WaiverChip from './WaiverChip';
 import Segmented from './Segmented';
 import { TOOLBAR, SWITCH, FilterChip } from './Toolbar';
-import { BOX_COLUMNS, OWNER_FILTERS, orderColumns, paceMark, valueClass, fptsClass, paceDeltaClass, inGame, cellText, zAura, keepRow, isMine, ownerKey, orderGames, ownerKeys, toggleOwner, sortRows, defaultSort, playerRanks, worstDrag, standsOut } from '../dailyLeaders';
+import { BOX_COLUMNS, OWNER_FILTERS, orderColumns, paceMark, valueClass, fptsClass, paceDeltaClass, inGame, cellText, zAura, keepRow, isMine, ownerKey, orderGames, ownerKeys, toggleOwner, sortRows, defaultSort, playerRanks, worstDrag } from '../dailyLeaders';
 
 // 🔥/🧊 (daily_leaders.signals 'streak', 'trend'): the same read as Player Rankings' badge, his minutes over his last
 // few games (the week clock) against his running projection, in FPTS a game in points leagues. Held for the next week.
@@ -202,8 +202,8 @@ const SORTS = [['val', 'Best'], ['pace', 'Pace']];
 
 // Tonight's live board (Tonight.js). `onBoard(window, tonight)` passes on the server's board_window and tonight's games after
 // every load, whichever day is shown; nothing after a failed one. A new `wake` number makes it load again. `tilesAbove` is the
-// date whose scoreboard the page already shows on top: the board leaves its own out for that day. Past phone widths the board
-// shows only the lines that stand out (standsOut) until "Show all".
+// date whose scoreboard the page already shows on top: the board leaves its own out for that day. Every width shows the
+// whole box score.
 const DailyLeaders = ({ players, config, onBoard, wake, tilesAbove }) => {
   const points = config?.capabilities?.scoring === 'points';
   const [{ owner: savedOwner, sort: pickedSort }, setView] = useLeagueViewState(config?.league?.id, 'daily', { owner: 'all' });
@@ -212,7 +212,6 @@ const DailyLeaders = ({ players, config, onBoard, wake, tilesAbove }) => {
   const [day, setDay] = useState(null);      // null = the server's default (today once games tip)
   const [infoId, setInfoId] = useState(null); // the selected game's TV-channel modal is open
   const [gameId, setGameId] = useState(null); // a tapped scoreboard: only its players
-  const [showAll, setShowAll] = useState(false); // past the standsOut cut; per visit, never stored
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -287,11 +286,7 @@ const DailyLeaders = ({ players, config, onBoard, wake, tilesAbove }) => {
   const sort = pickedSort || defaultSort(data?.preseason);
   const game = (data?.games || []).find(g => g.id === gameId) || null;
   const pool = (data?.players || []).filter(p => inGame(game, p));
-  const matched = sortRows(ownerFilter, pool.filter(p => keepRow(ownerFilter, p)), sort);
-  const phone = window.matchMedia?.('(max-width: 639px)').matches;   // phones get the whole box score (owner, 2026-12-25)
-  const cutting = !phone && !showAll && ownerOn.length === 0 && gameId === null;
-  const rows = cutting ? matched.filter(standsOut(pool, points)) : matched;
-  const hidden = matched.length - rows.length;
+  const rows = sortRows(ownerFilter, pool.filter(p => keepRow(ownerFilter, p)), sort);
   const byPace = sort === 'pace';
   const ranks = useMemo(() => playerRanks(players), [players]);
   const counts = pool.reduce((acc, p) => ({ ...acc, [ownerKey(p)]: (acc[ownerKey(p)] || 0) + 1 }), {});
@@ -416,7 +411,7 @@ const DailyLeaders = ({ players, config, onBoard, wake, tilesAbove }) => {
       {error && <div className="text-red-400 text-sm mb-2">{error}</div>}
 
       {rows.length === 0 ? (
-        !untipped && <div className={`text-center py-8 text-gray-400 ${data?.games?.length === 0 ? 'sm:hidden' : ''}`}>{hidden > 0 ? 'Nobody standing out yet' : 'No stat lines'}</div>
+        !untipped && <div className={`text-center py-8 text-gray-400 ${data?.games?.length === 0 ? 'sm:hidden' : ''}`}>No stat lines</div>
       ) : (
         <div className={`overflow-x-auto bg-gray-800 rounded-lg shadow-xl ${loading ? 'opacity-60' : ''}`}>
           <table className="min-w-full text-xs sm:text-sm">
@@ -513,11 +508,6 @@ const DailyLeaders = ({ players, config, onBoard, wake, tilesAbove }) => {
             </tbody>
           </table>
         </div>
-      )}
-      {hidden > 0 && (
-        <button onClick={() => setShowAll(true)} className="mt-2 w-full py-2 text-xs text-nba-orange hover:text-orange-300">
-          Show all {matched.length}
-        </button>
       )}
     </div>
   );

@@ -7,7 +7,7 @@ import { boardLeads } from '../dailyLeaders';
 const IDLE_MS = 60_000;
 
 // Tonight (owner, 2026-12-08: the old Start and Tonight tabs as one page; 2026-12-09: the Live tab too): the box scores
-// (DailyLeaders, cut to the standouts) and the decisions. The box scores lead from the first tip-off to 8 am Eastern
+// (DailyLeaders) and the decisions. The box scores lead from the first tip-off to 8 am Eastern
 // (boardLeads), whatever date they show; the decisions lead the rest of the time. On a day with more healthy players than
 // active slots (startStatus set), "who to start" sits right of the pickups on wide screens, above them on phones.
 // While the decisions lead, tonight's scoreboard tiles sit on top as they do on the live board (owner, 2026-12-29); a
