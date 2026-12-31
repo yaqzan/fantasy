@@ -28,6 +28,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 
@@ -115,8 +116,11 @@ def build(league_id, log=print, want=None):
     else:
         import trade_finder_cats
         ctx = trade_finder_cats.context(lg, suffix)
-    if ctx is None or lg.my_team not in ctx.rosters:
-        raise SystemExit('no full week left, or no team set as mine')
+    if ctx is None:   # the season's end, not a failure
+        log('done: no full week left')
+        return None
+    if lg.my_team not in ctx.rosters:
+        raise SystemExit('no team set as mine')
     line, best, best_fpg, scrub, mine = scrubs(ctx, lg)
     if lg.is_points:
         out_now = {p for p in mine if ctx.player(p) and ctx.player(p).out}
@@ -252,6 +256,17 @@ def running(league_id, search=False):
     return os.path.exists(lock) and time.time() - os.path.getmtime(lock) < STALE_LOCK
 
 
+def _keep_failed_log(path):
+    """A run that never got to its `done` line died: its log moves to <name>.failed.log before the next run writes over it."""
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            died = '\ndone: ' not in '\n' + f.read()
+        if died:
+            os.replace(path, path[:-len('.log')] + '.failed.log')
+    except OSError:   # no log yet
+        pass
+
+
 def start(league_id, want=None):
     """Start a build (or with `want`, a player search) in its own process (season_odds changes a module constant; the API
     keeps its own). False = one of that kind runs."""
@@ -259,7 +274,9 @@ def start(league_id, want=None):
     if running(league_id, search):
         return False
     os.makedirs(os.path.join(ROOT, '.cache'), exist_ok=True)
-    log = open(cache_path(league_id, 'search.log' if search else 'log'), 'w', encoding='utf-8')
+    path = cache_path(league_id, 'search.log' if search else 'log')
+    _keep_failed_log(path)
+    log = open(path, 'w', encoding='utf-8')
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
     _procs[(league_id, search)] = subprocess.Popen([sys.executable, os.path.join(ROOT, 'trade_board.py'), league_id] + ([want] if want else []), cwd=ROOT,
                                          stdout=log, stderr=subprocess.STDOUT, env=env,
@@ -402,17 +419,40 @@ def board(lg, autostart=True):
             'search_stale': bool(search) and search.get('fingerprint') != roster_fingerprint(lg)}
 
 
+def _incident(key, failing):
+    """One push when nightly boards start failing, one when they are back."""
+    try:
+        import pharos
+        pharos.incident(f'trade-board-{key}', failing, source='fantasy', noun='trade board')
+    except Exception as e:
+        print(f'trade board nightly: pharos: {e}', flush=True)
+
+
+def _watch(lg, proc):
+    """Wait for a nightly build and say how it ended (a dead one's log: `_keep_failed_log`)."""
+    import pharos
+    path = cache_path(lg.id)
+    died = proc.wait() != 0
+    age = f'offers are from {pharos.ago(datetime.fromtimestamp(os.path.getmtime(path)))}' if os.path.exists(path) else 'no offers yet'
+    _incident(lg.id, {lg.name: age} if died else {})
+
+
 def nightly():
     """After the nightly stats refresh (daily_leaders' poller, nightly_stats on_done): rebuild every league's board on the new
-    stats, one hidden process per league with a trade finder. Never raises (it rides on the poller)."""
+    stats, one hidden process per league with a trade finder. A build that dies sends a push, and so does the next good one:
+    the page would just keep showing the old board. Never raises (it rides on the poller)."""
     try:
         from leagues import list_leagues
         for lg in list_leagues():
             if lg.capabilities().get('trade_finder'):
-                if not start(lg.id):
+                if start(lg.id):
+                    threading.Thread(target=_watch, args=(lg, _procs[(lg.id, False)]), daemon=True).start()
+                else:
                     print(f'trade board nightly: {lg.id} not started, a build is running or died under {STALE_LOCK // 60} min ago', flush=True)
+        _incident('nightly', {})
     except Exception as e:   # the board is a courtesy: never break the poller
         print(f'trade board nightly: {e}')
+        _incident('nightly', {'Nightly rebuild': 'did not start'})
 
 
 def main(league_id, want=None):

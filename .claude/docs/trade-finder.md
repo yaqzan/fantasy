@@ -211,5 +211,7 @@ sent from a search keeps its row on the board.
   the `get` and none of the `give`: a smaller deal inside a bigger one that landed passes the same test; an accepted trade's
   players stay tied up). An offered/accepted row a rebuild dropped is re-added from the table (`gone`) so it stays tied and capturable. A board built on other rosters is `stale`; a stale or missing one rebuilds itself at most every 6 h, Rebuild forces it.
 - **Nightly**: pure math, no LLM. `daily_leaders._after_stats` (the nightly stats refresh's `on_done`) calls `trade_board.nightly()`,
-  which rebuilds every trade-finder league's board on the new stats; the page only reads the cache.
+  which rebuilds every trade-finder league's board on the new stats; the page only reads the cache. A nightly build that dies, or a
+  night that can't start them, sends a push, and one when it works again (the page would just keep the old board: 3 days in December 2026); a run that never logged `done` keeps its log as
+  `.cache/trade_board_<league>.failed.log`.
 - Player-level results stay out of this public doc (`.horizon/courtside-standings-2026-12-08/`).
