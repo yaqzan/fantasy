@@ -14,11 +14,12 @@ import '../matchup.css';
 import { platformLink } from './matchup/platformLink';
 
 // The Matchup page (owner's design, 2026-12-26; .claude/docs/frontend.md "Matchup page"): who is winning, the moves, the lineup night by
-// night (points leagues), the roster. One scroll on a phone, side by side on a wide screen. Every number is the server's: /api/analyze (both weeks),
+// night, the roster. One scroll on a phone, side by side on a wide screen. Every number is the server's: /api/analyze (both weeks),
 // /api/plan (points leagues' moves), /api/pickups + what-ifs (category leagues' claim). The only maths here is the week chance from the
 // category chances.
 const NIGHTS = 10;      // nights ahead a strip shows
 const DAY_MS = 86400000;
+const CLOSE_NIGHT = 9;  // points a night under which neither side is ahead
 
 // Chance of taking more than half of the categories (Poisson-binomial); a points league's one category is the week.
 const weekChance = (side, points) => {
@@ -237,8 +238,8 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   // ---- nights
   const nightsOf = (v, isNext) => (v?.nights || []).map(n => {
     const d = v.days.find(x => x.date === n.date) || {}, side = (k) => (d[k] ? d[k].got + d[k].left : 0);
-    const pair = points ? [side('mine'), side('theirs')] : null;
-    return { ...n, next: isNext, points: pair, margin: pair && n.theirs ? pair[0] - pair[1] : null };
+    const pair = !n.theirs ? null : points ? [side('mine'), side('theirs')] : [n.mine.players.length, n.theirs.players.length];
+    return { ...n, next: isNext, points: points ? [side('mine'), side('theirs')] : null, margin: pair && pair[0] - pair[1], near: points ? CLOSE_NIGHT : 0 };
   });
   const nights = [...nightsOf(view1, false), ...nightsOf(view2, true)];
   const ahead = nights.filter(n => n.date >= today).map(n => n.date).slice(0, NIGHTS);
@@ -372,15 +373,12 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
           {movesSection}
         </div>
         <div className="mx-side2">
-          {/* points leagues only: in a category league the night's margin is a bare player count and Tonight has the games (owner, 2026-12-30) */}
-          {points && (
-            <section aria-label="Lineup">
-              <h3 className="mx-head"><b>Lineup</b></h3>
-              <Calendar nights={nights} selected={selected?.date} onSelect={setNight} due={due} />
-              {selected && <h4 className="mx-when">{selected.date === progress.today ? 'Tonight' : selected.date < today ? 'Last night' : dayLong(selected.date)}</h4>}
-              {selected && <Night night={selected} who={selected.next ? second?.who : top.who} go={(selected.next ? second : top)?.go} today={progress.today || ''} slots={slots} isNew={isNew} />}
-            </section>
-          )}
+          <section aria-label="Lineup">
+            {/* category leagues: tonight's games only, no heading, night strip or counts (owner, 2026-12-30) */}
+            {points && <><h3 className="mx-head"><b>Lineup</b></h3><Calendar nights={nights} selected={selected?.date} onSelect={setNight} due={due} /></>}
+            {selected && <h4 className="mx-when">{selected.date === progress.today ? 'Tonight' : selected.date < today ? 'Last night' : dayLong(selected.date)}</h4>}
+            {selected && <Night night={selected} who={selected.next ? second?.who : top.who} go={(selected.next ? second : top)?.go} points={points} today={progress.today || ''} slots={slots} isNew={isNew} />}
+          </section>
           <section aria-label="Roster">
             <h3 className="mx-head"><b>Roster</b></h3>
             <Roster rows={[...coming, ...own]} days={ahead} split={split} onLock={toggleLock} />

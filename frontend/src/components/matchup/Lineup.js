@@ -4,16 +4,15 @@ import { nbaAbbr } from '../DailyLeaders';
 import { PlayerName } from '../PlayerCard';
 import { aura, clockTime, dayLong, dayShort, plainName, signed, teamStyle, tone, TeamName } from './parts';
 
-const CLOSE_NIGHT = 9;  // points a night under which neither side is ahead
 const NIGHT_SD = 13;   // FPTS one game lands from its projection: 12.9 over 4,319 games of 18+ FPTS players, 2026-27 to Dec 25
 
-// Points leagues only. Every night on a line: the margin it should bring. This week coloured, next week small and grey; a blue dot = a move is due.
+// Every night on a line: the margin it should bring. This week coloured, next week small and grey; a blue dot = a move is due.
 export const Calendar = ({ nights, selected, onSelect, due }) => (
   <div className="mx-nights" role="group" aria-label="Nights">
     {nights.map((n, i) => (
       <button key={n.date} className={`${n.next ? 'mx-soft' : ''} ${n.next && !nights[i - 1]?.next ? 'mx-split' : ''}`} onClick={() => onSelect(n.date)} aria-pressed={n.date === selected}
               aria-label={`${dayLong(n.date)}, ${n.margin == null ? '' : signed(n.margin)}${due.includes(n.date) ? ', move due' : ''}`}>
-        <span>{dayShort(n.date)}</span><b className={n.next || n.margin == null ? '' : tone(n.margin, CLOSE_NIGHT)}>{n.margin == null ? '·' : signed(n.margin)}</b><i className={due.includes(n.date) ? 'mx-on' : ''} />
+        <span>{dayShort(n.date)}</span><b className={n.next || n.margin == null ? '' : tone(n.margin, n.near)}>{n.margin == null ? '·' : signed(n.margin)}</b><i className={due.includes(n.date) ? 'mx-on' : ''} />
       </button>
     ))}
   </div>
@@ -44,20 +43,27 @@ const shareLeft = (l) => {
   return l.game_period > 4 ? 0 : Math.max(0, Math.min(1, ((4 - (l.game_period || 1)) * 12 + (m || 0) + (s || 0) / 60) / 48));
 };
 
-// The line under a finished player: points, rebounds, assists.
-const Line = ({ l }) => <small><span><b>{l.PTS}</b> pts</span> <span><b>{l.REB}</b> reb</span> <span><b>{l.AST}</b> ast</span></small>;
+// The line under a finished player: points, rebounds, assists and, in a category league, the one other stat that stood out.
+const Line = ({ l, points }) => {
+  const z = l.z || {};
+  const stat = (v, name, key) => <span key={name}><b style={points ? undefined : aura(z[key])}>{v}</b> {name}</span>;
+  const extra = points ? [] : [['FG3M', 'threes'], ['STL', 'stl'], ['BLK', 'blk']].filter(([k]) => z[k] >= 1.2).sort((a, b) => z[b[0]] - z[a[0]]).slice(0, 1);
+  return <small>{stat(l.PTS, 'pts', 'PTS')} {stat(l.REB, 'reb', 'REB')} {stat(l.AST, 'ast', z.AST != null ? 'AST' : 'AST-TOV')} {extra.map(([k, name]) => stat(l[k], name, k))}</small>;
+};
 
-const Player = ({ q, isNew }) => (
+const Player = ({ q, points, isNew }) => (
   <div className={`mx-player ${q.line ? '' : 'mx-ahead'}`}>
-    <span className="mx-who"><span className={`mx-name ${isNew ? 'mx-in' : ''}`}><PlayerName id={q.id} name={q.name} /></span>{q.line && <Line l={q.line} />}</span>
-    <span className="mx-pts">
-      <b style={aura(q.over / NIGHT_SD)}>{q.line ? Math.round(q.line.value) : `~${Math.round(q.pts)}`}</b>
-      {q.over != null && <small style={aura(q.over / NIGHT_SD)}>{signed(q.over)}</small>}
-    </span>
+    <span className="mx-who"><span className={`mx-name ${isNew ? 'mx-in' : ''}`}><PlayerName id={q.id} name={q.name} /></span>{q.line && <Line l={q.line} points={points} />}</span>
+    {points && (
+      <span className="mx-pts">
+        <b style={aura(q.over / NIGHT_SD)}>{q.line ? Math.round(q.line.value) : `~${Math.round(q.pts)}`}</b>
+        {q.over != null && <small style={aura(q.over / NIGHT_SD)}>{signed(q.over)}</small>}
+      </span>
+    )}
   </div>
 );
 
-const Total = ({ who, open, list, projected, ahead }) => {
+const Total = ({ who, open, list, projected, ahead }) => {   // points leagues only
   const done = list.filter(q => q.line), over = done.reduce((a, q) => a + (q.over || 0), 0), final = done.some(q => q.over != null);
   const coming = list.reduce((a, q) => a + q.pts * q.left, 0);
   if (ahead) return <div><TeamName open={open}>{who}</TeamName><b>{Math.round(projected)}</b><small>projected</small></div>;
@@ -72,7 +78,7 @@ const Total = ({ who, open, list, projected, ahead }) => {
 };
 
 // A night by NBA game: what is on, what is next, what is over, each side's players under their game.
-export const Night = ({ night, who, go = [], today, slots, isNew }) => {
+export const Night = ({ night, who, go = [], points, today, slots, isNew }) => {
   const live = night.date <= today;
   const board = useBoxScores(night.date, live);
   const lines = new Map((board?.players || []).filter(l => !l.dnp).map(l => [l.player_id ?? plainName(l.name), l]));
@@ -86,7 +92,7 @@ export const Night = ({ night, who, go = [], today, slots, isNew }) => {
     const line = lines.get(p.id) || lines.get(plainName(p.name));
     const id = p.opp?.startsWith('@') ? `${p.team}@${p.opp.slice(1)}` : `${p.opp}@${p.team}`;
     const state = games[id]?.state || 'pre';
-    return { ...p, line, game: id, left: line ? shareLeft(line) : state === 'post' ? 0 : 1, over: line && state === 'post' ? line.value - p.pts : null };
+    return { ...p, line, game: id, left: line ? shareLeft(line) : state === 'post' ? 0 : 1, over: points && line && state === 'post' ? line.value - p.pts : null };
   });
   const mine = read(night.mine), theirs = read(night.theirs);
   const order = { in: 0, pre: 1, post: 2 };
@@ -99,10 +105,12 @@ export const Night = ({ night, who, go = [], today, slots, isNew }) => {
   const idle = (side, extra = (x) => x) => [side?.sit?.length && `${side.sit.join(', ')} sit${side.sit.length > 1 ? '' : 's'}`, extra(side?.out || []).length && `${extra(side?.out || []).join(', ')} out`].filter(Boolean).join(', ');
   return (
     <>
-      <div className="mx-totals">
-        <Total who="You" open={go[0]} list={mine} projected={night.points?.[0]} ahead={!live} />
-        {night.theirs && <Total who={who} open={go[1]} list={theirs} projected={night.points?.[1]} ahead={!live} />}
-      </div>
+      {points && (
+        <div className="mx-totals">
+          <Total who="You" open={go[0]} list={mine} projected={night.points?.[0]} ahead={!live} />
+          {night.theirs && <Total who={who} open={go[1]} list={theirs} projected={night.points?.[1]} ahead={!live} />}
+        </div>
+      )}
       <div className="mx-games">
         {ids.map(({ id, g }) => {
           const [away, home] = id.split('@');
@@ -115,14 +123,14 @@ export const Night = ({ night, who, go = [], today, slots, isNew }) => {
                 <span style={teamStyle(home)}>{score && <b className={score[1] < score[0] ? 'mx-lo' : ''}>{score[1]}</b>}{home}</span>
               </div>
               <div className="mx-pair">
-                <div>{mine.filter(q => q.game === id).map(q => <Player key={q.name} q={q} isNew={isNew(q.name, night.date)} />)}</div>
-                <div>{theirs.filter(q => q.game === id).map(q => <Player key={q.name} q={q} />)}</div>
+                <div>{mine.filter(q => q.game === id).map(q => <Player key={q.name} q={q} points={points} isNew={isNew(q.name, night.date)} />)}</div>
+                <div>{theirs.filter(q => q.game === id).map(q => <Player key={q.name} q={q} points={points} />)}</div>
               </div>
             </div>
           );
         })}
       </div>
-      {none > 0 && <p className="mx-open">{none} open{free.length === none ? `: ${free.join(', ')}` : ''}</p>}
+      {none > 0 && <p className="mx-open">{none} open{points && free.length === none ? `: ${free.join(', ')}` : ''}</p>}
       {(idle(night.mine, gone) || idle(night.theirs)) && <p className="mx-sit"><span>{idle(night.mine, gone)}</span><span>{idle(night.theirs)}</span></p>}
     </>
   );
