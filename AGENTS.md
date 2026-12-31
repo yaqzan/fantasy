@@ -33,7 +33,7 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - `python pull_yahoo.py draft --league <n> [--apply] [--watch 20]` / `adp --league <n>` - draft order + live picks onto the board / Yahoo rank + ADP
 - `python pull_yahoo.py who "<player>" --league <n>` / `moves --league <n> [--since YYYY-MM-DD]` - is he free, on waivers or whose / who moved whom
 - `python lineup_optimizer.py [league] [timeframe] [moves]` - this week's matchup (and best pickups) in the terminal
-- `python pickup_scan.py [league]` - free agents by last-3 / last-5 form, who is out ahead of them and until when, beside my weakest spots (points leagues)
+- `python pickup_scan.py [league]` - free agents by last-3 / last-5 form, who is out ahead of them and until when, beside my weakest spots; `--player "<name>" [--without "<teammate>"]` looks up named players (points leagues)
 - `python claim_planner.py [league] [timeframe]` - the week plan (ILP: adds, drops, IL moves; Yahoo daily points leagues)
 - `python title_odds.py <league> --now` - title chance of each swap in this week's plan (the page's `title` tag); `--swap "<add>" "<drop>"` prices a swap the plan did not pick
 - `python lineup_alert.py [--league <id>] [--apply]` - pre-tip push when a benched/IL player with a game could start, and the pick + backup just before a one-pickup league's weekly reset (task "Fantasy Lineup Alert", every 15 min: ops.md)

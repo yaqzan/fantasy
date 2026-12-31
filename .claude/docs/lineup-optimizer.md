@@ -19,7 +19,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 | Per-day minutes factor (week minutes clock + teammates out / back, ESPN return dates, tonight's sheet) | `role_minutes.factors` via `Week.minutes_factor(suffix)`; on FPTS use `Week.points_factor` (adds star shots, rotation.md "Star shots"); model in rotation.md "Role-aware minutes", clock in projections.md "Week minutes" |
 | Week plan (ILP: adds, drops, IL moves, claim days; Yahoo daily points leagues) | `claim_planner.py` (`week_plan`, `solve`, `score_judge`, `keep_values`), `/api/plan`; drawn by `components/matchup/Moves.js` |
 | Week plan's memory (no swap on a tie) / "now" or "by <tip>" on each add | `plan_hold.py` / `claim_timing.py` |
-| Free agent form scan (terminal: last-3 / last-5 vs season, missing teammates + ESPN return dates, keep, claim day, my weakest) | `pickup_scan.py` |
+| Free agent form scan (terminal: last-3 / last-5 vs season, missing teammates + ESPN return dates, keep, claim day, my weakest; `--player` / `--without`: named players, split by a teammate) | `pickup_scan.py` |
 | What the page draws beyond totals: days, nights, a player's nights, claim options | `matchup_view.py` ("Matchup page payload" below) |
 | "Add on Yahoo / Fantrax" buttons | `components/matchup/platformLink.js` ("Add links" below) |
 | Page | `frontend/src/components/LineupOptimizer.js` + `components/matchup/`; API client `services/api.js` (`analyze`, `getPickups`, `getPlan`, `getStagePlan`) |
