@@ -3,31 +3,58 @@ import { dayTone, lamp, pctText, signed, tone, aura, Arrow, Chevron, TeamName } 
 
 const whole = (v) => Math.round(v).toLocaleString('en-US');
 
-// One bar a team, one segment a day as wide as its points (category leagues: its games), but never narrower than its number (the stylesheet's
-// min-width; a day of no points is just that number): toned by the day against its projection, plain where the games are still to come. Both
-// bars end at the projected total, so the finish shows who is ahead.
-const Race = ({ days, who, points, go }) => {
-  const rows = ['mine', 'theirs'].filter(k => days.some(d => d[k])).map(k => {
-    const parts = days.map(d => { const c = d[k]; return points ? { ...c, done: c.got, next: c.left } : { ...c, done: c.games, next: c.left_games }; });
-    const sum = (f) => parts.reduce((a, p) => a + f(p), 0);
-    return { k, parts, done: sum(p => p.done), total: sum(p => p.done + p.next), over: sum(p => (p.exp ? p.got - p.exp : 0)) };
+// The week's race, a bar a team, under its name.
+const sides = (days) => ['mine', 'theirs'].filter(k => days.some(d => d[k]));
+const RaceName = ({ k, who, go }) => <TeamName open={go[k === 'mine' ? 0 : 1]}>{k === 'mine' ? 'You' : who}</TeamName>;
+
+// Points leagues: one segment a day as wide as its points, but never narrower than its number (the stylesheet's min-width; a day of no
+// points is just that number): toned by the day against its projection, plain where the games are still to come. Both bars end at the
+// projected total, so the finish shows who is ahead.
+const Race = ({ days, who, go }) => {
+  const rows = sides(days).map(k => {
+    const parts = days.map(d => d[k]), sum = (f) => parts.reduce((a, p) => a + f(p), 0);
+    return { k, parts, done: sum(p => p.got), total: sum(p => p.got + p.left), over: sum(p => (p.exp ? p.got - p.exp : 0)) };
   });
   const top = Math.max(1, ...rows.map(r => r.total));
   return rows.map(r => (
     <div key={r.k} className="mx-race">
-      <div><TeamName open={go[r.k === 'mine' ? 0 : 1]}>{r.k === 'mine' ? 'You' : who}</TeamName>
-        <span>{!points ? `${r.done}/${r.total}${r.total > r.done ? ` (${r.total - r.done} game${r.total - r.done === 1 ? '' : 's'} left)` : ''}` : r.done > 0 && <><em className={tone(Math.round(r.over))}>{signed(r.over)}</em> v projected so far</>}</span></div>
+      <div><RaceName k={r.k} who={who} go={go} />
+        <span>{r.done > 0 && <><em className={tone(Math.round(r.over))}>{signed(r.over)}</em> v projected so far</>}</span></div>
       <div className="mx-bar" style={{ width: `${Math.max(0, r.total) / top * 100}%` }}>
-        {r.parts.map((p, i) => (p.done > 0 || (points && p.exp > 0)) && (
-          <i key={`d${i}`} style={{ flexGrow: Math.max(0, p.done), background: dayTone(p.got, p.exp) }}>
-            {points ? p.exp > 0 && signed(p.got - p.exp) : p.done}
-          </i>
+        {r.parts.map((p, i) => (p.got > 0 || p.exp > 0) && (
+          <i key={`d${i}`} style={{ flexGrow: Math.max(0, p.got), background: dayTone(p.got, p.exp) }}>{p.exp > 0 && signed(p.got - p.exp)}</i>
         ))}
-        {r.parts.map((p, i) => p.next > 0 && <i key={`n${i}`} className="mx-next" style={{ flexGrow: p.next }} />)}
+        {r.parts.map((p, i) => p.left > 0 && <i key={`n${i}`} className="mx-next" style={{ flexGrow: p.left }} />)}
       </div>
     </div>
   ));
 };
+
+// How strongly a category shows: faint once safe either way, full at a coin flip.
+const contest = (p) => 0.16 + 0.84 * (1 - Math.abs(p - 0.5) * 2) ** 0.9;
+
+// Category leagues (owner, 2026-12-31, "two bars"): each category is a piece as wide as that team's chance to take it, surest first, so
+// a bar's length is the categories they should get. The mark is half of them. Named on the favoured side. Games played / left beside it.
+const CategoryRace = ({ days, cats, who, go }) => sides(days).map(k => {
+  const done = days.reduce((a, d) => a + d[k].games, 0), left = days.reduce((a, d) => a + d[k].left_games, 0);
+  const pieces = (cats || []).map(c => ({ ...c, p: k === 'mine' ? c.chance : 1 - c.chance })).sort((a, b) => b.p - a.p);
+  const expected = pieces.reduce((a, c) => a + c.p, 0);
+  return (
+    <div key={k} className="mx-race">
+      <div><RaceName k={k} who={who} go={go} />
+        <span>{`${done}/${done + left}${left > 0 ? ` (${left} game${left === 1 ? '' : 's'} left)` : ''}`}</span></div>
+      {pieces.length > 0 && (
+        <div className={`mx-catbar ${pieces.length > 9 ? 'mx-dense' : ''}`} role="img" aria-label={`${expected.toFixed(1)} of ${pieces.length} categories`}>
+          {pieces.map(c => (
+            <i key={c.key} style={{ width: `${c.p / pieces.length * 100}%`, background: `color-mix(in srgb, var(${k === 'mine' ? '--mx-over' : '--mx-under'}) ${Math.round(contest(c.p) * 100)}%, transparent)`,
+              color: `rgb(var(--white) / ${Math.max(0.55, contest(c.p)).toFixed(2)})` }}>{c.p >= 0.5 && c.label}</i>
+          ))}
+          <span className="mx-finish" />
+        </div>
+      )}
+    </div>
+  );
+});
 
 // A side's name, its title chance in brackets once priced (title_odds.py, my moves of this week made; owner, 2026-12-29).
 const Named = ({ name, title, open }) => (title == null ? <TeamName open={open}>{name}</TeamName>
@@ -90,7 +117,8 @@ export const ThisWeek = ({ m, format, stage }) => {
         )}
         {m.now[1] != null ? <Side name={m.who} title={m.titles?.[1]} value={m.now[1]} other={m.now[0]} sub={proj(m.projected[1])} picks={m.picks[1]} left points={m.points} open={m.go[1]} /> : <div className="mx-side"><Named name={m.who} title={m.titles?.[1]} open={m.go[1]} /></div>}
       </div>
-      {m.days && <div className="mx-week"><Race days={m.days} who={m.who} points={m.points} go={m.go} /></div>}
+      {m.days && <div className="mx-week">{m.points ? <Race days={m.days} who={m.who} go={m.go} />
+        : <CategoryRace days={m.days} cats={m.cats} who={m.who} go={m.go} />}</div>}
       {m.cats && <Categories cats={m.cats} format={format} />}
       {m.notes?.length > 0 && <p className="mx-note">{m.notes.join(' · ')}</p>}
       <Stage stage={stage} />

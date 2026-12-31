@@ -140,8 +140,12 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
 - **This week leads, next week is quiet** (smaller, grey, the chance with no word under it: owner 2026-12-26): more unknowns, so never the same weight.
 - **This week:** both scores, the win chance (with the moves made) between them. The light follows the odds (`lamp`): none at 45-55%, red under, green over,
   stronger toward certainty; no bar, no hard edge. Before the first game the big numbers are the projections.
-- **The week = two bars** (`Race`): a segment a day, as wide as its points, softly toned against projection (`dayTone`: grey, moss, clay), the over / under
-  printed in each: a tile is never narrower than its number, out of proportion if need be, a day of no points included (owner, 2026-12-26); days to come plain and dim. Both end at the projected totals. **No colour key, no stripes.** Category leagues count games: the name left, "9/29 (20 games left)" right, just "31/31" with none left (owner, 2026-12-30).
+- **The week = two bars** (points leagues, `Race`): a segment a day, as wide as its points, softly toned against projection (`dayTone`: grey, moss, clay), the over / under
+  printed in each: a tile is never narrower than its number, out of proportion if need be, a day of no points included (owner, 2026-12-26); days to come plain and dim. Both end at the projected totals. **No colour key, no stripes.**
+- **Category leagues: the two bars are categories** (`CategoryRace`; owner, 2026-12-31, "two bars"). Each category is a piece as wide as that team's chance to take it,
+  surest first, so length = expected categories and tracks the win chance closely; the white mark is half of them. Safe ones faded, close ones bright (`contest`), named on
+  the favoured side. Beside the name "9/29 (20 games left)", just "31/31" with none left. Rejected: a segment a day of games ("looks like I'm losing": length was games),
+  one shared line or wider close ones (both count favourites: 5-4 while the odds read 46%). Mockups `.horizon/race-mockups-2026-12-31/finish.html`.
 - **Next week has no day tiles** (owner, 2026-12-26). In a category league a tap opens the chance per category.
 - **One win chance per week, with the moves made; "↑ from 47%" under it** (`From`, both weeks; owner 2026-12-26, picked from mockups: no
   sentence, no second projection). This week says "to win" there when the moves change nothing.

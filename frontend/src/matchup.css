@@ -78,6 +78,14 @@
 .mx-bar i { flex: 0 1 0; min-width: max-content; padding: 0 4px; display: flex; align-items: center; justify-content: center; border-right: 2px solid transparent; background-clip: padding-box !important; overflow: hidden; white-space: nowrap;
   font-size: 13px; font-weight: 600; letter-spacing: -.02em; color: var(--mx-ontone); }
 .mx-bar i.mx-next { min-width: 6px; padding: 0; background: rgb(var(--white) / .11); }
+/* category race: the lane is every category, the mark half of them */
+.mx-catbar { position: relative; display: flex; height: 27px; background: rgb(var(--white) / .035); }
+.mx-catbar i { flex: none; display: flex; align-items: center; justify-content: center; white-space: nowrap; box-shadow: inset -1.5px 0 0 var(--card);
+  font-size: 10px; font-weight: 600; letter-spacing: -.03em; }
+/* a name wider than its piece spills over, never cut: the close ones are narrow and matter most */
+.mx-catbar i:not(:empty) { position: relative; }
+.mx-catbar.mx-dense i { font-size: 8.5px; }
+.mx-finish { position: absolute; top: -3px; bottom: -3px; left: 50%; width: 2px; margin-left: -1px; background: rgb(var(--white)); }
 .mx-cats { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; padding-top: 10px; }
 .mx-tile { display: block; min-width: 56px; padding: 4px 8px 5px; text-align: center; background: var(--mx-tile); }
 .mx .mx-tile small { display: flex; justify-content: center; align-items: center; gap: 5px; font-size: 12.5px; line-height: 16px; color: rgb(var(--white) / .8); }
@@ -282,6 +290,6 @@ button.mx-other { min-height: 44px; }
   .mx-side2 > section > .mx-head { padding-top: 0; }
   .mx-games { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; align-items: start; }
   .mx-side > b { font-size: 46px; } .mx-side > b.mx-wide { font-size: 42px; } .mx-odds b { font-size: 84px; } .mx-odds b.mx-long { font-size: 68px; }
-  .mx-bar { height: 32px; } .mx-bar i { font-size: 14.5px; }
+  .mx-bar, .mx-catbar { height: 32px; } .mx-bar i { font-size: 14.5px; } .mx-catbar i { font-size: 13px; } .mx-catbar.mx-dense i { font-size: 11px; }
   .mx-strip.mx-vals i { width: 36px; }
 }
