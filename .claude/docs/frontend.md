@@ -146,6 +146,7 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
   surest first, so length = expected categories and tracks the win chance closely; the white mark is half of them. Safe ones faded, close ones bright (`contest`), named on
   the favoured side. Beside the name "9/29 (20 games left)", just "31/31" with none left. Rejected: a segment a day of games ("looks like I'm losing": length was games),
   one shared line or wider close ones (both count favourites: 5-4 while the odds read 46%). Mockups `.horizon/race-mockups-2026-12-31/finish.html`.
+  Checking these bars in jest: jsdom drops `color-mix()`, so a `render()` shows them colourless; use `renderToStaticMarkup`.
 - **Next week has no day tiles** (owner, 2026-12-26). In a category league a tap opens the chance per category.
 - **One win chance per week, with the moves made; "↑ from 47%" under it** (`From`, both weeks; owner 2026-12-26, picked from mockups: no
   sentence, no second projection). This week says "to win" there when the moves change nothing.
