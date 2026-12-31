@@ -1,4 +1,5 @@
-"""What a roster is worth over the season's remaining weeks once the week's pickups are made (title_odds prices players with it).
+"""What a roster is worth over the season's remaining weeks once the week's pickups are made (title_odds prices players with it, trade_board
+both sides of an offer).
 
 A bench player is worth little next to a waiver wire: most of what he adds, a pickup would have added. On 112 real team-weeks of 2026-27
 a team lost ~57 points a week without its 11th-13th man, and under 10 once pickups filled in; until 2026-12-29 he was priced at the 57.
@@ -12,6 +13,10 @@ So a player's worth = the team's points after pickups with him, less the same wi
 Only differences between two rosters mean anything here: the season model's own weekly strength (season_odds) is untouched."""
 from __future__ import annotations
 
+import copy
+from concurrent.futures import ThreadPoolExecutor
+from math import ceil
+
 import numpy as np
 
 from player_stats import AVAILABILITY, _lineup_chance
@@ -24,6 +29,7 @@ PICKUP_SHARE = 0.85   # after that, a week's pickups land .84 [.78,.90] of what 
 POOL = 80           # best free agents the pickups choose from
 WEIGH_STEP, WEIGH_SIMS = 60, 100_000   # model points moved to read a week's weight (20 at 40k sims misread a week 10-fold)
 FLOOR = 0.001       # added to every week's weight: only breaks ties between weeks that decide nothing
+NO_HOPE = 1e-4      # title chance added to every week's reading: a team that never wins weighs its weeks alike, not by one lucky simulation
 
 
 class WeekPoints:
@@ -35,7 +41,9 @@ class WeekPoints:
         self.names = list(names)
         self.at = {p: i for i, p in enumerate(self.names)}
         self.lineup = np.array([_lineup_chance(r, slots, AVAILABILITY) for r in range(len(self.names) + 1)])
-        self.nights = [(np.array([self.at[p] for p in ps], int), np.array(c, float)) for ps, c in nights if len(ps)]
+        nobody, longest = len(self.names), max((len(ps) for ps, _ in nights), default=0)   # one row a night, filled up with nobody
+        self.who = np.array([[self.at[p] for p in ps] + [nobody] * (longest - len(ps)) for ps, _ in nights], int).reshape(len(nights), longest)
+        self.value = np.array([[*c] + [0.0] * (longest - len(c)) for _, c in nights], float).reshape(len(nights), longest)
 
     @classmethod
     def of(cls, week, names, share=None):
@@ -55,36 +63,31 @@ class WeekPoints:
         return cls(names, [([x[2] for x in v], [x[3] for x in v]) for v in ranked], len(week.league.slots))
 
     def mask(self, who):
-        m = np.zeros(len(self.names), bool)
+        m = np.zeros(len(self.names) + 1, bool)   # the last is nobody
         m[[self.at[p] for p in who if p in self.at]] = True
         return m
 
     def points(self, masks):
         """[points] of each roster (rows of `masks`)."""
-        masks = np.atleast_2d(masks)
-        out = np.zeros(len(masks))
-        for ix, value in self.nights:
-            m = masks[:, ix]
-            out += (m * self.lineup[np.maximum(np.cumsum(m, 1) - 1, 0)]) @ value
-        return out
+        m = np.atleast_2d(masks)[:, self.who]
+        return (m * self.lineup[np.maximum(m.cumsum(2) - 1, 0)] * self.value).sum((1, 2))
 
     def add_gains(self, m):
         """[names] points gained by adding each to roster m: at rank r he plays with lineup[r] and pushes everyone below him down one."""
-        out = np.zeros(len(self.names))
-        for ix, value in self.nights:
-            k = m[ix]
-            r = np.cumsum(k)
-            pushed = np.where(k, (self.lineup[np.maximum(r - 1, 0)] - self.lineup[r]) * value, 0.0)
-            out[ix] += self.lineup[r] * value - (pushed.sum() - np.cumsum(pushed))
-        return out
+        k = m[self.who]
+        r = k.cumsum(1)
+        now = self.lineup[r]
+        pushed = k * (self.lineup[np.maximum(r - 1, 0)] - now) * self.value
+        gain = now * self.value - (pushed.sum(1, keepdims=True) - pushed.cumsum(1))
+        return np.bincount(self.who.ravel(), gain.ravel(), len(self.names) + 1)[:-1]
 
     def pickups(self, m, pool, spots):
-        """Points up to `spots` free agents add to roster m, the best one first."""
+        """Points up to `spots` free agents add to roster m, the best one first (1.4 spots: the second one's at .4)."""
         m, pool, total = m.copy(), np.array(pool, int), 0.0
-        for _ in range(min(spots, len(pool))):
+        for n in range(min(ceil(spots), len(pool))):
             gain = self.add_gains(m)[pool]
             i = int(gain.argmax())
-            total += float(gain[i])
+            total += float(gain[i]) * min(spots - n, 1)
             m[pool[i]] = True
             pool = np.delete(pool, i)
         return total
@@ -105,12 +108,21 @@ class RosterWorth:
         self.points = {w: WeekPoints.of(so.wk[w], everyone, share) for w in self.weeks}
         self.weight = self._weights()
 
+    def of(self, team, claims):
+        """The same for another team: its own roster and title weights, and the pickups a week it is known to make (`claims`, a rate)."""
+        other = copy.copy(self)
+        other.me, other.claims, other._week, other._plan = team, min(claims, PICKUPS), {}, {}
+        other.weight = other._weights()
+        return other
+
     def _weights(self):
         """{week: what a point of mine there adds to my title chance, mean 1}."""
         i = self.so.ix[self.me]
         title = lambda w, d: self.so.run({w: {self.me: d}}, sims=WEIGH_SIMS)['title'][i]  # noqa: E731
-        g = np.array([max(title(w, WEIGH_STEP) - title(w, -WEIGH_STEP), 0.0) for w in self.weeks])
-        return dict(zip(self.weeks, (g / g.mean() + FLOOR) / (1 + FLOOR) if g.sum() > 0 else np.ones(len(g))))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            up, down = (list(pool.map(lambda w, d=d: title(w, d), self.weeks)) for d in (WEIGH_STEP, -WEIGH_STEP))
+        g = np.maximum(np.subtract(up, down), 0.0) + NO_HOPE
+        return dict(zip(self.weeks, (g / g.mean() + FLOOR) / (1 + FLOOR)))
 
     def _split(self, w, players):
         key = (w, tuple(players))
@@ -134,7 +146,7 @@ class RosterWorth:
         two-game week. gone: free agents nobody can pick up (the ones being priced: with someone else otherwise). hints: more
         orders to start from, in that second shape."""
         roster = sorted(roster)
-        gone, weeks = frozenset(gone) | frozenset(roster), tuple(self.weeks if weeks is None else weeks)
+        gone, weeks = frozenset(self.free) & {*gone, *roster}, tuple(self.weeks if weeks is None else weeks)
         if not weeks:
             return {}, {}
         key = (tuple(roster), gone, weeks)
@@ -181,7 +193,7 @@ class RosterWorth:
                     return have, order
                 have, order = top, new
         best, leave, orders = None, [], {}
-        for streamed in range(self.claims + 1):
+        for streamed in range(ceil(self.claims) + 1):
             starts = [longer(leave, depth + streamed, streamed)]
             starts += [longer([p for p in h[streamed] if p in roster][:depth + streamed], depth + streamed, streamed) for h in hints if streamed in h]
             have, leave = max((improved(o, streamed) for o in starts), key=lambda x: x[0])

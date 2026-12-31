@@ -131,15 +131,15 @@ from Yahoo daily rosters, cached in `.cache/daily_rosters/<league>/`; `inactive`
 into the board payload as `activity`, Yahoo leagues only (None elsewhere: no tag); owner 2026-12-09: an offer to a clocked-out manager goes unanswered; owner kept both levels; `Inactive n` button shows the hidden
 offers to inactive managers, board and search, pending/accepted always shown), give → get, then `they see` (the partner's gain in the room's view:
 market.they / what they give, cut included (tooltip: get, give, cut), red under the 10% bar, on every row; owner 2026-12-08: show what they'd see, not only our numbers) and the
-title-odds CHANGES in points vs now: `you` (green/red, spot at measured capture), `them` (red when it feeds the partner); absolutes in the tooltips (owner read 11.1% as a gain when it was down from 14.0). Offers that don't raise my title odds
-(spot at measured capture) are hidden, pending/accepted ones excepted (owner: "why are we presenting trades that make me worse?"). Sendable | All switch: Sendable
+title-odds CHANGES in points vs now: `you` (green/red), `them` (red when it feeds the partner); absolutes in the tooltips (owner read 11.1% as a gain when it was down from 14.0). Offers that don't raise my title odds
+are hidden, pending/accepted ones excepted (owner: "why are we presenting trades that make me worse?"). Sendable | All switch: Sendable
 hides open offers sharing a player or the team with a pending one. Every candidate gets season odds (a pending offer ties up
-the best ones, so the rest must be rated; build ~5 min).
+the best ones, so the rest must be rated; build ~10 min).
 Player box: typing filters the cached offers instantly (any player in give or get). The nightly board keeps only the best ~12
 per anchor of mine, so most targets have no cached offer; picking another team's player exactly offers
 "All offers for X": POST /trade-board/search -> `python trade_board.py <league> "<player>"` hidden (`find_trades(want=)`, one
 pass over my whole roster per size, every get combination holds him; season odds on the best SEARCH_RATE 12 by FPTS/wk, the
-rest FPTS/wk only), ~55 s, `.cache/trade_board_<league>.search.json`, shown above the board unfiltered (no title-odds bar: a
+rest FPTS/wk only), ~2 min, `.cache/trade_board_<league>.search.json`, shown above the board unfiltered (no title-odds bar: a
 search answers "is there a good one"). One anchor at a time took 3 min (each call re-plans my baseline). The endpoint only
 takes `search_targets`: another team's active player, not Out, with a game this season (an IL'd/Out/statless one can't be
 priced: a minute's wait for a false "none"). A search is stale (button back) when any roster changed since it ran. An offer
@@ -153,8 +153,7 @@ sent from a search keeps its row on the board.
   scrub, or a returner who is no star (not flagged, keep value under 1.25 x the keep line; set on the owner's call of who stays: stars
   are what the drops make room for, and offering them put them top of the list), ranked by my roster's top-N sample-week value, 60 / 30
   rated; the room bar and `with_forced_drop` cut apply, the partner-lineup rule does NOT (shown red as `lineup -N`: most
-  weaken the partner). Every rated row's my side is then priced by `roster_worth` (drops and pickups), the partner's by
-  `trade_deltas`, no `spot_value`. Points leagues. Why: "never offer a scrub" assumes he is free to anyone, but a forced
+  weaken the partner). Points leagues. Why: "never offer a scrub" assumes he is free to anyone, but a forced
   drop gets nothing.
 - **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 0.10,
   overridden per manager by `bars`.
@@ -190,13 +189,22 @@ sent from a search keeps its row on the board.
   fewest model FPTS over the weeks someone has to sit (2026-12-26; was projection x availability, which ignored schedule
   collisions; not every week left, or a long absentee's weeks out bench him first). Removing a player and adding nobody
   should not add points: it did for 10 of Courtside's 211 (up to +171 a season, NSY +88), now 7 (up to +90), none of
-  NSY's; single weeks can still rise. The week plan's title values no longer use this order (it weighs a January point like a March one: lineup-optimizer.md "Title values"); trades still do. Without the limit IL
+  NSY's; single weeks can still rise. Only each team's own strength uses this order; what a move or a trade adds is priced by `roster_worth` (next). Without the limit IL
   returners were free depth: Courtside's
   median real/model ratio went .89 -> .97 with it,
   and good 2-for-1s had read as near break-even.
-  Per trade: both rosters re-projected every week left and cut to the limit. For each spot I gain, the better of the week:
-  the next player the limit left out fills it, or it stays empty and is streamed, worth `claim_planner.STREAM_CAPTURE` (0.71) x
-  the finder's `slot` / my real-model ratio (season_odds multiplies the model by it; capture is already real points). Measured,
+  **Per trade (2026-12-31): each side = `roster_worth` of the roster after, less today's** (lineup-optimizer.md "Title values"): who sits is
+  chosen on that team's own title weights, spots left open are streamed. A freed spot's streaming is inside it: don't add the finder's `slot`.
+  Mine streams up to 3 spots. The partner (`RosterWorth.of`) has his own weights and his `pickup_rate` a week, at most 3 (1.4 = the second
+  pickup at .4; "Pickup rates"), so a manager who never streams isn't priced as if he fills spots. Who he cuts is the pricer's choice; the
+  row's `cut` (the finder's) only feeds `they see` and `lineup -N`. Taking `cut` off first moved my number .12 at most. A man who sits is on
+  nobody's wire; traded players are on none either. A team that wins under ~1 in 10,000 seasons weighs its weeks alike (`NO_HOPE`: one lucky
+  simulation had put all of one team's weight on 2 weeks). Before (`trade_deltas`: plain-points order, partner never streams, spot at 0.71 x `slot`)
+  against now, same model and 193 offers: with drops due (my side was already priced so) the same order (rank correlation .999), 1 of the top 15
+  changed, partners' gains .16 of title lower on average, up to 3.2 for one who makes a pickup a week (the extra body
+  takes the pickup's spot). With none due .94, and offers read up to 3 points better for me (the open spot counts ~70 FPTS a week, was ~37).
+  The search equals or beats brute force on the 5 rows that moved most. Build time unchanged; the partners' week weights are ~90 s of it.
+  The streaming capture 0.71 (`claim_planner.STREAM_CAPTURE`; the week plan's) was measured,
   not assumed (owner asked whether "half" was justified; it was a guess): Courtside through Dec 20, every claim off the wire (a
   player on nobody's roster the day before) from Yahoo's daily rosters, real counted FPTS while he stays rostered minus the
   dropped player's real games x his active share, vs the same from last-10 FPG = 0.71 (90% 0.55-0.87, 166 claims; 0.74 on the 140 through Dec 7); NSY 0.65 on
@@ -205,7 +213,7 @@ sent from a search keeps its row on the board.
   Pending (`offered`) offers the search no longer finds (the room re-priced a player) are scored by
   `trade_finder.evaluate_trade` so they keep their numbers. The partner's title chance before/after flags a trade that feeds a contender.
   It lowers `lineup_optimizer.RETURN_MIN_CHANCE` to 0 (a season view must count March returners), so it only runs in its own
-  process: the API starts `python trade_board.py <league>` hidden (~5 min), writes `.cache/trade_board_<league>.json`.
+  process: the API starts `python trade_board.py <league>` hidden (~10 min), writes `.cache/trade_board_<league>.json`.
 - **Statuses** (`trade_offers` table; `sent_*` per the bar above): open, offered (sent: the page hides every open offer sharing one of my players or the
   partner, so what's left can go out at once), declined (ticked), accepted (auto, ONLY for an offered row, when my roster holds
   the `get` and none of the `give`: a smaller deal inside a bigger one that landed passes the same test; an accepted trade's

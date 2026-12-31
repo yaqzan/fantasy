@@ -234,7 +234,7 @@ export const getPlanOdds = async (weekStart = null, timeframe = 'projected') => 
 // Guillotine: the stage's remaining weeks and the chance my team is cut after it.
 export const getStagePlan = async (timeframe = 'projected') => (await api.get('/stage-plan', { params: { timeframe } })).data;
 
-// Trades (trade_board.py): the saved best offers, their statuses; refresh rebuilds (~5 min).
+// Trades (trade_board.py): the saved best offers, their statuses; refresh rebuilds (~10 min).
 export const getTradeBoard = async () => (await api.get('/trade-board')).data;
 export const refreshTradeBoard = async () => (await api.post('/trade-board/refresh')).data;
 export const searchTradeBoard = async (player) => (await api.post('/trade-board/search', { player })).data;

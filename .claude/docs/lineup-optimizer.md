@@ -225,8 +225,8 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
     force on my roster (4 cases, ~1,500 ways each); where it misses (2 of 14 teams), `deltas` enforces them.
   - Tried and dropped: pickups that may replace anyone at a cost (a better player could price at 0), "last 3 only" (1.2-point cliffs),
     weights from 40k sims (one week misread 10x). Ladder: +.25 FPTS/g moves a price at most .16, never down.
-  - `value_players` ~1 min in its own process, next week the same. A bid price (`waiver_bids`) never reads title value. Not in the Trades tab:
-    `trade_board` still uses `season_odds.held`. Research: `.horizon/title-bench-2026-12/RESULTS.md`.
+  - `value_players` ~1 min in its own process, next week the same. A bid price (`waiver_bids`) never reads title value. The Trades tab
+    prices both sides of an offer with it (trade-finder.md "Ranking"). Research: `.horizon/title-bench-2026-12/RESULTS.md`.
 - **Keep value (2026-11-04, `keep_values`):** before it, a player with no games left looked worthless, so plans sold
   roster quality for one-game streams (Jalen Green, ROS rank 77, dropped on the week's last day: the old objective
   was an exact tie between dropping him and a streamer). keep = max(his FPTS/g - replacement, 0) x the games he is

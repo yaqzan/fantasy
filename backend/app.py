@@ -976,7 +976,7 @@ def _week_plan(league):
 @fantasy_api.route('/trade-board')
 def trade_board_get():
     """Offer board (trade_board.py): the best x-for-(x-1) trades with no scrub offered, ranked by my title chances, and each
-    offer's status. A missing or stale board starts a background rebuild (~5 min; `running`)."""
+    offer's status. A missing or stale board starts a background rebuild (~10 min; `running`)."""
     import trade_board
     league = current_league()
     if not league.capabilities()['trade_finder']:
@@ -995,7 +995,7 @@ def trade_board_refresh():
 
 @fantasy_api.route('/trade-board/search', methods=['POST'])
 def trade_board_search():
-    """{player}: every offer that brings me that player (another team's), rated like the board, in the background (~1 min;
+    """{player}: every offer that brings me that player (another team's), rated like the board, in the background (~2 min;
     `search_running`, result in /trade-board `search`)."""
     import trade_board
     league = current_league()

@@ -1,7 +1,7 @@
 """Offer board (owner 2026-12-08): the best trades that gain me a roster spot (x for x-1) without offering a scrub, ranked by
 what they do to my title chances, with each offer's status (declined by the owner, accepted = seen on the rosters).
 
-    python trade_board.py <league id>      (the API runs it in the background; ~5 min)
+    python trade_board.py <league id>      (the API runs it in the background; ~10 min)
 
 Pure math, no LLM: the trade finder's ILP plus season_odds' simulation. Rebuilt after each nightly stats refresh (nightly()),
 when the page finds it stale (at most every AUTO_EVERY), or on Rebuild; the page reads the cached JSON.
@@ -12,10 +12,10 @@ when the page finds it stale (at most every AUTO_EVERY), or on Rebuild; the page
 2. Candidates: trade_finder.find_trades with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs kept, the room's value
    of the deal a MIN_MARKET share win for the partner (trade_finder.market_values: FPG above a line, fitted on league trades).
    Drops due (IL players coming back to a full roster): trade_finder.find_offloads adds offers that give away players I'd drop
-   anyway, and every rated row's my side is priced by roster_worth, as the week plan prices drops.
-3. Ranking: season_odds on every candidate (a pending offer ties up the best ones; the rest must be rated too): my title and playoff chances with the freed spot
-   streamed at STREAM_CAPTURE of the finder's value (measured: what claims really added vs their projection), and the
-   partner's title chance before and after (a trade that feeds a contender shows). Pending offers the search no longer
+   anyway.
+3. Ranking: season_odds on every candidate (a pending offer ties up the best ones; the rest must be rated too): my title and playoff chances and the
+   partner's title chance before and after (a trade that feeds a contender shows), each side priced by roster_worth as the week
+   plan prices moves: who sits, and the week's pickups in the spots left open (mine: my claims; his: the rate he really picks up at). Pending offers the search no longer
    finds are scored by trade_finder.evaluate_trade, so they keep their numbers. A category league has no season odds: rows
    rank by expected weekly wins (trade_finder_cats; payload `units` 'wins', points leagues 'fpts').
 Result: .cache/trade_board_<league>.json. Statuses (STATUSES) live in the trade_offers table (set_status). While an offer is
@@ -40,8 +40,6 @@ FINDER_TOP = 12          # rows per anchor search
 SEARCH_RATE = 12         # a player search rates its best this many (by FPTS/wk) with season odds; the rest show FPTS/wk
 AUTO_EVERY = 6 * 3600    # the page refreshes a stale board by itself at most this often
 STALE_LOCK = 20 * 60     # a run that left its lock this long ago is dead
-# The freed spot's streaming value counts at claim_planner.STREAM_CAPTURE. It is already real points, so it is divided by my
-# real/model ratio (season_odds multiplies the model by it).
 # open; offered (sent, waiting: its players and partner are off the table for other offers, the page hides those);
 # declined (ticked by the owner: its players are free again); accepted (seen on the rosters, or set by hand)
 STATUSES = ('open', 'offered', 'declined', 'accepted')
@@ -106,7 +104,6 @@ def build(league_id, log=print, want=None):
     from leagues import get_league
     from player_stats import default_stat_type
     from season_odds import SeasonOdds, Unsupported
-    from claim_planner import STREAM_CAPTURE
     t0 = time.time()
     lg = get_league(league_id)
     fingerprint = roster_fingerprint(lg)
@@ -184,10 +181,11 @@ def build(league_id, log=print, want=None):
             note = f'no season odds: {e}'
             log(note)
             odds = None
-    worth = None
-    if odds is not None and drops:
+    worth = {}   # {team: its pricer}
+    if odds is not None:
         import title_odds
-        worth = title_odds._worth(lg, odds)[0]
+        from fantasy_team_helper import get_team_by_abv
+        worth[lg.my_team] = title_odds._worth(lg, odds)[0]
     activity = None   # who still sets lineups (Yahoo daily rosters only): an offer to a manager who stopped likely goes unanswered
     if lg.platform == 'yahoo':
         try:
@@ -202,14 +200,13 @@ def build(league_id, log=print, want=None):
                'partner_week': t['partner_week'], 'partner_adds': t.get('partner_adds'),
                'odds': None}
         if odds is not None and t['partner'] in odds.ix and not t.get('unrated'):
-            d1 = odds.trade_deltas(lg.my_team, t['partner'], t['give'], t['get'], t['cut'],
-                                   spot_value=0.0 if worth else t['me']['slot'] * STREAM_CAPTURE / odds.ratio[odds.ix[lg.my_team]])
-            if worth:   # drops are due: what I'd hold after pickups, with and without the trade
-                mine_d = worth.deltas([p for p in odds.rosters[lg.my_team] if p not in t['give']] + t['get'])
-                for w in d1:
-                    d1[w][lg.my_team] = mine_d[w][lg.my_team] if w in mine_d else 0.0
-                if row['key'] in offloads:
-                    row['me'] = {'week': round(sum(d1[w][lg.my_team] for w in d1) / max(len(d1), 1), 1)}
+            if t['partner'] not in worth:
+                worth[t['partner']] = worth[lg.my_team].of(t['partner'], get_team_by_abv(lg, t['partner']).pickup_rate or 0.0)
+            mine_d = worth[lg.my_team].deltas([p for p in odds.rosters[lg.my_team] if p not in t['give']] + t['get'])
+            their_d = worth[t['partner']].deltas([p for p in odds.rosters[t['partner']] if p not in t['get']] + t['give'])   # who he cuts is up to the pricer
+            d1 = {w: {**mine_d[w], **their_d[w]} for w in mine_d}
+            if row['key'] in offloads:
+                row['me'] = {'week': round(sum(d1[w][lg.my_team] for w in d1) / max(len(d1), 1), 1)}
             r = odds.run(d1)
             me, them = odds.ix[lg.my_team], odds.ix[t['partner']]
             po = [w for w in odds.po_weeks if w in d1]

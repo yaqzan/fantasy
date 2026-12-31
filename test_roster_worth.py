@@ -25,8 +25,8 @@ def _league(seed, n=22, size=8, slots=5, weeks=3):
             avail_scale={p: {d: rng.uniform(.6, 1.1) for d in DAYS} for p in names}, factor={p: {d: rng.uniform(.7, 1.3) for d in DAYS} for p in names[::3]})
         wk[w].points_factor = lambda suffix, week=wk[w]: week.factor
     weight = {1: .1, 2: .2, 3: 2.7}   # the last week decides the title
-    so = SimpleNamespace(lg=lg, wk=wk, so_far={}, ix={'me': 0}, rosters={'me': names[:10]},
-                         run=lambda d, sims: {'title': [sum(weight[w] * x['me'] for w, x in d.items())]})
+    so = SimpleNamespace(lg=lg, wk=wk, so_far={}, ix={'me': 0, 'them': 0}, rosters={'me': names[:10]},
+                         run=lambda d, sims: {'title': [sum(weight[w] * sum(x.values()) for w, x in d.items())]})
 
     def on_il(w, players):
         il = [p for p in players if p in wk[w].injured and p not in wk[w].returning][:1]
@@ -48,18 +48,37 @@ def test_week_points_are_the_lineup_models():
         assert abs(points.points(points.mask(names[:9]))[0] - sum(week.stats[p]['FPTS_projected'] * g for p, g in effective.items())) < 1e-9
 
 
+def test_a_week_with_no_games_left_is_worth_nothing():
+    """2026-12-31: it raised instead, which would have killed the title odds and the offer board from the end of the first playoff week."""
+    for nights in ([], [([], [])]):
+        week = WeekPoints(['a', 'b'], nights, 5)
+        assert week.points(week.mask(['a']))[0] == 0 and week.pickups(week.mask(['a']), [1], 1) == 0
+
+
 def test_prices_a_manager_could_really_get():
     """2026-12-29: adding a free agent and dropping nobody read -1.7 points of title (he can always just sit); then, in review, swapping
     out a man who already sat read +15 (14 held against a limit of 13), and a drop could raise the title. An add is worth 0 or more, a
-    drop 0 or less, a swap no more than the add alone."""
+    drop 0 or less, a swap no more than the add alone, no move 0. The offer board holds a trade partner to the same rules, at his own rate
+    of pickups."""
     for seed in (1, 2):   # both broke all three rules at some point
         so, names = _league(seed)
-        for mine in (names[:8], names[:10]):   # a full roster, and one with two too many
-            so.rosters['me'] = mine
+        for mine, team in ((names[:8], 'me'), (names[:10], 'me'), (names[:8], 'them'), (names[:10], 'them')):   # a full roster, and two too many
+            so.rosters = {'me': names[:10], team: mine}
             worth = RosterWorth(so, names[10:])
+            worth = worth if team == 'me' else worth.of(team, 1.4)
+            assert worth.deltas(mine) == {w: {team: 0.0} for w in so.wk}
             title = lambda roster, gone=(): so.run(worth.deltas(roster, gone), 0)['title'][0]
             assert all(title([q for q in mine if q != p]) < .1 for p in mine)   # .1: FLOOR's tie-break
             for p in names[10:13]:
                 add = title(mine + [p], {p})
                 assert add > -.1
                 assert all(title([q for q in mine if q != d] + [p], {p}) < add + .1 for d in mine[::2])
+
+
+def test_a_team_with_no_hope_weighs_its_weeks_alike():
+    """2026-12-31: a team that won 1 of 100,000 simulated seasons had one week weighed 11x and the rest 0, so what a trade did to it was
+    planned for that week alone."""
+    so, names = _league(1)
+    so.run = lambda d, sims: {'title': [1e-5 * (d.get(2, {}).get('me', 0) > 0)]}
+    weight = RosterWorth(so, names[10:]).weight
+    assert max(weight.values()) < 1.2 * min(weight.values())

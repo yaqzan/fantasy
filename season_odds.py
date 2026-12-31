@@ -1,5 +1,5 @@
 """Season odds for a head-to-head points league (league_rules 'season_odds'): playoff and title chances for every team from where the season stands,
-and what a trade does to them. The offer board (trade_board.py) ranks trades by it. Read-only.
+and what a change to a team's weeks does to them (`run`'s deltas, priced by roster_worth.py). Read-only.
 
 Strength = the app's weekly model (lineup_optimizer.Week, today's rosters, no claims) x the team's real/model ratio, plus what
 its expected pickups add (claim_planner.pickup_points: mine every claim, the others their own habits). The model assumes perfect lineups, so real scores
@@ -103,8 +103,8 @@ class SeasonOdds:
             log(f'  model week {w}')
         self.rosters = {t.abv: lo._roster(t) for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)}
         self.canon = {t.abv: t.platform_team_id or False for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)}
-        self._cache, self._bench = {}, {}
-        self.mw = {w: {t: self.team_week(w, t, self.rosters[t]) for t in self.teams} for w in self.wk}
+        self._bench = {}
+        self.mw = {w: {t: self.team_week(w, t) for t in self.teams} for w in self.wk}
         reg = [w for w in self.future if w not in live] or self.future
         model_day = {t: np.mean([self.mw[w][t][0] / self.weeks[w]['days'] for w in reg]) for t in self.teams}
         # the finished weeks' scores include what their pickups added: take it out, or the pickups added below count twice
@@ -163,16 +163,12 @@ class SeasonOdds:
             keep = [p for p in keep if p not in sit]
         return hurt + keep
 
-    def team_week(self, w, abv, players, free=0):
-        """[mean, variance] of a roster's model FPTS in week w (the played part of a week under way is the platform's).
-        `free`: active spots kept empty (a trade's freed spots, streamed: trade_deltas)."""
-        key = (w, abv, tuple(sorted(players)), free)
-        if key not in self._cache:
-            canon = self.canon.get(abv, False) if sorted(players) == sorted(self.rosters.get(abv, [])) else False
-            if w not in self.so_far:
-                players = self.held(w, players, self.lg.roster_size - free)
-            self._cache[key] = list(self.wk[w].team(players, '_projected', canon=canon).totals['FPTS'])
-        return self._cache[key]
+    def team_week(self, w, abv):
+        """[mean, variance] of a team's model FPTS in week w (the played part of a week under way is the platform's)."""
+        players = self.rosters[abv]
+        if w not in self.so_far:
+            players = self.held(w, players, self.lg.roster_size)
+        return list(self.wk[w].team(players, '_projected', canon=self.canon.get(abv, False)).totals['FPTS'])
 
     def run(self, deltas=None, sims=SIMS, seed=1):
         """deltas: {week: {abv: model FPTS added}}. -> {'playoff': [n], 'title': [n]} shares per team (self.teams order)."""
@@ -226,21 +222,3 @@ class SeasonOdds:
             alive = np.stack(nxt, axis=1)
         champ = order[rows, alive[:, 0]]
         return {'playoff': (seed_of < self.n_po).mean(axis=0), 'title': np.bincount(champ, minlength=n) / sims}
-
-    def trade_deltas(self, me, partner, give, get, cut=(), spot_value=0.0):
-        """{week: {abv: delta}} for a trade: both rosters re-projected, each cut to what it can hold (`held`). For each roster
-        spot I gain I do whichever is worth more that week: fill it with the next player the limit left out, or keep it empty
-        and stream it (`spot_value` model FPTS per 7 days, from the trade finder)."""
-        mine = [p for p in self.rosters[me] if p not in give] + list(get)
-        theirs = [p for p in self.rosters[partner] if p not in get and p not in cut] + list(give)
-        spots = max(len(give) - len(get), 0)   # taking more players costs spots through the limit, not through spot_value
-        out = {}
-        for w in self.wk:
-            if w in self.so_far:   # a trade lands after the week under way (and its played part is real)
-                continue
-            filled = self.team_week(w, me, mine)[0]
-            streamed = self.team_week(w, me, mine, free=spots)[0] + spots * spot_value * self.weeks[w]['days'] / 7
-            a = max(filled, streamed) - self.mw[w][me][0]
-            b = self.team_week(w, partner, theirs)[0] - self.mw[w][partner][0]
-            out[w] = {me: a, partner: b}
-        return out
