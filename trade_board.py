@@ -11,6 +11,8 @@ when the page finds it stale (at most every AUTO_EVERY), or on Rebuild; the page
    shows the line. A category league: under the best free agent's VALUE (scrubs()).
 2. Candidates: trade_finder.find_trades with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs kept, the room's value
    of the deal a MIN_MARKET share win for the partner (trade_finder.market_values: FPG above a line, fitted on league trades).
+   Drops due (IL players coming back to a full roster): trade_finder.find_offloads adds offers that give away players I'd drop
+   anyway, and every rated row's my side is priced by roster_worth, as the week plan prices drops.
 3. Ranking: season_odds on every candidate (a pending offer ties up the best ones; the rest must be rated too): my title and playoff chances with the freed spot
    streamed at STREAM_CAPTURE of the finder's value (measured: what claims really added vs their projection), and the
    partner's title chance before and after (a trade that feeds a contender shows). Pending offers the search no longer
@@ -134,6 +136,24 @@ def build(league_id, log=print, want=None):
             for t in r.get('trades', []):
                 found[offer_key(t['partner'], t['give'], t['get'])] = t
             log(f'  {x} for {x - 1}, {p}: {len(r.get("trades", []))}')
+    back = tf.returning(ctx, lg.my_team) if lg.is_points else []
+    drops = max(len(ctx.rosters[lg.my_team]['active']) + len(back) - ctx.N, 0) if lg.is_points else 0
+    spare, offloads = [], set()
+    if drops:
+        import keepers
+        from player_stats import league_player_stats
+        stats = league_player_stats(lg)
+        flagged = {p for p, why in keepers.keep_rule(lg, stats)['keep'].items() if why == 'flag'}
+        # a returning star is what the drops make room for: never offered. A star = as far over the keep line as that is over
+        # the best free agent (set on the owner's call of 2026-12-30 of who stays and who can go)
+        spare = scrub + [p for p in back if p not in flagged and keepers.keep_value(stats.get(p, {})) < keepers.LINE_X * line]
+        for t in tf.find_offloads(lg, ctx, set(spare), back, bars=bars, min_market=MIN_MARKET, want=want,
+                                  **({'top': (8, 4)} if want else {})):
+            key = offer_key(t['partner'], t['give'], t['get'])
+            if key not in found:
+                found[key] = t
+                offloads.add(key)
+        log(f'  {drops} drops due (back: {back}); offload offers: {len(offloads)}')
     from fantasy_database import TradeOffer   # pending offers are always rated, found by the search or not
     for o in ([] if want else TradeOffer.select().where((TradeOffer.league == lg.id) & (TradeOffer.status == 'offered'))):
         if o.key not in found:
@@ -144,8 +164,10 @@ def build(league_id, log=print, want=None):
     def gain(m):   # a category league ranks by the engine's key: wins, near-ties by categories
         return m['week'] if lg.is_points else m['week'] + lo.STAGE_TIEBREAK * m['cats']
     rows = sorted(found.values(), key=lambda t: -gain(t['me']))
-    if want:
-        rows = rows[:SEARCH_RATE] + [dict(t, unrated=True) for t in rows[SEARCH_RATE:]]
+    if want:   # offload offers have no FPTS figure to rank by before their odds: all rated
+        mine_first = [t for t in rows if offer_key(t['partner'], t['give'], t['get']) not in offloads]
+        rows = mine_first[:SEARCH_RATE] + [dict(t, unrated=True) for t in mine_first[SEARCH_RATE:]] + \
+            [t for t in rows if offer_key(t['partner'], t['give'], t['get']) in offloads]
     odds, base, note = None, None, None
     if lg.is_points:   # season odds are points-only: a category league gets no note
         try:
@@ -158,6 +180,10 @@ def build(league_id, log=print, want=None):
             note = f'no season odds: {e}'
             log(note)
             odds = None
+    worth = None
+    if odds is not None and drops:
+        import title_odds
+        worth = title_odds._worth(lg, odds)[0]
     activity = None   # who still sets lineups (Yahoo daily rosters only): an offer to a manager who stopped likely goes unanswered
     if lg.platform == 'yahoo':
         try:
@@ -169,11 +195,17 @@ def build(league_id, log=print, want=None):
     for t in rows:
         row = {'key': offer_key(t['partner'], t['give'], t['get']), 'partner': t['partner'], 'partner_name': t['partner_name'],
                'give': t['give'], 'get': t['get'], 'cut': t['cut'], 'me': t['me'], 'market': t['market'],
-               'partner_week': t['partner_week'], 'partner_stream': t.get('partner_stream'), 'partner_adds': t.get('partner_adds'),
+               'partner_week': t['partner_week'], 'partner_adds': t.get('partner_adds'),
                'odds': None}
         if odds is not None and t['partner'] in odds.ix and not t.get('unrated'):
             d1 = odds.trade_deltas(lg.my_team, t['partner'], t['give'], t['get'], t['cut'],
-                                   spot_value=t['me']['slot'] * STREAM_CAPTURE / odds.ratio[odds.ix[lg.my_team]])
+                                   spot_value=0.0 if worth else t['me']['slot'] * STREAM_CAPTURE / odds.ratio[odds.ix[lg.my_team]])
+            if worth:   # drops are due: what I'd hold after pickups, with and without the trade
+                mine_d = worth.deltas([p for p in odds.rosters[lg.my_team] if p not in t['give']] + t['get'])
+                for w in d1:
+                    d1[w][lg.my_team] = mine_d[w][lg.my_team] if w in mine_d else 0.0
+                if row['key'] in offloads:
+                    row['me'] = {'week': round(sum(d1[w][lg.my_team] for w in d1) / max(len(d1), 1), 1)}
             r = odds.run(d1)
             me, them = odds.ix[lg.my_team], odds.ix[t['partner']]
             po = [w for w in odds.po_weeks if w in d1]
@@ -182,12 +214,14 @@ def build(league_id, log=print, want=None):
                            'partner_title_after': float(r['title'][them]),
                            'playoff_fpts': round(sum(d1[w][lg.my_team] for w in po) / max(len(po), 1), 1)}
             log(f"  odds {t['partner']} {t['give']} -> {t['get']}: {row['odds']['title']:.1%}")
-        out.append(row)
+        if row['odds'] or row['key'] not in offloads:   # an offload offer is only its odds
+            out.append(row)
     out.sort(key=lambda r: (r['odds'] is None, -(r['odds']['title'] if r['odds'] else gain(r['me']))))
     payload = {'league': lg.id, 'built': datetime.now().isoformat(timespec='seconds'), 'seconds': round(time.time() - t0),
                'fingerprint': fingerprint, 'units': 'fpts' if lg.is_points else 'wins',
                'scrub_line': round(line, 1), 'scrub_margin': keepers_x() if lg.is_points else None,
                'best_free_agent': best, 'best_free_agent_fpg': round(best_fpg, 1), 'scrubs': scrub, 'anchors': anchors,
+               'drops': drops, 'spare': spare,
                'min_market': MIN_MARKET, 'bars': bars, 'base': base, 'note': note, 'trades': out,
                'my_fpg': {p: round(ctx.insts[0].players[p].fpts, 1) for p in mine} if lg.is_points else None, 'want': want,
                'activity': activity}

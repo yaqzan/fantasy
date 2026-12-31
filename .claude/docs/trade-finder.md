@@ -50,8 +50,7 @@ matchups are skipped). Streamers (and their waiver clearing dates, the market ru
   two bodies play games one star would not: star 62 FPTS/g x 4 = 248/wk vs two players 266/wk, +31 / +6 / -15 over three weeks. If the
   partner streams, the spot I free is a spot they lose (-49 / -60 / -84 there): the slot value is close to zero-sum between two
   streamers, so a 2-for-1 is a real win-win only against a partner who does NOT use their claims, or when the swap itself is fair.
-  Each row shows `partner_games` (extra active-slot games a week), `partner_stream` (their change if they stream, same ILP, 5
-  claims; a healthy player in their IL is left out of that valuation) and `partner_adds` (claims they used this week, from the
+  Each row shows `partner_games` (extra active-slot games a week), and `partner_adds` (claims they used this week, from the
   sync: 0 = not a streamer; one week is a weak signal).
 - **Closed form**: no-claims lineup value = sum over days of sum_k c_k x (top-k sum of the day's v), c_k = `claim_planner.layer_coefs`
   (the planner's own objective). Equal to the ILP with 0 claims: 1484.69 vs 1484.69, 1286.50, 1215.51 (3 weeks, 2026-11-08).
@@ -65,7 +64,7 @@ player is simply absent: not owned, not addable). Cached 120 s. Funnel:
    additive swap proxy (FPTS/week, no crowding), top 1200 (6000 for 3 for 2).
 2. (B) exact no-claims lineup value of both rosters, the real forced cut, the exact market test and `min_lineup`; top 36 (90 for 3 for 2) by my swap (the freed spot is worth about
    the same to every combination, 82-95 FPTS/wk, so ranking by swap is ranking by the total).
-3. (C) the ILP on my side (3 weeks x 36, 4 threads), then on the shown rows' partners (what they do if they stream). 2 for 1: ~10 s; 3 for 2: ~20 s; result cache 60 s.
+3. (C) the ILP on my side (3 weeks x 36, 4 threads). 2 for 1: ~10 s; 3 for 2: ~20 s; result cache 60 s.
 
 ## Checked (2026-11-08, Courtside, anchor = one player, x=2)
 
@@ -147,8 +146,16 @@ priced: a minute's wait for a false "none"). A search is stale (button back) whe
 sent from a search keeps its row on the board.
 - **Scrub** = my player `keepers.keep_rule` does not keep (see lineup-optimizer.md "Do not drop": no flag, keep value under 1.25
   x the best free agent off waivers by projection and last-10 form, not new to his team): a partner gets that for free. Never
-  offered; the page shows the line. Kept = offerable (owner 2026-12-08: "if I'm hesitant to drop it means it's worth something
+  offered (except when drops are due, below); the page shows the line. Kept = offerable (owner 2026-12-08: "if I'm hesitant to drop it means it's worth something
   more than a streamer to someone").
+- **Drops due** (owner 2026-12-30: "I'd like any trade to offload some guys"): IL players who play in the sample weeks
+  (`returning`) + actives exceed the roster. Then `find_offloads` adds 2-for-1 / 3-for-2 offers giving at least one spare: a
+  scrub, or a returner who is no star (not flagged, keep value under 1.25 x the keep line; set on the owner's call of who stays: stars
+  are what the drops make room for, and offering them put them top of the list), ranked by my roster's top-N sample-week value, 60 / 30
+  rated; the room bar and `with_forced_drop` cut apply, the partner-lineup rule does NOT (shown red as `lineup -N`: most
+  weaken the partner). Every rated row's my side is then priced by `roster_worth` (drops and pickups), the partner's by
+  `trade_deltas`, no `spot_value`. Points leagues. Why: "never offer a scrub" assumes he is free to anyone, but a forced
+  drop gets nothing.
 - **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 0.10,
   overridden per manager by `bars`.
 - **Per-manager bar** (owner 2026-12-09: "dependent on each owner"; `partner_bars`, judgement, not fitted): marking an offer

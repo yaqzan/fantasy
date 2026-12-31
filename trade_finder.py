@@ -42,6 +42,8 @@ SAMPLE_WEEKS = 3          # normal 7-day weeks after the current one that the va
 STAGE_A_KEEP = (1200, 6000)   # combinations (2 for 1, 3 for 2) that get the exact no-claims lineup value
 STAGE_C = (36, 90)        # combinations (2 for 1, 3 for 2) that get the ILP: 3 for 2 has more near-ties
 CTX_TTL = 120             # a league's built weeks, seconds
+OFFLOAD_KEEP = (60, 30)   # offload offers (2 for 1, 3 for 2) that get season odds (~3 s each)
+OFFLOAD_PER = 2           # at most this many ways to get the same player(s)
 
 
 # ---------------------------------------------------------------- the weeks
@@ -130,6 +132,10 @@ class Ctx:
     def player(self, name, w=0):
         return self.insts[w].players.get(name)
 
+    def plays(self, name):
+        """He has a game he can play in the sample weeks."""
+        return any(name in v and v[name].sum() > 0 for v in self.v)
+
     def droppable(self, name):
         d = self.player(name)
         return d is not None and not d.undroppable
@@ -161,10 +167,11 @@ class Ctx:
 
     def with_forced_drop(self, names, il_used=0):
         """(average lineup value, [dropped players]) of a roster, after cutting the cheapest players if it is over the size.
-        Players who are OUT go to a free IL slot first (`il_used` of the K are taken), so only a full IL costs a cut.
+        Players who are OUT for all the sample weeks go to a free IL slot first (`il_used` of the K are taken), so only a full
+        IL costs a cut; one back inside them needs an active spot (parked, his games were lost from the lineup).
         Players the planner calls undroppable (market rule, can't-cut) stay."""
         room = max(self.insts[0].K - il_used, 0)
-        out = [p for p in names if self.player(p) and self.player(p).il_ok][:room]
+        out = [p for p in names if self.player(p) and self.player(p).il_ok and not self.plays(p)][:room]
         names = [p for p in names if p not in out]
         over = len(names) - self.N
         if over <= 0:
@@ -179,13 +186,10 @@ class Ctx:
         return best
 
     # -- my roster with the claims (the ILP)
-    def plan(self, w, active, il, claims, partner=False):
-        """The planner on a hypothetical roster. partner=True: a healthy player parked in a partner's IL is left out (no freeze-day
-        search: it multiplied the solves 4x and a partner's stored lineup is not modelled anyway)."""
+    def plan(self, w, active, il, claims):
+        """The planner on a hypothetical roster."""
         import claim_planner as cp
         inst = self.insts[w]
-        if partner:
-            il = [p for p in il if inst.players.get(p) and inst.players[p].il_ok]
         players = {}
         for p in list(active) + list(il):
             d = inst.players.get(p)
@@ -298,7 +302,7 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
     player they cut, beats what they give by the share `min_market` of it (0.10 = a 10% win in their eyes; `bars`
     {partner: share} overrides it per manager, trade_board.partner_bars) AND their lineup
     (no claims) gains `min_lineup` FPTS a week: a trade must make them better, not only look it. `want`: only trades that
-    bring me that player (the offer board's player search). What it does if they stream is shown. Returns the payload dict of /api/trades."""
+    bring me that player (the offer board's player search). Returns the payload dict of /api/trades."""
     from player_stats import default_stat_type
     import lineup_optimizer as lo
     if not lg.is_points:
@@ -405,17 +409,6 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
         rows = list(pool.map(one, scored))
     rows.sort(key=lambda r: -r['me']['week'])
     rows = [r for r in rows if r['me']['week'] > 0][:top]
-    # the partner if they used their claims like I do: the spot I free is a spot they lose (a cut player stays cut)
-    keys = [(a, w) for a in {r['partner'] for r in rows} for w in range(W)]
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        base = dict(zip(keys, pool.map(lambda k: ctx.plan(k[1], ctx.rosters[k[0]]['active'], ctx.rosters[k[0]]['il'], claims, True).model_fpts, keys)))
-
-        def theirs(r):
-            tm = ctx.rosters[r['partner']]
-            after = [p for p in tm['active'] if p not in r['get'] and p not in r['cut']] + r['give']
-            return round(sum(ctx.plan(w, after, tm['il'], claims, True).model_fpts - base[(r['partner'], w)] for w in range(W)) / W, 1)
-        for r, v in zip(rows, pool.map(theirs, rows)):
-            r['partner_stream'] = v
     left = weeks_left(lg, ctx.weeks[0][0])
     for r in rows:
         r['me']['season'] = round(r['me']['week'] * left)
@@ -426,6 +419,68 @@ def find_trades(lg, give, keep=(), x=2, min_market=0.0, min_lineup=0.0, tau=MARK
         'roster': roster, 'considered': considered, 'exact': len(scored), 'trades': rows,
         'seconds': round(time.time() - t0, 1),
     }
+
+
+def returning(ctx, me):
+    """My IL players who play in the sample weeks: each needs an active spot."""
+    return [p for p in ctx.rosters[me]['il'] if ctx.plays(p)]
+
+
+def find_offloads(lg, ctx, spare, back, bars=None, min_market=0.0, want=None, top=OFFLOAD_KEEP):
+    """Offers that get rid of at least one spare player when drops are due (owner 2026-12-30: "any trade to offload some
+    guys"). spare: who may go (my scrubs, and returners who aren't stars); back: my returning IL players, who unlike in
+    find_trades can be given if spare.
+    The partner's lineup may lose (`partner_week`, shown): acceptance is the room's view only. Best first by the
+    sample-week value my roster holds after (its top N, the three best free agents counted); the partner's cut is
+    find_trades' (`with_forced_drop`); the caller rates them with season odds (`me` is filled there)."""
+    W, me = len(ctx.weeks), lg.my_team
+    mv = market_values(ctx)
+    active = ctx.rosters[me]['active']
+    pool = active + [p for p in back if p in spare]
+    value = {p: sum(float(ctx.v[w][p].sum()) for w in range(W) if p in ctx.v[w]) / W * ctx.avail for p in ctx.insts[0].players}
+    owned = {p for r in ctx.rosters.values() for p in r['active'] + r['il']}
+    free = sorted((v for p, v in value.items() if p not in owned), reverse=True)[:3]
+    out = []
+    for x, n in zip((2, 3), top):
+        cands = []
+        for abv, tm in ctx.rosters.items():
+            if abv == me:
+                continue
+            targets = [p for p in tm['active'] if ctx.player(p) and ctx.player(p).has_stats and not ctx.player(p).out]
+            bar = (bars or {}).get(abv, min_market)
+            cheap = sorted((p for p in tm['active'] if ctx.droppable(p)), key=lambda p: mv.get(p, 0.0))
+            over = max(len(tm['active']) + 1 - ctx.N, 0)
+            for get in itertools.combinations(targets, x - 1):
+                if want and want not in get:
+                    continue
+                cut = [p for p in cheap if p not in get][:over]
+                for give in itertools.combinations(pool, x):
+                    if not spare.intersection(give):
+                        continue
+                    m = room_market(mv, give, get, cut)
+                    if not m['get'] or m['they'] < bar * m['get']:
+                        continue
+                    new = [p for p in active + back if p not in give] + list(get)
+                    held = sum(sorted([value.get(p, 0.0) for p in new] + free, reverse=True)[:ctx.N])
+                    cands.append((held, abv, give, get, cut, m))
+        cands.sort(key=lambda c: -c[0])
+        seen, kept = {}, 0
+        for _, abv, give, get, cut, m in cands:
+            if kept == n:
+                break
+            if seen.get(get, 0) >= (n if want else OFFLOAD_PER):   # a search: `get` is the same player(s) by design
+                continue
+            their, il = ctx.rosters[abv]['active'], ctx.rosters[abv]['il']
+            v_them, cut = ctx.with_forced_drop([p for p in their if p not in get] + list(give), len(il))
+            m = room_market(mv, give, get, cut)
+            if m['they'] < (bars or {}).get(abv, min_market) * m['get']:
+                continue
+            seen[get], kept = seen.get(get, 0) + 1, kept + 1
+            out.append({'partner': abv, 'partner_name': ctx.rosters[abv]['name'], 'give': list(give), 'get': list(get), 'cut': cut,
+                        'me': {'week': 0.0, 'slot': 0.0}, 'market': {k: round(v, 1) for k, v in m.items()},
+                        'partner_week': round(v_them - ctx.lineup_avg(their), 1),
+                        'partner_adds': ctx.adds_used.get(abv)})
+    return out
 
 
 def evaluate_trade(lg, partner, give, get, tau=MARKET_TAU, timeframe=None):
@@ -440,7 +495,7 @@ def evaluate_trade(lg, partner, give, get, tau=MARKET_TAU, timeframe=None):
         return None
     ctx = context(lg, lo.timeframe_suffix(timeframe or default_stat_type(lg)))
     me, tm = (ctx.rosters.get(lg.my_team), ctx.rosters.get(partner)) if ctx else (None, None)
-    if not me or not tm or not set(give) <= set(me['active']) or not set(get) <= set(tm['active']):
+    if not me or not tm or not set(give) <= set(me['active'] + me['il']) or not set(get) <= set(tm['active']):
         return None
     mine, my_il, claims, W = me['active'], me['il'], lg.claims_per_week, len(ctx.weeks)
     mv = market_values(ctx, tau)
@@ -449,7 +504,7 @@ def evaluate_trade(lg, partner, give, get, tau=MARKET_TAU, timeframe=None):
     after_me = [p for p in mine if p not in give] + list(get)
     swap = ctx.lineup_avg(after_me) - ctx.lineup_avg(mine)
     base = [ctx.plan(w, mine, my_il, claims).model_fpts for w in range(W)]
-    stream = [ctx.plan(w, after_me, my_il, claims).model_fpts for w in range(W)]
+    stream = [ctx.plan(w, after_me, [p for p in my_il if p not in give], claims).model_fpts for w in range(W)]
     d_me = sum(stream) / W - sum(base) / W
     return {'partner': partner, 'partner_name': tm['name'], 'give': list(give), 'get': list(get), 'cut': cut,
             'me': {'week': round(d_me, 1), 'swap': round(swap, 1), 'slot': round(d_me - swap, 1),

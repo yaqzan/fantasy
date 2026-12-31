@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { getTradeBoard, refreshTradeBoard, searchTradeBoard, setTradeOfferStatus, errorMessage } from '../services/api';
 import { PlayerName } from './PlayerCard';
 
-// Trades (trade_board.py via /api/trade-board): best x-for-(x-1) offers with no scrub, by my title odds (category leagues:
+// Trades (trade_board.py via /api/trade-board): best x-for-(x-1) offers with no scrub (drops due: spare players too), by my title odds (category leagues:
 // by expected weekly wins, board `units` 'wins'). Offered hides
 // open offers sharing a player or the partner; Declined frees them; accepted is read off the rosters.
 const pct = (x) => `${(x * 100).toFixed(1)}%`;
@@ -47,6 +47,7 @@ const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1, unit
       </span>
       <span className="ml-auto flex items-baseline gap-2 tabular-nums text-xs">
         {sees != null && <span className="text-gray-500" title={`Their view: get ${t.market.give.toFixed(wins ? 1 : 0)}, give ${t.market.get.toFixed(wins ? 1 : 0)}, cut ${(t.market.give - t.market.get - t.market.they).toFixed(wins ? 1 : 0)}; needs ${pts(bar)}%`}>they see <span className={sees >= bar - 1e-9 ? 'text-gray-200' : 'text-red-300'}>{pts(sees)}%</span></span>}
+        {!wins && t.partner_week < 0 && <span className="text-red-300" title="Their lineup, FPTS/wk">lineup {Math.round(t.partner_week)}</span>}
         {o && base ? (
           <>
             <span className="text-gray-500" title={`Your title odds after: ${pct(o.title)}`}>you <b className={`text-sm ${tone(o.title - base.title)}`}>{pts(o.title - base.title)}</b></span>
@@ -134,7 +135,7 @@ const TradeBoard = () => {
           {data?.running ? 'Building…' : `↻ ${b ? ago(data.age_seconds) : ''}`}
         </button>
       </div>
-      {b && <div className="mt-1 text-[11px] text-gray-500">Scrubs (&lt;{b.scrub_line}): {b.scrubs.join(', ') || 'none'}{data.stale ? ' · rosters changed' : ''}{b.note ? ` · ${b.note}` : ''}</div>}
+      {b && <div className="mt-1 text-[11px] text-gray-500">{b.drops ? `${b.drops} drops due · offering ${(b.spare || []).join(', ')}` : <>Scrubs (&lt;{b.scrub_line}): {b.scrubs.join(', ') || 'none'}</>}{data.stale ? ' · rosters changed' : ''}{b.note ? ` · ${b.note}` : ''}</div>}
       {error && <div className="mt-2 text-xs text-red-300">{error}</div>}
       {!b && !error && <div className="mt-2 text-xs text-gray-400">{data?.running ? 'Building…' : 'Loading…'}</div>}
       {found && (
