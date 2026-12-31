@@ -15,8 +15,8 @@ const Race = ({ days, who, points, go }) => {
   const top = Math.max(1, ...rows.map(r => r.total));
   return rows.map(r => (
     <div key={r.k} className="mx-race">
-      <div><TeamName open={go[r.k === 'mine' ? 0 : 1]}>{r.k === 'mine' ? 'You' : who}</TeamName>
-        <span>{!points ? `${r.done} of ${r.total} games` : r.done > 0 && <><em className={tone(Math.round(r.over))}>{signed(r.over)}</em> v projected so far</>}</span></div>
+      <div><TeamName open={go[r.k === 'mine' ? 0 : 1]}>{r.k === 'mine' ? 'You' : who}{!points && ` (${r.done}/${r.total} games)`}</TeamName>
+        <span>{!points ? `${r.total - r.done} game${r.total - r.done === 1 ? '' : 's'} left` : r.done > 0 && <><em className={tone(Math.round(r.over))}>{signed(r.over)}</em> v projected so far</>}</span></div>
       <div className="mx-bar" style={{ width: `${Math.max(0, r.total) / top * 100}%` }}>
         {r.parts.map((p, i) => (p.done > 0 || (points && p.exp > 0)) && (
           <i key={`d${i}`} style={{ flexGrow: Math.max(0, p.done), background: dayTone(p.got, p.exp) }}>
