@@ -39,7 +39,7 @@ const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, o
   const dayLabel = (offset) => new Date(Date.now() + offset * 864e5).toLocaleDateString('en-US',
     { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' });
   const search = searchTerm.toLowerCase();
-  const rotationOn = players.some(p => p.rotation);   // the two rotation filters only apply while some lineup is posted
+  const rotationOn = players.some(p => p.rotation);   // the two rotation filters only apply while some lineup is posted or estimated
   const filtered = players.filter(player => {
     const mine = player.fantasy_team?.abbreviation === config.MY_TEAM_ABV;
     return (player.name.toLowerCase().includes(search) || player.team.toLowerCase().includes(search))
@@ -169,11 +169,11 @@ const PlayerRankings = ({ players, fantasyTeams, config, draftMode, draftPlan, o
               <span className="ml-2 text-sm text-gray-300">Minutes up</span>
             </label>
             {rotationOn && <>
-              <label className="flex items-center" title="Teammates who are out give him at least 2 extra minutes tonight (NBA lineup sheet; only teams with a posted lineup)">
+              <label className="flex items-center" title="Teammates who are out give him at least 2 extra minutes tonight">
                 <input type="checkbox" checked={view.opp} onChange={(e) => setView({ opp: e.target.checked })} className={checkboxClass} />
                 <span className="ml-2 text-sm text-gray-300">Opp +2 min</span>
               </label>
-              <label className="flex sm:hidden items-center" title="At least an 80% chance of playing tonight (NBA lineup sheet; only teams with a posted lineup)">
+              <label className="flex sm:hidden items-center" title="At least an 80% chance of playing tonight">
                 <input type="checkbox" checked={view.likely} onChange={(e) => setView({ likely: e.target.checked })} className={checkboxClass} />
                 <span className="ml-2 text-sm text-gray-300">Likely to play</span>
               </label>

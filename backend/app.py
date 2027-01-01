@@ -304,7 +304,8 @@ def get_fantasy_players():
     import page_cache
     league = current_league()
     players, total, digest = page_cache.players(league, lambda: _players_json(league))
-    rot, rot_players = rotation.get_state(), rotation.current(datetime.now(NBA_TZ).date())
+    rot, now = rotation.get_state(), datetime.now(NBA_TZ).date()
+    rot_players = rotation.current(now) or rotation.current(now, key='estimates')
     config = app.json.dumps({**league_config(league), 'rotation_as_of': rot['as_of'] if rot_players else None, 'rotation_day': rot['day'] if rot_players else None,
                              'draft_window': draft_window(), 'board_window': board_window(), 'tonight': tonight_before_tip()}).encode('utf-8')
     response = app.response_class(mimetype='application/json')
@@ -361,7 +362,7 @@ def _players_json(league):
     players_data = []
     stats_all = player_stats
     fpts_range = _fpts_range(league)
-    rot_players = rotation.current(today)   # built by a background thread, never here
+    rot_players = {**rotation.current(today, key='estimates'), **rotation.current(today)}   # built by a background thread, never here
     points_league = league.categories == ['FPTS']
     try:   # recent minutes jumps with their cause (display only; role_minutes.surges, rotation.md "Minutes surge")
         surge = role_minutes.surges(today)
@@ -456,7 +457,8 @@ def _rotation_json(r, stats, league):
     Tonight matches the optimizer (role_minutes.factors): `mif` = MIN_week + the role delta against that clock
     (`opp_week`), `opp` = that minus his projected minutes (capped +-10 for display). The week clock plus its delta
     beat the role model's own minutes on the 2024-26 replay (MAE 4.61 vs 4.78 with the sheet; projections.md "Week
-    minutes"), less his return ramp (role_minutes.night_minutes). No games yet: from his projected minutes. No role-model entry: the poller's own numbers stay. No surge lift (removed
+    minutes"), less his return ramp (role_minutes.night_minutes). No games yet: from his projected minutes. No role-model entry: the poller's own numbers stay. `estimate`: no lineup
+    posted yet, the optimizer's forecast for that night (nba_rotation.estimate_day). No surge lift (removed
     2026-12-08, owner: neutral, and it broke the match; rotation.md). In points leagues `fpts` (expected FPTS tonight if he plays: projected FPTS x mif / projected minutes, clipped .5-2 like
     the optimizer, x the star shots' move) and `gain` (that minus his projected FPTS). The "Tonight" sort is p x fpts."""
     fp, mins = stats.get('FPTS_projected'), stats.get('MIN_projected')
@@ -464,6 +466,8 @@ def _rotation_json(r, stats, league):
     on_week = mif is not None
     if on_week:
         r = {**r, 'mif': round(mif, 1), 'opp': round(max(-rotation.ROLE_OPP_CAP, min(rotation.ROLE_OPP_CAP, mif - mins)), 1)}
+    elif r and r.get('estimate'):
+        return None   # no lineup posted and no week clock: nothing to show
     if not r or r.get('inactive') or not league.is_points:
         return r
     if not fp or not mins or mins < 4 or r.get('opp') is None:

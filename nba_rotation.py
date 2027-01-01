@@ -38,7 +38,7 @@ RATE_PER_10 = 0.75     # % lift in FPTS per minute per 10 freed minutes of new a
 OPP_CAP = 6.0          # minutes: the fit rarely saw more than ~60 freed minutes at once, so a gutted roster is not extrapolated
 
 _lock = threading.Lock()
-_state = {'as_of': None, 'day': None, 'players': {}}
+_state = {'as_of': None, 'day': None, 'players': {}, 'estimates': {}}
 _poller = None
 
 
@@ -353,20 +353,47 @@ def role_opp(day, sheet, teams, out):
             v['out'] = [n for n, _, _ in r['reason']]
 
 
+def estimate_day(day, games, ctx):
+    """{pid: entry} for the teams playing on `day` with no lineup posted: the role model's forecast, the optimizer's minutes for
+    that night (role_minutes.factors). Shown marked as an estimate until the sheet posts, and kept apart from the sheet's players:
+    never logged, never read as a sheet. Players listed out get no entry. `games` = the lineups JSON, [] = nothing published
+    (then every team on the schedule)."""
+    from fantasy_database import Game
+    import role_minutes
+    s = role_minutes.season(day)
+    if s is None:
+        return {}
+    posted = set()
+    for g in games:
+        for side in ('homeTeam', 'awayTeam'):
+            t = g[side]
+            if any(p['position'] for p in t['players']) or (g.get('gameStatus') or 1) != 1:
+                posted.add(norm_team(t['teamAbbreviation']))
+    teams = {s.abv_of_full.get(t) for g in Game.select().where(Game.date == day) for t in (g.team_home, g.team_away)} - posted - {None}
+    out = {}
+    for pid, r in (role_minutes.tonight_day(day, {}, sorted(teams)) if teams else {}).items():
+        status = ctx.injury.get(pid)
+        if status in OUT_STATUSES:
+            continue
+        out[pid] = {'estimate': True, 'p': DAY_TO_DAY_CHANCE.get(status, 1.0), 'base': r['base'], 'opp': round(r['delta']['_projected'], 1),
+                    'opp_week': round(r['delta']['_week'], 1), 'ramp': round(r['ramp'], 4), 'shots': round(r['shots'] / 10, 3), 'why': r['why']}
+    return out
+
+
 # ---------------------------------------------------------------- state + poller
 
 def get_state():
     return _state
 
 
-def current(today, st=None):
-    """The state's players when it is fresh (built within STATE_MAX_AGE) and for `today` or later, else {}."""
+def current(today, st=None, key='players'):
+    """The state's players (or 'estimates') when it is fresh (built within STATE_MAX_AGE) and for `today` or later, else {}."""
     st = st or _state
     if not st['as_of'] or not st['day'] or st['day'] < today.isoformat():
         return {}
     if (datetime.now() - datetime.fromisoformat(st['as_of'])).total_seconds() > STATE_MAX_AGE:
         return {}
-    return st['players']
+    return st[key]
 
 
 def tonight_doubtful(doubtful, today):
@@ -394,7 +421,7 @@ def week_mif(r, stats):
     if delta is None or r.get('inactive') or 'ramp' not in r or not mins or mins < 4:
         return None
     from role_minutes import night_minutes
-    return max(night_minutes(mins, week, delta, 1, True, r['ramp']), 0.0)
+    return max(night_minutes(mins, week, delta, 1, not r.get('estimate'), r['ramp']), 0.0)
 
 
 def log_picks(day, players, ctx):
@@ -427,26 +454,33 @@ def refresh(today=None):
     global _state
     from daily_leaders import nba_today
     today = today or nba_today()
+    tonight = None   # today's sheet: the estimates are for tonight only, also when the state moves on to tomorrow
     for d in (today, today + timedelta(days=1)):
         games = fetch_day(d)
         if games is None:
             return FAST_REFRESH       # unreadable: keep the old state (only if it is the same day, see get_state users)
         games = [g for g in games if str(g.get('gameId', '')).startswith('002')]
+        tonight = games if tonight is None else tonight
         if games and any(g.get('gameStatus') != 3 for g in games):
             break
     else:
         games, d = [], today
-    if not games:
-        with _lock:
-            _state = {'as_of': datetime.now().isoformat(timespec='seconds'), 'day': d.isoformat(), 'players': {}}
-        return EMPTY_REFRESH
-    store_day(d, games)
+    if games:
+        store_day(d, games)
     ctx = Context(d)
-    players = compute_day(d, games, ctx)
-    log_picks(d, players, ctx)
+    players = compute_day(d, games, ctx)   # also puts ESPN's statuses on ctx, which the estimates read
+    if games:
+        log_picks(d, players, ctx)
+    try:
+        estimates = estimate_day(today, tonight, ctx)
+    except Exception as e:   # the sheet's numbers don't wait on it
+        print(f'rotation: estimates {e}')
+        estimates = {}
     with _lock:
-        _state = {'as_of': datetime.now().isoformat(timespec='seconds'), 'day': d.isoformat(), 'players': players,
+        _state = {'as_of': datetime.now().isoformat(timespec='seconds'), 'day': d.isoformat(), 'players': players, 'estimates': estimates,
                   'names': {pid: ctx.names[pid] for pid in players if pid in ctx.names}}
+    if not games:
+        return EMPTY_REFRESH
     return FAST_REFRESH if any(g.get('gameStatus') != 3 for g in games) else SLOW_REFRESH
 
 

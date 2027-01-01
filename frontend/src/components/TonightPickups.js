@@ -43,14 +43,15 @@ const TonightPickups = ({ players, config, game, onClear }) => {
   const points = config.capabilities?.scoring === 'points';
   const [view, setView] = useLeagueViewState(config.league?.id, 'tonight', { freeOnly: true, likely: true, sort: points ? 'expected' : 'minutes' });
   const mineAbv = config.MY_TEAM_ABV;
-  const rows = players.filter(p => p.rotation && !p.rotation.inactive && !p.is_injured);
+  const posted = (p) => p.rotation && !p.rotation.estimate;   // an estimate (no lineup yet) is for the Players table only
+  const rows = players.filter(p => posted(p) && !p.rotation.inactive && !p.is_injured);
   const key = (p) => (view.sort === 'minutes' || !points ? p.rotation.opp
     : view.sort === 'gain' ? p.rotation.gain
       : p.rotation.fpts);
   const inGame = (p) => !game || game.teams.some(t => nbaAbbr(t.abbr) === nbaAbbr(p.team_abv));
   const free = (p) => inGame(p) && (!view.freeOnly || (!p.drafted && p.fantasy_team?.abbreviation !== mineAbv));
   const waiting = players
-    .filter(p => !p.rotation && p.surge && p.plays_today && !p.is_injured && free(p))
+    .filter(p => !posted(p) && p.surge && p.plays_today && !p.is_injured && free(p))
     .sort((a, b) => b.surge.min - a.surge.min);
   const shown = rows
     .filter(free)

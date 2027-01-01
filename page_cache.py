@@ -191,7 +191,7 @@ def players_key(league):
     except Exception:
         surges = {}
     parts = {**stored, 'today': (today.isoformat(), date.today().isoformat()),
-             'rotation': (nba_rotation.get_state()['as_of'], bool(nba_rotation.current(today))),
+             'rotation': (nba_rotation.get_state()['as_of'], bool(nba_rotation.current(today) or nba_rotation.current(today, key='estimates'))),
              'surges': sorted((pid, json.dumps(s, sort_keys=True, default=str)) for pid, s in surges.items())}
     return hashlib.sha1(json.dumps(parts, default=str).encode('utf-8')).hexdigest(), settled
 

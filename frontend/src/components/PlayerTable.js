@@ -32,8 +32,8 @@ const fptsDelta = (p) => {
 // Rotation model (nba_rotation.py + role_minutes.py): tonight's minutes if he plays (mif: the week minutes clock + the
 // change from teammates who are out or back, as the optimizer), opp = mif against what his projection carries, why
 // (one line), his chance
-// of playing (p). Points leagues: fpts = expected FPTS tonight if he plays, gain = vs his projection. Only players
-// whose team has a posted lineup carry one. rotation_opp / rotation_tonight sort them.
+// of playing (p). Points leagues: fpts = expected FPTS tonight if he plays, gain = vs his projection. No lineup posted
+// yet: `estimate`, the optimizer's forecast, shown with a ~. rotation_opp / rotation_tonight sort them.
 const RISK_P = 0.6;
 const rotOpp = (p) => (p.rotation && !p.rotation.inactive && p.rotation.opp != null ? p.rotation.opp : null);
 const rotTonight = (p) => (p.rotation && !p.rotation.inactive && p.rotation.fpts != null ? p.rotation.fpts * p.rotation.p : null);
@@ -45,7 +45,7 @@ const rotTip = (player, points) => {
   // FPTS: the server's figure (projected FPTS x tonight's minutes factor) when there is one, else the extra minutes at his last-10 rate.
   const gain = r.gain != null ? r.gain : (points && l10 && r.base ? l10 / r.base * r.opp : null);
   const fpts = gain != null && Math.abs(gain) >= 0.5 ? ` (about ${gain >= 0 ? '+' : ''}${gain.toFixed(1)} FPTS${r.fpts != null ? `, ${r.fpts} expected if he plays` : ''})` : '';
-  return [`${r.mif} min if he plays (usual ${r.base}); ${Math.round(r.p * 100)}% to play${r.confirmed ? ', lineup confirmed' : ', lineup expected, not confirmed'}`,
+  return [`${r.mif} min if he plays (usual ${r.base}); ${Math.round(r.p * 100)}% to play${r.estimate ? ', estimate: no lineup yet' : r.confirmed ? ', lineup confirmed' : ', lineup expected, not confirmed'}`,
     r.why || null,
     r.opp || fpts ? `${r.opp > 0 ? '+' : ''}${r.opp} min against his projection${fpts}` : null,
     r.promoted ? 'Starting tonight, not his usual role' : null].filter(Boolean).join('. ');
@@ -272,7 +272,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
               })}
               {rotationOn && (
                 <th className={`table-header text-center ${STAT_W} !px-0 sm:!px-1 sm:w-14 cursor-pointer hover:text-white whitespace-nowrap`} onClick={() => handleSort('rotation_opp')}
-                    title={`Opportunity tonight: minutes against his projection, from his last few games and teammates who are out or back, per the NBA lineup sheet (as of ${config.rotation_as_of?.slice(11, 16) || '?'}). Click to sort.`}>
+                    title={`Opportunity tonight: minutes against his projection, from his last few games and teammates who are out or back (as of ${config.rotation_as_of?.slice(11, 16) || '?'}). Click to sort.`}>
                   Opp<span className="hidden sm:inline ml-1"><SortIcon columnKey="rotation_opp" /></span>
                 </th>
               )}
@@ -402,9 +402,9 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                 {rotationOn && (
                   <td className={`text-center tabular-nums whitespace-nowrap px-px sm:px-1 ${STAT_W} ${fadeCell}`} title={rotTip(player, points)}>
                     {rotOpp(player) == null ? <span className="text-gray-600">-</span>
-                      : Math.abs(rotOpp(player)) < 0.5 ? <span className="text-gray-500">0</span>
+                      : Math.abs(rotOpp(player)) < 0.5 ? <span className="text-gray-500">{player.rotation.estimate ? '~' : ''}0</span>
                       : <span className={`text-xs sm:text-sm font-semibold ${rotOpp(player) >= 2 ? 'text-green-400' : rotOpp(player) > 0 ? 'text-green-300' : 'text-red-400'}`}>
-                          {rotOpp(player) > 0 ? '+' : ''}{rotOpp(player).toFixed(1)}
+                          {player.rotation.estimate && <span className="text-gray-500 font-normal">~</span>}{rotOpp(player) > 0 ? '+' : ''}{rotOpp(player).toFixed(1)}
                         </span>}
                   </td>
                 )}
@@ -412,7 +412,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                   <td className={`text-center tabular-nums whitespace-nowrap px-px sm:px-1 ${STAT_W} ${fadeCell}`} title={rotTip(player, points)}>
                     {rotTonight(player) == null ? <span className="text-gray-600">-</span>
                       : <span className={`text-xs sm:text-sm ${player.rotation.gain >= 2 ? 'text-green-400 font-semibold' : player.rotation.gain <= -2 ? 'text-red-400' : 'text-gray-200'}`}>
-                          {player.rotation.fpts.toFixed(1)}{player.rotation.confirmed ? '' : <span className="text-gray-500">*</span>}
+                          {player.rotation.estimate && <span className="text-gray-500 font-normal">~</span>}{player.rotation.fpts.toFixed(1)}{player.rotation.confirmed || player.rotation.estimate ? '' : <span className="text-gray-500">*</span>}
                         </span>}
                   </td>
                 )}
