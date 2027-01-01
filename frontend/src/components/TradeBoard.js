@@ -62,6 +62,7 @@ const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1, unit
         {o && base ? (
           <>
             <span className="text-gray-500" title={`Your title odds after: ${pct(o.title)}`}>you <b className={`text-sm ${tone(o.title - base.title)}`}>{pts(o.title - base.title)}</b></span>
+            {o.playoff_fpts != null && <span className="text-gray-500" title="Your points a week in the playoff weeks">playoff pts <span className={o.playoff_fpts > 0 ? 'text-green-300' : o.playoff_fpts < 0 ? 'text-red-300' : 'text-gray-400'}>{signed(o.playoff_fpts, 0)}</span></span>}
             <span className="text-gray-500" title={`${owner || t.partner} title odds ${pct(o.partner_title_before)} → ${pct(o.partner_title_after)}`}>them <span className={feeds > 0.001 ? 'text-red-300' : 'text-gray-400'}>{pts(feeds)}</span></span>
           </>
         ) : t.me && <span className="text-gray-400" title={wins ? `${signed(t.me.cats, 2)} categories/wk` : 'FPTS/wk'}>{signed(t.me.week, wins ? 3 : 0)}{wins ? ' wins' : ''}/wk</span>}
