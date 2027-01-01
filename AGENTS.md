@@ -23,9 +23,9 @@ league id or person's name. Pre-2026-09-23 history (it holds a real password) is
 - `python pull_history.py` then `python pull_projections.py` - history, then our model + ESPN projections
 - `python import_projections.py players|teams <csv> [--source X]` - load another projection source
 - `python pull_fantrax.py projections|techs --league <fantrax id>` - Fantrax projections / past techs (saved login)
-- `python pull_fantrax.py teams --league <fantrax id> [--apply]` - sync team names by Fantrax team id
+- `python pull_fantrax.py teams --league <fantrax id> [--apply]` - link teams to their Fantrax ids (names then follow in `rosters`)
 - `python pull_fantrax.py schedule --league <fantrax id> [--apply]` - weeks + my opponents from Fantrax
-- `python pull_fantrax.py rosters [--league <fantrax id>] [--apply]` - transactions + rosters from Fantrax (hourly task "Fantasy Fantrax Rosters": ops.md)
+- `python pull_fantrax.py rosters [--league <fantrax id>] [--apply]` - transactions, rosters, team + manager names from Fantrax (hourly task "Fantasy Fantrax Rosters": ops.md)
 - `python pull_fantrax.py trades --league <fantrax id> [--apply]` - executed trades into gitignored `.cache/fantrax_trades.json` (category Trade Finder fit)
 - `python pull_fantrax.py draft --league <fantrax id> [--apply] [--watch 60]` - live auction picks + prices onto the draft board (Fantrax wins for sold players; unsold hand entries stay)
 - `python pull_yahoo.py sync --league <yahoo league number> [--apply]` - Yahoo teams, rosters, positions, can't-cut (app keys via `auth`, else the Firefox login)

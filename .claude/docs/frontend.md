@@ -214,7 +214,7 @@ must keep its `sm:` twin.
 - Under 1800px Players' stats, positions and checkboxes fold into a Filters button (they wrapped into a column on the
   laptop); not in draft mode. Tonight's scoreboard is its own row above the toolbar.
 - Player Rankings table (in-season) copies Daily Leaders' geometry so tab switches don't jump (owner, 2026-10-20): bare toolbar row
-  (60px min, same on both tabs), pinned 15rem Player column (rank + the owner's two-letter chip under it (`OwnerChip`: first and last word's initials, else the first two letters; a muted tint hashed from the name) (other teams only; `fantasy_teams.owner_name`, the Yahoo manager nickname filled by `pull_yahoo sync`, else the team name), name, `SG/SF · BOS · 2+4 GP`; no status text: dimming
+  (60px min, same on both tabs), pinned 15rem Player column (rank + the owner's two-letter chip under it (`OwnerChip`: first and last word's initials, else the first two letters; a muted tint hashed from the name) (other teams only; `fantasy_teams.owner_name`, the manager's platform name from the hourly roster syncs, else the team name), name, `SG/SF · BOS · 2+4 GP`; no status text: dimming
   and the chip say it), 4rem OVR column (5rem in points leagues), stat cards (value + percentile, tinted), stats in `orderColumns` order. Header
   cells never wrap (a taller header row shifts the table). The GP warning (`small_sample`) scales with days since the first game
   (`player_stats.small_sample_floor`, shared by rankings and the Lineup Optimizer): week one flags nobody.

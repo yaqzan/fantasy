@@ -9,12 +9,12 @@
 
     python pull_fantrax.py projections --league <fantrax league id of this season>
     python pull_fantrax.py techs --league <any Fantrax NBA league id> [--seasons 2023-24 2024-25 2025-26]
-- teams: keep our team names in step with Fantrax, matched by Fantrax's permanent team id (names
-  change, ids don't). Teams without an id are linked by their current name. Dry run unless --apply.
+- teams: link our teams to Fantrax's permanent team ids (a team without one, by its current name) and take its
+  names. Once linked, `rosters` keeps the names itself. Dry run unless --apply.
 
     python pull_fantrax.py teams --league <fantrax league id> [--apply]
 - rosters: print Fantrax transactions not seen before, then make each team's roster exactly
-  Fantrax's (teams by Fantrax team id; a kept or traded player keeps his draft price), and sync the
+  Fantrax's (teams by Fantrax team id; a kept or traded player keeps his draft price), and sync team and manager names, the
   waiver rules, who is on waivers until when, each team's claim budget left, every winning bid (leagues.md "Waivers and
   FAAB") and each finished week's matchup result (`matchup_results`, leagues.md "Records"), and eliminate the teams a
   guillotine's commissioner has just cut (leagues.md "Guillotine leagues"). No --league
@@ -39,6 +39,7 @@ import time
 from contextlib import nullcontext
 
 import requests
+from peewee import DatabaseError
 
 import pulls
 from fantasy_database import DB, FantasyTeam, FantasyTeamPlayer, Player, PlayerSeason
@@ -178,6 +179,13 @@ def sync_teams(fantrax_league_id, apply):
         raise SystemExit(f"Fantrax: {response['pageError']} (log in again in the browser and re-save the cookie)")
     theirs = {tid: info['name'] for tid, info in response['data']['fantasyTeamInfo'].items()}
     teams = list(FantasyTeam.select().where(FantasyTeam.league == league.id))
+    changed = rename_teams(teams, theirs, apply)
+    print(f'{changed} change(s)' + ('' if apply else ' (dry run; pass --apply)'))
+
+
+def rename_teams(teams, theirs, apply):
+    """Give our teams Fantrax's names (theirs: {Fantrax team id: name}), linking a team without an id by its name. A name
+    another team here still holds is skipped (unique per league): next run, once that one has changed; two teams that swap names stay. The number of changes."""
     by_id = {t.platform_team_id: t for t in teams if t.platform_team_id}
     by_name = {t.name: t for t in teams if not t.platform_team_id}
     changes = []
@@ -197,10 +205,15 @@ def sync_teams(fantrax_league_id, apply):
         print(f'  {team.abv}: "{team.name}" -> "{name}"' + ('' if team.platform_team_id else f'  (link {tid})')
               + ('  SKIPPED, name taken by another team' if clash else ''))
         if apply and not clash:
-            team.platform_team_id, team.name = tid, name
-            team.save()
+            was, team.platform_team_id, team.name = (team.platform_team_id, team.name), tid, name
+            try:
+                team.save()
+            except DatabaseError as e:   # equal but for case or accents to MySQL: a name must not stop the roster sync
+                team.platform_team_id, team.name = was
+                print(f'    not stored: {e}')
+                continue
             taken.add(name)
-    print(f'{len(changes)} change(s)' + ('' if apply else ' (dry run; pass --apply)'))
+    return len(changes)
 
 
 def sync_draft(fantrax_league_id, apply):
@@ -711,14 +724,23 @@ def sync_rosters(fantrax_league_id, apply):
     index = name_index()
     players = {p.id: p for p in Player.select(Player.id, Player.name)}
     held = {f.player_id_id: f for f in FantasyTeamPlayer.select().where(FantasyTeamPlayer.fantasy_team_id.in_(team_ids))}
-    unmatched, changes, empty = set(), 0, set()
+    unmatched, changes, empty, names = set(), 0, set(), {}
     for team in teams:
         if not team.platform_team_id:
             print(f'  {team.abv}: no Fantrax team id, skipped (pull_fantrax.py teams links it)')
             continue
-        if team.eliminated_stage:   # guillotine: Fantrax still lists cut teams (and lets them bid); they hold nobody here
+        if team.eliminated_stage and team.owner_name:
             continue
         data = call(s, fantrax_league_id, 'getTeamRosterInfo', teamId=team.platform_team_id)
+        names = {t['id']: t['name'] for t in data.get('fantasyTeams') or []}   # every team's, in each answer
+        owner = (((data.get('teamHeadingInfo') or {}).get('owners') or {}).get('value') or '')[:64]
+        if owner and owner != team.owner_name:
+            print(f'  {team.abv}: manager "{team.owner_name or ""}" -> "{owner}"')
+            if apply:
+                team.owner_name = owner
+                team.save()
+        if team.eliminated_stage:   # guillotine: Fantrax still lists cut teams (and lets them bid); they hold nobody here
+            continue
         if apply and claim_budget(data) != team.faab_balance:
             team.faab_balance = claim_budget(data)
             team.save()
@@ -757,6 +779,8 @@ def sync_rosters(fantrax_league_id, apply):
                                              fantasy_team_name=team.name, price=price)
     if unmatched:
         print(f"  no NBA player here for: {', '.join(sorted(unmatched))}")
+    if names:
+        rename_teams(teams, names, apply)
     by_id = {t.platform_team_id: t for t in teams if t.platform_team_id}
     waiver_bids.store(league, [{'player': name, 'bid': bid, 'day': tx['day'], 'team': by_id.get(tx['team_id']),
                                 'team_name': tx['team'] or ''} for tx in log if tx['day'] for name, bid in tx['bids']],

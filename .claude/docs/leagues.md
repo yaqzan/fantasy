@@ -23,9 +23,9 @@ stats) is shared by all leagues.
   "yours x". Not published, set by hand: Yahoo's FAAB budget, byes, stages, FAAB wins per stage, `trades.window`,
   Fantrax's playoff team count (its field is stale).
 - **Team names change; ids don't.** `fantasy_teams.platform_team_id` is the platform's permanent
-  team id (Fantrax `teamId=`, Yahoo team number); `abv` is our own stable key. `python
-  pull_fantrax.py teams --league <fantrax id> [--apply]` renames teams to match Fantrax by id (dry
-  run by default; a team with no id links by its current name, else set the id by hand). Match
+  team id (Fantrax `teamId=`, Yahoo team number); `abv` is our own stable key. Both hourly roster
+  syncs take the platform's team names and manager names (`owner_name`). A new Fantrax team is linked first: `python
+  pull_fantrax.py teams --league <fantrax id> [--apply]` (by its current name, else set the id by hand). Match
   rosters/schedules by id, never by name.
 - **Platform importers** (dry run unless `--apply`; `settings.platform` + `platform_league_id` pick
   the league). `pull_fantrax.py` (saved browser cookie; a rejected login is re-read from Firefox once): team names by
