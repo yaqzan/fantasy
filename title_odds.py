@@ -167,7 +167,7 @@ def values(lg):
     if lg.missing('season_odds'):
         return None, False
     from trade_board import roster_fingerprint
-    stamp = f'4:{datetime.now().date().isoformat()}:{roster_fingerprint(lg)}'   # 4 = the file's layout and the model behind it: an older one is priced again
+    stamp = f'5:{datetime.now().date().isoformat()}:{roster_fingerprint(lg)}'   # 5 = the file's layout and the model behind it: an older one is priced again
     cached = _read(path(lg.id, 'values.json'), {})
     held = cached.get('values')
     if cached.get('stamp') == stamp:
@@ -221,7 +221,7 @@ def ask(lg, plan):
     moves = moves_of(plan)   # none: the title chance alone
     from trade_board import roster_fingerprint
     job = {'roster': start_roster(plan), 'moves': moves, 'skip': sorted(streamed(plan))}
-    raw = json.dumps([3, datetime.now().date().isoformat(), roster_fingerprint(lg), job], sort_keys=True)   # 3 = what `price` stores: an older reading is priced again
+    raw = json.dumps([4, datetime.now().date().isoformat(), roster_fingerprint(lg), job], sort_keys=True)   # 4 = what `price` stores: an older reading is priced again
     job['key'] = hashlib.sha1(raw.encode('utf-8')).hexdigest()[:20]
     job['week'], job['log'] = plan['week_start'], not plan.get('continues_from')
     with _lock:   # requests run side by side: one writes the job and starts the run

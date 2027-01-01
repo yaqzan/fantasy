@@ -429,6 +429,12 @@ class Season:
         on |= {p for p in self.members_last.get(team, ()) if p not in self.roster}
         return on
 
+    def healthy_out(self, p, k):
+        """The base miss rate of a player who has not just been out, k team games ahead (p_out's table at streak 0)."""
+        h = self.H(p) or 0.0
+        base = self.m['absence']['base'][str(max(b for b in (5, 10, 20, 30) if h >= b) if h >= 5 else 5)]
+        return base[max(1, min(k, len(base))) - 1]
+
     def p_out(self, p, team, d, k, ctx):
         """Chance p sits team game number k (1 = the next one) on day d. ctx: {'reports', 'sheet', 'today'}."""
         sheet = ctx.get('sheet') or {}
@@ -450,8 +456,7 @@ class Season:
 
         def table(s):
             if s <= 0:
-                band = max(b for b in (5, 10, 20, 30) if h >= b) if h >= 5 else 5
-                return ab['base'][str(band)][kk - 1]
+                return self.healthy_out(p, k)
             lo = max(x for x in (1, 2, 4, 8, 16) if s >= x)
             return ab['out_k'][f'{lo}_{10 if h >= 10 else 5}'][min(k, 30) - 1]
 

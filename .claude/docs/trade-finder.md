@@ -132,7 +132,8 @@ into the board payload as `activity`, Yahoo leagues only (None elsewhere: no tag
 offers to inactive managers, board and search, pending/accepted always shown), give → get, then `they see` (the partner's gain in the room's view:
 market.they / what they give, cut included (tooltip: get, give, cut), red under the 10% bar, on every row; owner 2026-12-08: show what they'd see, not only our numbers) and the
 `playoff pts` (`odds.playoff_fpts`, my points a week in the playoff
-weeks; owner 2027-01-01, to skip offers that only help the seed), then title-odds CHANGES in points vs now: `you` (green/red), `them` (red when it feeds the partner); absolutes in the tooltips (owner read 11.1% as a gain when it was down from 14.0). Offers that don't raise my title odds
+weeks; owner 2027-01-01, to skip offers that only help the seed), then my `title` odds now → after, both as % (green/red; owner 2027-01-01: a bare +8.7 didn't read as title odds, and 2026-12 an
+after figure alone read as a gain), `them` = their change (red when it feeds the partner); absolutes in the tooltips (owner read 11.1% as a gain when it was down from 14.0). Offers that don't raise my title odds
 are hidden, pending/accepted ones excepted (owner: "why are we presenting trades that make me worse?"). Sendable | All switch: Sendable
 hides open offers sharing a player or the team with a pending one. Every candidate gets season odds (a pending offer ties up
 the best ones, so the rest must be rated; build ~10 min).

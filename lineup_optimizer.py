@@ -99,6 +99,32 @@ def returning_players(stats, injured, schedule, today, dates=None, odds=None):
     return out
 
 
+def beside_healthy(returning, stats, schedule, today):
+    """Season view: a returner's chance beside a healthy player's at the same distance. His games-played rate
+    (availability.py) already counts the games anyone misses and those he has missed, so the chance he is back must not
+    count them again: p_out's `back()` held a short injury at .75 to the season's last game while a long one climbed to 1
+    (owner 2027-01-01: giving up two stars read as a title gain). Where p_out reads a long date (Out, long, no game-time
+    note after a long absence) the figure is already P(he is back): unchanged."""
+    import role_minutes
+    from injury_reports import GTD_MIN_MISSED, GTD_PLAYS, gtd_word
+    s = role_minutes.season(today)
+    if s is None or not returning:
+        return returning
+    reports = role_minutes.context(today, role_minutes.tonight_sheet(today))['reports']
+    out = {}
+    for name, chance in returning.items():
+        st = stats.get(name) or {}
+        pid, team = st.get('NBA_ID'), s.abv_of_full.get(st.get('TEAM'))
+        rep = reports.get(pid) or {}
+        note = gtd_word(rep) in GTD_PLAYS and s.streak.get((team, pid), 0) >= GTD_MIN_MISSED   # p_out then uses back()
+        if rep.get('status') == 'Out' and rep.get('return_date') and rep.get('quality') == 'long' and not note:
+            out[name] = chance
+            continue
+        ahead = s.team_days(team, sorted(d for d in schedule.get(st['TEAM'], {}) if d >= today))
+        out[name] = {d: min(1.0, c / (1.0 - s.healthy_out(pid, ahead[d]))) if d in ahead else c for d, c in chance.items()}
+    return out
+
+
 def _roster(team):
     return [ftp.player_name for ftp in FantasyTeamPlayer.select().where(FantasyTeamPlayer.fantasy_team_id == team.id)]
 
@@ -154,6 +180,8 @@ class Week:
         """Each player's own chance to play (availability.rates; a player not in it plays at the flat AVAILABILITY) and the
         {(NBA team, day)} second nights. `season`: season_odds' view (no tonight rule, no seats by position)."""
         self.avail, self.season_view = rates, season
+        if season and getattr(self, 'returning', None):
+            self.returning = beside_healthy(self.returning, self.stats, self.schedule, self.today)
         self.avail_scale = availability.day_scale([p for p in rates if p in self.stats], lambda p: self.stats[p]['TEAM'],
                                                   self.schedule, rates, b2b, AVAILABILITY)
         if not season:   # tonight's absences are tagged by now: a regular plays at TODAY_AVAILABILITY, whatever his rate
