@@ -1213,9 +1213,9 @@ def pickups():
 
 @fantasy_api.route('/daily-leaders', methods=['GET'])
 def get_daily_leaders():
-    """Every stat line of a date (default: today once a game has tipped, else yesterday), scored by
-    the league and marked mine / taken / free. ESPN is refetched every 5 minutes while
-    games are unfinished (a background poller does it unasked); ?refresh=1 lowers that to 2 minutes (daily_leaders.py)."""
+    """Every stat line of a date (default: yesterday until noon Eastern, then today), scored by the league and marked
+    mine / taken / free, plus tonight's games. ESPN is refetched every 75 s while games are on (a background poller does
+    it unasked); ?refresh=1 asks sooner, at most once a minute (daily_leaders.py)."""
     from daily_leaders import daily_leaders
     date_str = request.args.get('date')
     try:
