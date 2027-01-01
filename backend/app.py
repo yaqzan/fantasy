@@ -441,6 +441,7 @@ def _players_json(league):
             'is_undroppable': player_name in undroppable,
             'drafted': team_id is not None,
             'fantasy_team': fantasy_teams.get(team_id),
+            'yahoo_id': player.yahoo_id if player and team_id is None else None,   # the add link (platformLink.js)
             'waiver_until': waivers[player.id].isoformat() if player and team_id is None and player.id in waivers else None,
             'drafted_at': None,
             'draft_price': paid.get(player_name),

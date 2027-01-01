@@ -51,7 +51,8 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 - Not yet looked at in a browser by the owner as of 2026-10-26; verify with endpoint probes and the build, not a screenshot.
 
 ## Add links (owner 2026-12-28: a button on each pickup that gets as close to doing it as the site allows)
-- **Yahoo:** `/nba/<league>/addplayer?apid=<id>&dpid=<id>` is the confirm screen (stage 2) with add and drop filled (seen with one GET for a free agent; a waiver player adds one field, `faab`). A GET changes nothing. Drop only when he is on my roster now (a planned drop not yet added is left for Yahoo to ask). Ids: `players.yahoo_id` (`pull_yahoo.py sync`), sent as `/api/analyze` `yahoo_ids`. No id = no button (Yahoo's name search doesn't filter from a link).
+- Also on Tonight's free agents and the Matchup page's "Find a free agent" (owner 2027-01-01): always the link, never the Tailscale submit, since no drop is picked there.
+- **Yahoo:** `/nba/<league>/addplayer?apid=<id>&dpid=<id>` is the confirm screen (stage 2) with add and drop filled (seen with one GET for a free agent; a waiver player adds one field, `faab`). A GET changes nothing. Drop only when he is on my roster now (a planned drop not yet added is left for Yahoo to ask). Ids: `players.yahoo_id` (`pull_yahoo.py sync`), sent as `/api/analyze` `yahoo_ids` (Tonight: `/api/fantasy` `yahoo_id`). No id = no button (Yahoo's name search doesn't filter from a link).
 - **Fantrax:** no add link exists (their claim is a dialog); the players list takes `;searchName=` (checked against `getPlayerStats`, not yet in a signed-in browser). Search without Jr. / III: Fantrax's names carry none and "Tim Hardaway Jr." finds nothing.
 - **Phone:** both domains are claimed by their iPhone apps (`/.well-known/apple-app-site-association`: Yahoo `/nba/*/*`, Fantrax `*`), so the same link should open the app. Not verified on the device; whether Yahoo's app reads `apid`/`dpid` is unknown.
 - **Submit (owner 2026-12-28: "allow submit on tailscale").** On a `*.ts.net` page the button is "Add": it asks with both names, then `POST /api/submit-pickup` sends it (`submit_pickup.py`: `prepare` gives a token, `confirm` spends it; who may call: ops.md "Tailscale"). Anywhere else it stays the link. A drop the plan has yet to add keeps the link too.
@@ -99,8 +100,10 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 - Category tiles are one row at any count; past 9 they drop the % sign (`mx-dense`, WSOP's 11).
 - **The weekly race (owner 2026-12-26: "if it's a 1 pickup week and we're rushing, we need a backup").** One-pickup leagues
   only (`claim_reset`). From 2 days before the reset until a day after it, while that claim is unused, the card moves from the collapsed Next week to Moves, reads "Sun midnight" (after the reset: "now") and adds
-  "If he's gone: <backup>". Once the claim is used it is all gone. `lineup_alert.rush` pushes the same two names in the 30
-  minutes before the reset (first task run in the window, about 11:32 pm).
+  "If he's gone: <backup>". Once the claim is used it is all gone. `lineup_alert.rush` pushes the same two names and who to drop in the 30
+  minutes before the reset (first task run in the window, about 11:32 pm). While this week's claim is still unused, those two days show
+  both: its own card, then the race as a second line (`aheadMove`; never the add or drop this week's card takes, so after 11 pm,
+  when the page moves to the next week, the name can change). It is in no other number on the page, and its button is the link on Tailscale too: a submit before the reset would spend this week's claim.
 - **Guillotine card = the stage plan's** (`/api/stage-plan` `cards[week_start]`): its pick (ranked by P(cut), not this week's categories), then the plan re-run without him (the backup), then the
   alternatives. The page waits for the plan (~35 s cold); no stage in play = the `/api/pickups` ranking.
 - **A guillotine stage's first week holds the pickup** (owner 2026-12-26; FAAB leagues, `matchup_view.bid_hold`): the cut

@@ -10,7 +10,7 @@ for a player whose game has not tipped and tips within `--lead` minutes:
 - **il**: a player in IL / IL+ with a game today and no O / INJ tag (healthy or Q / GTD: he may play, and a healthy
   one in IL also blocks adds).
 
-`rush`: in the 30 minutes before a one-pickup league's claim resets, one push with each claim card's pick and backup.
+`rush`: in the 30 minutes before a one-pickup league's claim resets, one push with each claim card's pick and backup, and who to drop.
 
 A finding is pushed once per day (state in `.cache/lineup_alert.json`); a new finding later in the day pushes again.
 Dry run unless --apply (prints what it would push). Run every 15-30 min by the "Fantasy Lineup Alert" task
@@ -157,15 +157,23 @@ def rush_targets(leagues_, now, lead_min=RUSH_LEAD_MIN):
     return out
 
 
-def rush_names(card, planned):
-    """The claim card's pick and backup among the players who are free agents at the reset (one still on waivers takes a
+def rush_picks(card, planned):
+    """[(add, drop)]: the claim card's pick and backup among the players who are free agents at the reset (one still on waivers takes a
     bid, not a grab). Only the stage plan's own first pick may leave the week's chance flat: any other pick that doesn't
     raise it isn't on the page, so it isn't pushed."""
     every = card.get('claims') or []
     claims = [c for c in every if not c.get('on_waivers')]
     if not claims or not (planned and claims[0] is every[0] or claims[0]['drops'][0]['win_chance'] > card['win_chance'] + 0.001):
         return []
-    return [c['add'] for c in claims[:2]]
+    return [(c['add'], c['drops'][0]['drop']) for c in claims[:2]]
+
+
+def rush_text(picks):
+    """'A, else B, drop X', or each with his own drop when they differ. No drop = an open spot."""
+    drops = {drop for _, drop in picks}
+    if len(drops) == 1:
+        return ', else '.join(add for add, _ in picks) + ''.join(f', drop {d}' for d in drops if d)
+    return ', else '.join(add + (f' (drop {drop})' if drop else '') for add, drop in picks)
 
 
 def _claim_card(lg, week_start):
@@ -187,7 +195,7 @@ def _claim_card(lg, week_start):
 
 
 def rush(leagues_, apply, log, now=None):
-    """Just before a weekly reset, one push naming each one-pickup league's pick and backup."""
+    """Just before a weekly reset, one push naming each one-pickup league's pick and backup, and the drop."""
     from fantasy_team_helper import get_all_my_team_players
     from matchup_view import bid_hold
     now = now or datetime.now(timezone.utc)
@@ -205,12 +213,12 @@ def rush(leagues_, apply, log, now=None):
                 if get_all_my_team_players(lg):   # not a cut team
                     parts.append(f'{lg.name}: hold for the 3 pm bids')
                 continue
-            names = rush_names(*_claim_card(lg, week_start))
+            picks = rush_picks(*_claim_card(lg, week_start))
         except Exception as e:   # one league (cut team, no roster) must not silence the others
             log(f'{lg.id}: rush: {e}')
             continue
-        if names:
-            parts.append(f"{lg.name}: {', else '.join(names)}")
+        if picks:
+            parts.append(f'{lg.name}: {rush_text(picks)}')
     if not parts:
         return
     import pharos

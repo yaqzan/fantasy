@@ -5,6 +5,7 @@ import OwnerChip from './OwnerChip';
 import { DayPill } from './WaiverChip';
 import { TOOLBAR, SWITCH, FilterChip, ChipGap, LeadGap } from './Toolbar';
 import { nbaAbbr } from './DailyLeaders';
+import { platformLink } from './matchup/platformLink';
 
 // Tonight: who plays well tonight, built for a phone. Every player whose team has a posted NBA lineup carries a
 // `rotation` payload (nba_rotation.py + role_minutes.py; app._rotation_json): his chance to play (p), minutes if he plays
@@ -26,6 +27,16 @@ const sign = (n, d = 1) => `${n > 0 ? '+' : ''}${n.toFixed(d)}`;
 const bidTonight = (p) => p.waiver_until && new Date(`${p.waiver_until}T12:00`) - new Date().setHours(12, 0, 0, 0) <= 864e5;
 const waiverRow = (p) => (bidTonight(p) ? 'border-l-4 border-yellow-500' : '');
 const dimFor = (p, taken, confirmed) => (p.waiver_until ? 'opacity-40' : taken ? 'opacity-50' : confirmed ? '' : 'opacity-70');
+
+// Out to Yahoo / Fantrax to add him. No drop named: the site asks.
+const AddLink = ({ p, settings }) => {
+  const link = !p.drafted && platformLink(settings, { [p.name]: p.yahoo_id }, p.name);
+  if (!link) return settings?.platform_league_id ? <span className="w-[58px] shrink-0" /> : null;   // the numbers stay in line
+  return (
+    <a href={link.url} target="_blank" rel="noreferrer" aria-label={`Add ${p.name} on ${link.site}`}
+       className="shrink-0 self-center inline-flex items-center justify-center min-h-[44px] sm:min-h-[36px] w-[58px] border border-gray-600 text-[13px] text-gray-100 hover:bg-gray-700">Add {'\u2197'}</a>
+  );
+};
 
 // `game`: the tile tapped on the scoreboard above (Tonight.js), only its players.
 const TonightPickups = ({ players, config, game, onClear }) => {
@@ -116,6 +127,7 @@ const TonightPickups = ({ players, config, game, onClear }) => {
                   )}
                   {points && <div className="text-[11px] text-gray-500">{sign(r.opp)} min</div>}
                 </div>
+                <AddLink p={p} settings={config.league?.settings} />
               </div>
             );
           })}
@@ -126,7 +138,8 @@ const TonightPickups = ({ players, config, game, onClear }) => {
                 const mine = p.fantasy_team?.abbreviation === mineAbv;
                 const taken = p.fantasy_team?.abbreviation && !mine;
                 return (
-                  <div key={p.name} className={`px-3 py-2 ${mine ? 'bg-row-mine' : ''} ${dimFor(p, taken, false)} ${waiverRow(p)}`}>
+                  <div key={p.name} className={`px-3 py-2 flex items-start gap-3 ${mine ? 'bg-row-mine' : ''} ${dimFor(p, taken, false)} ${waiverRow(p)}`}>
+                    <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                       <PlayerName id={p.id} name={p.name} className={`font-medium ${mine ? 'text-mine' : 'text-white'}`} />
                       <span className="text-[11px] text-gray-400">{p.positions?.length ? p.positions.join('/') : p.position} · {p.team_abv}</span>
@@ -136,6 +149,8 @@ const TonightPickups = ({ players, config, game, onClear }) => {
                     <div className="text-[11px] mt-0.5">
                       <span className={p.surge.kind === 'back' ? 'text-gray-300' : 'text-green-400'}>{p.surge.recent}m last 3 ({sign(p.surge.min)})</span>
                     </div>
+                    </div>
+                    <AddLink p={p} settings={config.league?.settings} />
                   </div>
                 );
               })}

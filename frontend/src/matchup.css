@@ -252,7 +252,7 @@ button.mx-other { min-height: 44px; }
 .mx-find label { display: flex; align-items: center; gap: 8px; padding: 0 11px; border: 1px solid var(--line2); color: var(--t3); }
 .mx-find input { flex: 1; height: 44px; background: none; border: 0; outline: 0; font-size: 16px; color: var(--t1); }
 .mx-find label:focus-within { outline: 2px solid rgb(var(--white)); }
-.mx-find .mx-line { min-height: 44px; border-bottom: 1px solid var(--line); } .mx-find .mx-num { width: 26px; } .mx-find p { padding: 12px 0; color: var(--t3); }
+.mx-hit { padding-bottom: 6px; border-bottom: 1px solid var(--line); } .mx-find .mx-line { min-height: 44px; } .mx-find .mx-num { width: 26px; } .mx-find p { padding: 12px 0; color: var(--t3); }
 .mx-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 22px; }
 
 @media (max-width: 379px) {

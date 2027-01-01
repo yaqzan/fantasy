@@ -3,7 +3,7 @@ import { analyze, getPickups, getPlan, getSelectedLeague, getStagePlan, setUndro
 import useRosterRefresh from '../useRosterRefresh';
 import usePlanOdds from '../usePlanOdds';
 import useLeagueViewState, { statOptions, validStat } from '../useLeagueViewState';
-import { WeekSelect, defaultWeekStart, selectClass, shortDate, weekDays } from '../weeks';
+import { WeekSelect, defaultWeekStart, parseDay, selectClass, shortDate, weekDays } from '../weeks';
 import RosterStatus from './RosterStatus';
 import { ThisWeek, NextWeek } from './matchup/Top';
 import Moves, { dueText, resetText, Hold, Move, PlanDays } from './matchup/Moves';
@@ -19,6 +19,7 @@ import { canSubmit, platformLink } from './matchup/platformLink';
 // category chances.
 const NIGHTS = 10;      // nights ahead a strip shows
 const DAY_MS = 86400000;
+const dayStart = (iso) => parseDay(iso).getTime();
 const CLOSE_NIGHT = 9;  // points a night under which neither side is ahead
 
 // Chance of taking more than half of the categories (Poisson-binomial); a points league's one category is the week.
@@ -63,6 +64,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const [plans, setPlans] = useState({});         // kept names joined -> {plan, next} ({error} when the plan failed)
   const [kept, setKept] = useState([]);           // players of mine a what-if may not drop, for this visit
   const [picks, setPicks] = useState(null);       // category leagues: /api/pickups of the week the next claim lands in
+  const [after, setAfter] = useState(null);       // ... and of the next week, while this week's claim is unused and the reset is close
   const [candidate, setCandidate] = useState(null);   // the pickup chosen by hand
   const [whatIfs, setWhatIfs] = useState({});
   const [stage, setStage] = useState(null);
@@ -76,11 +78,11 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   useEffect(() => {
     const id = ++run.current, mine = () => run.current === id;
     asked.current = new Set();
-    if (!quiet.current) { setData(null); setNext(null); setThird(null); setPlans({}); setPicks(null); setStage(null); setKept([]); setCandidate(null); setNight(null); }
+    if (!quiet.current) { setData(null); setNext(null); setThird(null); setPlans({}); setPicks(null); setAfter(null); setStage(null); setKept([]); setCandidate(null); setNight(null); }
     const reset = quiet.current;
     quiet.current = false;
     setError(null); setWhatIfs({});
-    analyze(week, stat).then(d => { if (mine()) { if (reset) { setPlans({}); setPicks(null); } setData({ ...d, id }); } }).catch(err => { if (mine()) setError(errorMessage(err)); });
+    analyze(week, stat).then(d => { if (mine()) { if (reset) { setPlans({}); setPicks(null); setAfter(null); } setData({ ...d, id }); } }).catch(err => { if (mine()) setError(errorMessage(err)); });
     if (nextWeek) analyze(nextWeek, stat).then(d => { if (mine()) setNext(d); }).catch(() => { if (mine()) setNext(null); });
     if (thirdWeek) analyze(thirdWeek, stat).then(d => { if (mine()) setThird(d); }).catch(() => { if (mine()) setThird(null); });
     else setThird(null);
@@ -121,6 +123,14 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
     getPickups(claimWeek, stat).then(p => { if (run.current === id && p.week_start === claimWeek) setPicks(p); }).catch(err => { if (run.current === id) setPicks({ error: errorMessage(err) }); });
   }, [claimWeek, points, stat, data?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const guillotine = !!config.capabilities?.guillotine;
+  // One-pickup leagues, this week's claim unused in the last two days: the race at the reset is shown beside it.
+  const raceNear = (resets) => now.getTime() >= resets - 2 * DAY_MS && now.getTime() < resets;
+  const aheadOn = !points && !!nextWeek && claimWeek === week && league?.settings?.waivers?.claims_per_week === 1 && raceNear(dayStart(nextWeek));
+  useEffect(() => {
+    if (!aheadOn) return;
+    const id = run.current;
+    getPickups(nextWeek, stat).then(p => { if (run.current === id && p.week_start === nextWeek) setAfter(p); }).catch(() => {});   // this week's card stands without it
+  }, [aheadOn, nextWeek, stat, data?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!data || !guillotine) return;
     const id = run.current;
@@ -144,6 +154,13 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const claim = !holding && best && (picked || (planned && best.add === card.claims[0].add) || best.win_chance > base + 0.001) ? best : null;
   const racing = !!claim && raceOn;
   const backup = racing ? claims.find(c => c.add !== claim.add)?.add : null;
+  // That race's pick and backup: not the player (nor the drop) this week's claim takes.
+  const aheadPlan = aheadOn && guillotine ? stage?.cards?.[nextWeek] : null;
+  const aheadCard = !aheadOn || (guillotine && !stage) ? null : aheadPlan || (after?.week_start === nextWeek ? after.claims : null);
+  const aheadClaims = !aheadCard?.resets || aheadCard.hold || !raceNear(Date.parse(aheadCard.resets)) ? [] : (aheadCard.claims || [])
+    .filter(c => !c.on_waivers && c.add !== claim?.add)
+    .map(c => claimOf({ ...c, drops: c.drops.filter(d => !kept.includes(d.drop) && (!d.drop || d.drop !== claim?.drop)) })).filter(Boolean).slice(0, 5);
+  const ahead1 = aheadClaims[0] && ((aheadPlan && aheadClaims[0].add === aheadCard.claims[0].add) || aheadClaims[0].win_chance > aheadCard.win_chance + 0.001) ? aheadClaims[0] : null;
   const claimKey = claim && `${claim.add}|${claim.drop}|${claim.date}`;
   useEffect(() => {
     if (!claimKey || asked.current.has(claimKey)) return;
@@ -254,8 +271,9 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   // ---- moves
   // only a player on my team now can be handed over as the drop: one the plan has yet to add is left for the site to ask
   // (and never submitted from here without its drop)
+  const onMine = (name) => ([...data.roster, ...data.il].includes(name) ? name : null);
   const linkTo = (add, drop) => {
-    const mine = [...data.roster, ...data.il].includes(drop), link = platformLink(league?.settings, data.yahoo_ids, add, mine ? drop : null);
+    const mine = !!onMine(drop), link = platformLink(league?.settings, data.yahoo_ids, add, mine ? drop : null);
     return link && (mine || !drop) && canSubmit() ? { ...link, move: { add, drop } } : link;
   };
   const keepOf = (name) => {
@@ -289,6 +307,10 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
       others: claims.map(claimOf).filter(c => c && c.add !== claim.add)
         .map(c => ({ name: c.add, p: info(v, c.add), diff: c.win_chance - claim.win_chance, onPick: () => setCandidate(c.add) })) }];
   };
+  // its button is always the link: sent from here before the reset, it would spend this week's claim
+  const aheadMove = ahead1 && { id: `reset ${ahead1.add}`, date: nextWeek, at: '', due: resetText(aheadCard.resets), backup: aheadClaims[1]?.add, link: platformLink(league?.settings, data.yahoo_ids, ahead1.add, onMine(ahead1.drop)),
+    gain: ahead1.win_chance - aheadCard.win_chance, add: info(aheadCard, ahead1.add), drop: ahead1.drop && info(aheadCard, ahead1.drop), days: stripNext.days, next: null, gone: { days: stripNext.days, next: null },
+    others: aheadClaims.slice(1).map(c => ({ name: c.add, p: info(aheadCard, c.add), diff: c.win_chance - ahead1.win_chance })) };
   const moves = points ? (plan ? planMoves() : []) : claim ? claimMoves() : [];
   // Drops no pickup takes the spot of: a player back from IL that day does (the plan names no pairs: in its order), else a line of their own.
   // One dropped out of an IL slot (the plan's own IL moves before that day counted) frees no spot for him.
@@ -310,7 +332,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
   const slip = (n) => ({ ...n, day: dayOf(n.date), days: daysLeft.filter(d => d >= n.date), next: stripNext,
     p: ['back', 'drop'].includes(n.text) ? info(plan?.view, n.name) : null, drop: n.drop && { ...n.drop, p: info(plan?.view, n.drop.name) } });
   const byDue = (a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at) || (b.title || 0) - (a.title || 0) || (b.gain || 0) - (a.gain || 0);
-  const items = [...[...dueNow].sort(byDue).map(m => ({ date: m.date, m: { ...m, day: racing || m.due === 'Now' ? null : dayOf(m.date) } })), ...side.map(n => ({ date: n.date, n: slip(n) }))]
+  const items = [...[...dueNow].sort(byDue).map(m => ({ date: m.date, m: { ...m, day: racing || m.due === 'Now' ? null : dayOf(m.date) } })), ...side.map(n => ({ date: n.date, n: slip(n) })), ...(aheadMove ? [{ date: nextWeek, m: aheadMove }] : [])]
     .sort((a, b) => a.date.localeCompare(b.date));   // a day's pickups before its other lines
   const planDays = (p) => (p?.days || []).map(d => {
     const names = (type) => d.transactions.filter(t => t.type === type).map(t => t.player);
@@ -386,7 +408,7 @@ const LineupOptimizer = ({ config, onEditLeague, synced, onTeam }) => {
           <section aria-label="Roster">
             <h3 className="mx-head"><b>Roster</b></h3>
             <Roster rows={[...coming, ...own]} days={ahead} split={split} onLock={toggleLock} />
-            <FindFreeAgent names={data.free_agents} people={people} days={ahead} split={split} plays={plays} />
+            <FindFreeAgent names={data.free_agents} people={people} days={ahead} split={split} plays={plays} linkTo={(name) => platformLink(league?.settings, data.yahoo_ids, name)} />
             {controls}
           </section>
         </div>

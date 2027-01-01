@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { PlayerName } from '../PlayerCard';
+import { Go } from './Moves';
 import { dayShort, Lock, plainName, Strip } from './parts';
 
 // Everyone on the team at some point in these nights: what happens to him, his average, the nights he plays while he is mine.
@@ -19,7 +20,7 @@ const Roster = ({ rows, days, split, onLock }) => (
   </div>
 );
 
-export const FindFreeAgent = ({ names, people, days, split, plays }) => {
+export const FindFreeAgent = ({ names, people, days, split, plays, linkTo }) => {
   const [text, setText] = useState('');
   const q = plainName(text).trim();
   const hits = q.length < 2 ? [] : names.filter(n => { const w = plainName(n).split(/[\s-]+/); return w.some((_, i) => w.slice(i).join(' ').startsWith(q)); }).slice(0, 6);
@@ -32,7 +33,8 @@ export const FindFreeAgent = ({ names, people, days, split, plays }) => {
       {q.length >= 2 && !hits.length && <p>No free agent by that name</p>}
       {hits.map(n => {
         const [team, positions, avg] = people[n] || [];
-        return <div key={n} className="mx-line"><span className="mx-name"><PlayerName name={n} /></span><small>{positions}</small><Strip days={days} plays={plays(team)} split={split} blue />{avg != null && <span className="mx-num">{avg}</span>}</div>;
+        const link = linkTo(n);
+        return <div key={n} className="mx-hit"><div className="mx-line"><span className="mx-name"><PlayerName name={n} /></span><small>{positions}</small><Strip days={days} plays={plays(team)} split={split} blue />{avg != null && <span className="mx-num">{avg}</span>}</div>{link && <div className="mx-hurts"><Go link={link} name={n} small /></div>}</div>;
       })}
     </div>
   );
