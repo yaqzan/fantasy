@@ -58,6 +58,14 @@ const rosTip = (p, points) => p.ros_rank == null ? undefined :
 // Minutes surge (role_minutes.surges): last 3 games' minutes vs his earlier games this season, >= +4 only, with the
 // teammates behind it and how much of such a jump usually holds next game. Display only.
 const surgeTip = (s) => s && `Minutes up ${s.min > 0 ? '+' : ''}${s.min}: last 3 games ${s.recent} min vs ${s.before} before. ${s.why}`;
+// Yahoo lists the G / F slots beside the exact positions (SG, G, SF, F). Every SG fills G, so the line drops them;
+// a player with only NBA's generic G / F keeps his.
+const shownPositions = (p) => {
+  const all = p.positions?.length ? p.positions : [p.position];
+  const exact = all.filter(x => x !== 'G' && x !== 'F');
+  return (exact.some(x => x !== 'C') ? exact : all).join('/');
+};
+const PILL = 'shrink-0 inline-flex items-center px-1.5 py-px rounded-full text-[10px] leading-tight font-semibold text-white whitespace-nowrap';
 const PLAYER_W ='w-[10.375rem] min-w-[10.375rem] max-w-[10.375rem] sm:w-60 sm:min-w-[15rem] sm:max-w-[15rem]';
 
 const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, priceExponent = null, config, statType = 'projected', punts: puntCategories = [], onPuntsChange }) => {
@@ -220,7 +228,8 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
       {/* Same geometry as the Daily Leaders table (card, pinned 15rem Player column with rank + name, 4rem
           column, then stats) so switching tabs does not move anything. */}
       <div className="overflow-x-auto bg-gray-800 rounded-lg shadow-xl">
-        <table className="min-w-full text-xs sm:text-sm">
+        {/* border-separate: with collapsed borders the pinned cell's background paints over half of each row line. */}
+        <table className="min-w-full text-xs sm:text-sm border-separate border-spacing-0 [&_td]:border-t [&_td]:border-gray-700">
           <thead>
             <tr>
               <th className={`table-header sticky left-0 z-20 px-2 ${PLAYER_W}`}>
@@ -294,15 +303,21 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
             {sortedPlayers.map((player) => {
               const mine = player.fantasy_team?.abbreviation === config?.MY_TEAM_ABV;
               const taken = player.fantasy_team?.abbreviation && !mine;
-              const bg = mine ? 'bg-row-mine' : 'bg-gray-800 group-hover:bg-row-hover';
+              const bg = mine ? 'bg-row-mine' : 'bg-gray-800 [@media(hover:hover)]:group-hover:bg-row-hover';
               const onWaivers = !player.drafted && !!player.waiver_until;
               const fade = taken || onWaivers ? 'opacity-40' : '';
+              const fadeCell = fade && '[&>*]:opacity-40';   // the contents, not the cell: its row line must not dim
               const rank = customScores[player.name]?.custom_z_rank || getOverallRank(player);
+              const trend = getHotColdIndicator(player);
+              const status = !player.is_injured && player.injury_status && player.injury_status !== 'NA' ? player.injury_status : null;
+              const risk = player.is_injured || !player.rotation ? null : player.rotation.inactive ? 'Out tonight'
+                : player.rotation.p < RISK_P ? `${Math.round(player.rotation.p * 100)}%` : null;
+              const promoted = player.rotation?.promoted && !player.rotation.inactive;
               const weeks = [config.current_week, config.next_week].map((week, i) => week && player[i ? 'next_week_games' : 'current_week_games'] !== undefined
                 ? { n: player[i ? 'next_week_games' : 'current_week_games'], range: weekRange(week) } : null).filter(Boolean);
               return (
-              <tr key={player.name} className={`group border-t border-gray-700 ${player.drafted ? 'drafted-row' : ''}`}>
-                <td className={`sticky left-0 z-10 px-2 py-1.5 ${PLAYER_W} ${bg} ${mine ? 'shadow-[inset_3px_0_0_rgb(var(--mine))]' : ''}`}>
+              <tr key={player.name} className={`group ${player.drafted ? 'drafted-row' : ''}`}>
+                <td className={`sticky left-0 z-10 pl-2 pr-1 sm:pr-2 py-1.5 ${PLAYER_W} ${bg} ${mine ? 'shadow-[inset_3px_0_0_rgb(var(--mine))]' : ''}`}>
                   <div className={`flex items-center gap-1.5 ${fade}`}>
                     <div className="w-5 shrink-0 flex flex-col items-center gap-0.5">
                       <span className="text-gray-500 tabular-nums text-[11px] leading-none"
@@ -312,43 +327,35 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                       {taken && <OwnerChip person={player.fantasy_team.owner_name} team={player.fantasy_team.name} />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1 min-w-0">
-                        <PlayerName id={player.id} name={player.name} className={`font-medium truncate min-w-0 ${mine ? 'text-mine' : 'text-white'}`} />
-                        {onWaivers && <DayPill day={player.waiver_until} />}
-                        <span className="shrink-0 text-[11px]">{getHotColdIndicator(player)}</span>
-                        {!player.is_injured && player.injury_status && player.injury_status !== 'NA' && (
-                          <span className="shrink-0 inline-flex items-center px-1.5 py-px rounded-full text-[10px] leading-tight font-semibold text-white whitespace-nowrap bg-amber-600"
-                                title="Yahoo's injury status">
-                            {player.injury_status}
-                          </span>
-                        )}
-                        {player.rotation && !player.is_injured && (player.rotation.inactive || player.rotation.p < RISK_P) && (
-                          <span className="shrink-0 inline-flex items-center px-1.5 py-px rounded-full text-[10px] leading-tight font-semibold text-white whitespace-nowrap bg-gray-600"
-                                title={rotTip(player, points)}>
-                            {player.rotation.inactive ? 'Out tonight' : `${Math.round(player.rotation.p * 100)}%`}
-                          </span>
-                        )}
-                        {player.rotation?.promoted && !player.rotation.inactive && (
-                          <span className="shrink-0 inline-flex items-center px-1.5 py-px rounded-full text-[10px] leading-tight font-semibold text-white whitespace-nowrap bg-emerald-700"
-                                title={rotTip(player, points)}>Starting</span>
-                        )}
-                        {player.is_injured && (
-                          <span className="shrink-0 inline-flex items-center px-1.5 py-px rounded-full text-[10px] leading-tight font-semibold bg-red-600 text-white whitespace-nowrap"
-                                title={`INJ${player.injured_return ? ` - ${player.injured_return}` : ''}${player.injured_games ? ` (${player.injured_games} missed)` : ''}`}>
-                            INJ{player.injured_games ? ` ${player.injured_games}` : ''}
-                          </span>
+                      {/* The tags drop to their own line when they don't fit beside the whole name; they never shorten it. */}
+                      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
+                        <PlayerName id={player.id} name={player.name} className={`font-medium truncate max-w-full ${mine ? 'text-mine' : 'text-white'}`} />
+                        {(onWaivers || trend || status || risk || promoted || player.is_injured) && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {onWaivers && <DayPill day={player.waiver_until} />}
+                            {trend && <span className="shrink-0 text-[11px] whitespace-nowrap">{trend}</span>}
+                            {status && <span className={`${PILL} bg-amber-600`} title="Yahoo's injury status">{status}</span>}
+                            {risk && <span className={`${PILL} bg-gray-600`} title={rotTip(player, points)}>{risk}</span>}
+                            {promoted && <span className={`${PILL} bg-emerald-700`} title={rotTip(player, points)}>Starting</span>}
+                            {player.is_injured && (
+                              <span className={`${PILL} bg-red-600`}
+                                    title={`INJ${player.injured_return ? ` - ${player.injured_return}` : ''}${player.injured_games ? ` (${player.injured_games} missed)` : ''}`}>
+                                INJ{player.injured_games ? ` ${player.injured_games}` : ''}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
-                      <div className="text-[11px] text-gray-400 flex items-center gap-1 whitespace-nowrap overflow-hidden">
-                        <span>{player.positions?.length ? player.positions.join('/') : player.position} · {player.team_abv || 'N/A'}</span>
+                      <div className="text-[11px] text-gray-400 flex flex-wrap items-center gap-x-[2px] sm:gap-x-1 whitespace-nowrap">
+                        <span>{shownPositions(player)} · {player.team_abv || 'N/A'}</span>
+                        {weeks.length > 0 && (
+                          <span className="text-gray-300" title={weeks.map(w => `${w.n} games ${w.range}`).join(' · ')}>
+                            · {weeks.map(w => w.n).join('+')}<span className="hidden sm:inline"> GP</span>
+                          </span>
+                        )}
                         {player.surge && (
                           <span className={`font-semibold ${player.surge.kind === 'back' ? 'text-gray-300' : 'text-green-400'}`} title={surgeTip(player.surge)}>
                             · +{Math.round(player.surge.min)}m
-                          </span>
-                        )}
-                        {weeks.length > 0 && (
-                          <span className="text-gray-300" title={weeks.map(w => `${w.n} games ${w.range}`).join(' · ')}>
-                            · {weeks.map(w => w.n).join(' + ')} GP
                           </span>
                         )}
                       </div>
@@ -363,8 +370,8 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                   const isPunted = !includedCategories.includes(category);
 
                   if (!stat) return (
-                    <td key={category} className={`text-center text-gray-500 ${isPunted ? 'opacity-40' : ''}`}>
-                      -
+                    <td key={category} className={`text-center text-gray-500 ${isPunted ? '[&>*]:opacity-40' : ''}`}>
+                      <span>-</span>
                     </td>
                   );
 
@@ -379,7 +386,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                   // (zAura), the percentile sits muted beside (desktop) or under (phone) it.
                   const aura = zAura(percentileZ(displayScore));
                   return (
-                    <td key={category} className={`px-px sm:px-1 py-1 text-center tabular-nums whitespace-nowrap ${STAT_W} ${isPunted || taken || onWaivers ? 'opacity-40' : ''}`}
+                    <td key={category} className={`px-px sm:px-1 py-1 text-center tabular-nums whitespace-nowrap ${STAT_W} ${isPunted || fade ? '[&>*]:opacity-40' : ''}`}
                         title={`${CATEGORY_FULL[category]}: percentile ${displayScore}`}>
                       <div className="flex flex-col sm:flex-row items-center justify-center sm:gap-1.5 leading-tight">
                         <span className="text-xs sm:text-sm text-gray-200" style={aura ? { color: aura.color, textShadow: aura.glow, fontWeight: aura.weight } : undefined}>
@@ -393,7 +400,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                   );
                 })}
                 {rotationOn && (
-                  <td className={`text-center tabular-nums whitespace-nowrap px-px sm:px-1 ${STAT_W} ${fade}`} title={rotTip(player, points)}>
+                  <td className={`text-center tabular-nums whitespace-nowrap px-px sm:px-1 ${STAT_W} ${fadeCell}`} title={rotTip(player, points)}>
                     {rotOpp(player) == null ? <span className="text-gray-600">-</span>
                       : Math.abs(rotOpp(player)) < 0.5 ? <span className="text-gray-500">0</span>
                       : <span className={`text-xs sm:text-sm font-semibold ${rotOpp(player) >= 2 ? 'text-green-400' : rotOpp(player) > 0 ? 'text-green-300' : 'text-red-400'}`}>
@@ -402,7 +409,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                   </td>
                 )}
                 {rotationOn && points && (
-                  <td className={`text-center tabular-nums whitespace-nowrap px-px sm:px-1 ${STAT_W} ${fade}`} title={rotTip(player, points)}>
+                  <td className={`text-center tabular-nums whitespace-nowrap px-px sm:px-1 ${STAT_W} ${fadeCell}`} title={rotTip(player, points)}>
                     {rotTonight(player) == null ? <span className="text-gray-600">-</span>
                       : <span className={`text-xs sm:text-sm ${player.rotation.gain >= 2 ? 'text-green-400 font-semibold' : player.rotation.gain <= -2 ? 'text-red-400' : 'text-gray-200'}`}>
                           {player.rotation.fpts.toFixed(1)}{player.rotation.confirmed ? '' : <span className="text-gray-500">*</span>}
@@ -410,7 +417,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                   </td>
                 )}
                 {rosOn && (
-                  <td className={`text-center tabular-nums whitespace-nowrap px-px sm:px-1 ${STAT_W} ${fade}`} title={rosTip(player, points)}>
+                  <td className={`text-center tabular-nums whitespace-nowrap px-px sm:px-1 ${STAT_W} ${fadeCell}`} title={rosTip(player, points)}>
                     {player.ros_rank == null ? <span className="text-gray-600">-</span>
                       : <span className="text-xs sm:text-sm text-gray-200">
                           {player.ros_rank}
@@ -420,7 +427,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                 {points && (() => {
                   const f = player.stats.FPTS || {};
                   const delta = fptsDelta(player);
-                  const cell = `px-px sm:px-1 py-1 text-center tabular-nums whitespace-nowrap ${STAT_W} ${fade}`;
+                  const cell = `px-px sm:px-1 py-1 text-center tabular-nums whitespace-nowrap ${STAT_W} ${fadeCell}`;
                   return <>
                     <td className={cell} title={delta == null ? 'No projection or no games yet' : `Running projection ${f.value_projected} a game against a preseason projection of ${f.value_proj} (${f.value_season} a game so far)`}>
                       {delta == null ? <span className="text-gray-600">-</span> : (
@@ -442,7 +449,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                     })}
                   </>;
                 })()}
-                <td className={`text-center text-gray-300 ${fade}`}>
+                <td className={`text-center text-gray-300 ${fadeCell}`}>
                   {player.projected_only ? (
                     <span className="text-sky-400" title="No NBA games last season (rookie, or out all year): valued on his projection only">
                       new
@@ -451,7 +458,7 @@ const PlayerTable = ({ players, fantasyTeams, onDraftPlayer, onUndraftPlayer, pr
                     <span className="text-amber-400" title={`Small sample: only ${player.games_played} games, so his numbers may not hold`}>
                       {player.games_played}⚠
                     </span>
-                  ) : player.games_played}
+                  ) : <span>{player.games_played}</span>}
                 </td>
               </tr>
               );
