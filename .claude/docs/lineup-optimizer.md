@@ -218,7 +218,7 @@ Predicting next week's pickups (weeks 3-8, 84 team-weeks, variant picked in samp
     counts in full once rostered (players added in the last 7 days made 1.05), so his number jumps the day he is added.
   - **Pickups land `PICKUP_SHARE` .85** of the rest (replayed .84 [.78,.90]; the two together .77, real claims .71).
   - **Under about .3 of title a price is a coin flip**: at .92 instead of .90 one last-man upgrade goes from 0 to +.12 and his $17 bid returns to
-    the plan, because the plan does not count what a bid costs (open, owner).
+    the plan, because the plan does not count what a bid costs (owner 2026-12-11: the bid is display only).
   - Real points per point of price (112 team-weeks, projection as of each Monday, real box scores), before -> after: top 7 .49 -> .99, 8th-10th
     .23 -> 1.23, 11th-13th .07 -> 1.14. Fit and scored on the same weeks: re-score in February (`val_free.py 0.9`).
   - **Prices it must never give** (test_roster_worth.py): an add below 0, a drop above 0, a swap above the add alone. The search equals brute
