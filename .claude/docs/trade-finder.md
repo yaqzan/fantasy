@@ -155,6 +155,13 @@ sent from a search keeps its row on the board.
   rated; the room bar and `with_forced_drop` cut apply, the partner-lineup rule does NOT (shown red as `lineup -N`: most
   weaken the partner). Points leagues. Why: "never offer a scrub" assumes he is free to anyone, but a forced
   drop gets nothing.
+- **Yahoo button** (owner 2027-01-01: "opens in Fantrax or yahoo with the trade ready to click send"; `yahoo_links`, on each
+  row as `url`, written by the build): `/nba/<league>/<my team>/proposetrade?stage=3&mid2=<partner>&tpids[]=<mine>&tpids2[]=<theirs>`
+  is Yahoo's review screen with "Send Trade Proposal"; a GET of it sends nothing (no pending trade after, checked 2027-01-01).
+  Web page checked; the phone app (which claims `/nba/*/*` links) is untested.
+  It does not mark the offer Offered. Fantrax has no staged link for us: its only one is the Assistant GM trade tab
+  (`/fantasy/league/<id>/assistant-gm?tab=trades&team=<id>&with=<id>&give=<scorerIds>&get=<scorerIds>`, then its Propose
+  Trade), which answered "Victor is not yet available" on both leagues that day.
 - **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 0.10,
   overridden per manager by `bars`.
 - **Per-manager bar** (owner 2026-12-09: "dependent on each owner"; `partner_bars`, judgement, not fitted): marking an offer

@@ -32,6 +32,9 @@ const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1, unit
             className={`${btn} ${declined ? 'border-red-400 text-red-300' : 'border-gray-600 text-gray-500'}`}>✕</button>
         </>
       )}
+      {t.url && !accepted && (
+        <a href={t.url} target="_blank" rel="noreferrer" title="Open this trade on Yahoo" className={`${btn} border-gray-600 text-gray-300`}>Yahoo</a>
+      )}
       <span className="font-semibold text-nba-orange" title={t.partner_name}>{owner || t.partner}</span>
       {act && act.level !== 'active' && (
         <span className={`rounded px-1 text-[11px] ${act.level === 'inactive' ? 'bg-red-900/60 text-red-200' : 'bg-yellow-900/60 text-yellow-200'}`}

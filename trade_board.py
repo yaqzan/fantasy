@@ -31,6 +31,7 @@ import sys
 import threading
 import time
 from datetime import datetime
+from urllib.parse import urlencode
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 MIN_MARKET = 0.10        # the partner must gain this share of what he gives, in the room's value (an even deal was rejected)
@@ -69,6 +70,35 @@ def roster_fingerprint(lg):
 
 # ---------------------------------------------------------------- build (the subprocess)
 
+def yahoo_links(lg):
+    """(partner, give, get) -> Yahoo's review screen for that offer, players in, "Send Trade Proposal" unpressed (stage 3 as a
+    plain GET sends nothing: sending is Yahoo's own POST with its crumb; checked 2027-01-01). None for another platform or a
+    missing id."""
+    from fantasy_database import FantasyTeam, Player
+    if lg.platform != 'yahoo' or not lg.platform_league_id:
+        return lambda partner, give, get: None
+    teams = {t.abv: t.platform_team_id for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)}
+    ids = {p.name: p.yahoo_id for p in Player.select(Player.name, Player.yahoo_id).where(Player.yahoo_id.is_null(False))}
+
+    def link(partner, give, get):
+        mine, theirs = teams.get(lg.my_team), teams.get(partner)
+        if not (mine and theirs and all(p in ids for p in [*give, *get])):
+            return None
+        query = [('stage', 3), ('mid2', theirs)] + [('tpids[]', ids[p]) for p in give] + [('tpids2[]', ids[p]) for p in get]
+        return f'https://basketball.fantasysports.yahoo.com/nba/{lg.platform_league_id}/{mine}/proposetrade?{urlencode(query)}'
+    return link
+
+def _season_odds(lg, log):
+    """SeasonOdds, once more if Yahoo drops the line: without it the board has no title odds and no offload offers (2027-01-01)."""
+    import requests
+    from season_odds import SeasonOdds
+    try:
+        return SeasonOdds(lg, log=log)
+    except requests.ConnectionError as e:
+        log(f'season odds, trying again: {e}')
+        time.sleep(30)
+        return SeasonOdds(lg, log=log)
+
 def scrubs(ctx, lg):
     """(line, reference player, his FPTS/g, my scrubs, my active players) from keepers.keep_rule: a scrub is a player it
     doesn't keep (not flagged, under the line by projection and recent form, not new to his team). A category league
@@ -103,7 +133,7 @@ def build(league_id, log=print, want=None):
     import trade_finder as tf
     from leagues import get_league
     from player_stats import default_stat_type
-    from season_odds import SeasonOdds, Unsupported
+    from season_odds import Unsupported
     t0 = time.time()
     lg = get_league(league_id)
     fingerprint = roster_fingerprint(lg)
@@ -172,7 +202,7 @@ def build(league_id, log=print, want=None):
     odds, base, note = None, None, None
     if lg.is_points:   # season odds are points-only: a category league gets no note
         try:
-            odds = SeasonOdds(lg, log=log)
+            odds = _season_odds(lg, log)
             b = odds.run()
             me = odds.ix[lg.my_team]
             base = {'playoff': float(b['playoff'][me]), 'title': float(b['title'][me]),
@@ -193,9 +223,9 @@ def build(league_id, log=print, want=None):
             activity = manager_activity.activity(lg)
         except (SystemExit, Exception) as e:   # a lapsed Yahoo login: the board still lands
             log(f'no manager activity: {e}')
-    out = []
+    out, link = [], yahoo_links(lg)
     for t in rows:
-        row = {'key': offer_key(t['partner'], t['give'], t['get']), 'partner': t['partner'], 'partner_name': t['partner_name'],
+        row = {'url': link(t['partner'], t['give'], t['get']), 'key': offer_key(t['partner'], t['give'], t['get']), 'partner': t['partner'], 'partner_name': t['partner_name'],
                'give': t['give'], 'get': t['get'], 'cut': t['cut'], 'me': t['me'], 'market': t['market'],
                'partner_week': t['partner_week'], 'partner_adds': t.get('partner_adds'),
                'odds': None}
