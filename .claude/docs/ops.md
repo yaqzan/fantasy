@@ -4,8 +4,7 @@
   `.server\runtime\fantasy_api_server.py` (binds 127.0.0.1) and `fantasy-tunnel` via
   `cloudflared tunnel --config ops\cloudflared-config.yml run fantasy`. Alias `fantasy` = both.
 - **Tunnel** `fantasy` (created 2026-09-24), config `ops/cloudflared-config.yml` (gitignored; UUID
-  there). Hostnames: `fantasy.yaqzan.dev` (the app) and `fantasy-api.yaqzan.dev` (legacy alias,
-  same app; root-level API paths from before 2026-09-24 no longer exist, only `/api/*`).
+  there). Hostname: `fantasy.yaqzan.dev` only (the legacy `fantasy-api.yaqzan.dev` alias was removed 2027-01-01).
   Route DNS with `--config <that file>` and the tunnel UUID (the name argument is ignored when
   `~/.cloudflared/config.yml` names a tunnel).
 - **Public request limits** (`backend/app.py`; the read-only guard itself: AGENTS.md "Public and read-only"): bodies over 64 KB
@@ -74,5 +73,5 @@
 - **History:** until 2026-09-24 the frontend was a Cloudflare Pages project (`fantasy`, built from
   the repo now called `fantasy-archive`) and the API rode the dashboard-managed `trading-api`
   tunnel as `fantasy-api.yaqzan.dev`. That tunnel may still list a stale `fantasy-api` ingress
-  rule in the dashboard; harmless, DNS points at the `fantasy` tunnel.
+  rule; harmless, the name has no DNS record.
 - Backend `.py` changes need a `fantasy` restart (workbench `service` tool, name=fantasy, confirm=fantasy). Never `server.ps1` from Git Bash: it starts the API on whatever `python` is first on PATH, there one without Flask (5 min down, 2027-01-01). `claim_planner` is imported lazily, so a stale api process runs the new planner against an old `Week` and fails with `'Week' object has no attribute ...` (2026-11-07).
