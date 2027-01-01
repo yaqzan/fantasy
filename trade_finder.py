@@ -42,7 +42,8 @@ SAMPLE_WEEKS = 3          # normal 7-day weeks after the current one that the va
 STAGE_A_KEEP = (1200, 6000)   # combinations (2 for 1, 3 for 2) that get the exact no-claims lineup value
 STAGE_C = (36, 90)        # combinations (2 for 1, 3 for 2) that get the ILP: 3 for 2 has more near-ties
 CTX_TTL = 120             # a league's built weeks, seconds
-OFFLOAD_KEEP = (60, 30)   # offload offers (2 for 1, 3 for 2) that get season odds (~3 s each)
+OFFLOAD_KEEP = (30, 15)   # offload offers (2 for 1, 3 for 2) per pass that get season odds (~3 s each)
+OFFLOAD_BACK = (20, 10)   # the same per returner's own pass, so one returner's offers don't crowd out another's
 OFFLOAD_PER = 2           # at most this many ways to get the same player(s)
 
 
@@ -426,17 +427,17 @@ def returning(ctx, me):
     return [p for p in ctx.rosters[me]['il'] if ctx.plays(p)]
 
 
-def find_offloads(lg, ctx, spare, back, bars=None, min_market=0.0, want=None, top=OFFLOAD_KEEP):
-    """Offers that get rid of at least one spare player when drops are due (owner 2026-12-30: "any trade to offload some
-    guys"). spare: who may go (my scrubs, and returners who aren't stars); back: my returning IL players, who unlike in
-    find_trades can be given if spare.
+def find_offloads(lg, ctx, spare, back, bars=None, min_market=0.0, want=None, top=OFFLOAD_KEEP, keep=()):
+    """Offers that give away at least one of `spare` when drops are due (owner 2026-12-30: "any trade to offload some
+    guys"). back: my returning IL players, who unlike in find_trades can be given; none is exempt (owner 2027-01-01).
+    keep: who stays out of this pass.
     The partner's lineup may lose (`partner_week`, shown): acceptance is the room's view only. Best first by the
     sample-week value my roster holds after (its top N, the three best free agents counted); the partner's cut is
     find_trades' (`with_forced_drop`); the caller rates them with season odds (`me` is filled there)."""
     W, me = len(ctx.weeks), lg.my_team
     mv = market_values(ctx)
     active = ctx.rosters[me]['active']
-    pool = active + [p for p in back if p in spare]
+    pool = [p for p in active + back if p not in keep]
     value = {p: sum(float(ctx.v[w][p].sum()) for w in range(W) if p in ctx.v[w]) / W * ctx.avail for p in ctx.insts[0].players}
     owned = {p for r in ctx.rosters.values() for p in r['active'] + r['il']}
     free = sorted((v for p, v in value.items() if p not in owned), reverse=True)[:3]

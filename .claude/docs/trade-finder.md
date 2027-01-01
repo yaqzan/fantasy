@@ -149,10 +149,11 @@ sent from a search keeps its row on the board.
   offered (except when drops are due, below); the page shows the line. Kept = offerable (owner 2026-12-08: "if I'm hesitant to drop it means it's worth something
   more than a streamer to someone").
 - **Drops due** (owner 2026-12-30: "I'd like any trade to offload some guys"): IL players who play in the sample weeks
-  (`returning`) + actives exceed the roster. Then `find_offloads` adds 2-for-1 / 3-for-2 offers giving at least one spare: a
-  scrub, or a returner who is no star (not flagged, keep value under 1.25 x the keep line; set on the owner's call of who stays: stars
-  are what the drops make room for, and offering them put them top of the list), ranked by my roster's top-N sample-week value, 60 / 30
-  rated; the room bar and `with_forced_drop` cut apply, the partner-lineup rule does NOT (shown red as `lineup -N`: most
+  (`returning`) + actives exceed the roster. Then `find_offloads` adds 2-for-1 / 3-for-2 offers: one pass giving scrubs
+  only besides actives (30 / 15 rated), then one per returner with him in every offer (20 / 10 each, so none crowds out
+  another). No returner is exempt, stars included (owner 2027-01-01: "I just wanted them in the trade algorithm not exempt";
+  the title-odds filter decides). Ranked by my roster's top-N sample-week value;
+  the room bar and `with_forced_drop` cut apply, the partner-lineup rule does NOT (shown red as `lineup -N`: most
   weaken the partner). Points leagues. Why: "never offer a scrub" assumes he is free to anyone, but a forced
   drop gets nothing.
 - **Yahoo button** (owner 2027-01-01: "opens in Fantrax or yahoo with the trade ready to click send"; `yahoo_links`, on each

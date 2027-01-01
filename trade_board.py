@@ -171,19 +171,15 @@ def build(league_id, log=print, want=None):
     drops = max(len(ctx.rosters[lg.my_team]['active']) + len(back) - ctx.N, 0) if lg.is_points else 0
     spare, offloads = [], set()
     if drops:
-        import keepers
-        from player_stats import league_player_stats
-        stats = league_player_stats(lg)
-        flagged = {p for p, why in keepers.keep_rule(lg, stats)['keep'].items() if why == 'flag'}
-        # a returning star is what the drops make room for: never offered. A star = as far over the keep line as that is over
-        # the best free agent (set on the owner's call of 2026-12-30 of who stays and who can go)
-        spare = scrub + [p for p in back if p not in flagged and keepers.keep_value(stats.get(p, {})) < keepers.LINE_X * line]
-        for t in tf.find_offloads(lg, ctx, set(spare), back, bars=bars, min_market=MIN_MARKET, want=want,
-                                  **({'top': (8, 4)} if want else {})):
-            key = offer_key(t['partner'], t['give'], t['get'])
-            if key not in found:
-                found[key] = t
-                offloads.add(key)
+        spare = scrub + back
+        # one pass for my scrubs alone, then one per returner (he is in every offer of it): none is exempt
+        for gives, kept, top in [(set(scrub), set(back), tf.OFFLOAD_KEEP)] + [({p}, set(), tf.OFFLOAD_BACK) for p in back]:
+            for t in tf.find_offloads(lg, ctx, gives, back, bars=bars, min_market=MIN_MARKET, want=want, keep=kept,
+                                      top=(4, 2) if want else top):
+                key = offer_key(t['partner'], t['give'], t['get'])
+                if key not in found:
+                    found[key] = t
+                    offloads.add(key)
         log(f'  {drops} drops due (back: {back}); offload offers: {len(offloads)}')
     from fantasy_database import TradeOffer   # pending offers are always rated, found by the search or not
     for o in ([] if want else TradeOffer.select().where((TradeOffer.league == lg.id) & (TradeOffer.status == 'offered'))):

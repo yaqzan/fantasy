@@ -13,6 +13,12 @@ const pts = (x) => `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}`;
 const signed = (x, d) => `${x > 0 ? '+' : ''}${x.toFixed(d)}`;
 const tone = (x) => (x > 0.001 ? 'text-green-300' : x < -0.001 ? 'text-red-300' : 'text-gray-400');
 
+const ExternalIcon = () => (
+  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /><path d="M14 4h6v6" /><path d="M20 4l-9 9" />
+  </svg>
+);
+
 const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1, units }) => {
   const o = t.odds;
   const wins = units === 'wins';
@@ -32,9 +38,6 @@ const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1, unit
             className={`${btn} ${declined ? 'border-red-400 text-red-300' : 'border-gray-600 text-gray-500'}`}>✕</button>
         </>
       )}
-      {t.url && !accepted && (
-        <a href={t.url} target="_blank" rel="noreferrer" title="Open this trade on Yahoo" className={`${btn} border-gray-600 text-gray-300`}>Yahoo</a>
-      )}
       <span className="font-semibold text-nba-orange" title={t.partner_name}>{owner || t.partner}</span>
       {act && act.level !== 'active' && (
         <span className={`rounded px-1 text-[11px] ${act.level === 'inactive' ? 'bg-red-900/60 text-red-200' : 'bg-yellow-900/60 text-yellow-200'}`}
@@ -47,6 +50,11 @@ const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1, unit
         <span className="text-gray-500"> → </span>
         {t.get.map((p, i) => <span key={p} className="font-semibold text-gray-100">{i > 0 && ', '}<PlayerName name={p} /></span>)}
         {t.cut?.length > 0 && <span className="text-xs text-gray-500"> (cuts {t.cut.join(', ')})</span>}
+        {t.url && !accepted && (
+          <a href={t.url} target="_blank" rel="noreferrer" title="Open on Yahoo" aria-label="Open on Yahoo" className="ml-1 inline-block align-middle p-1 rounded text-gray-400 hover:text-gray-100">
+            <ExternalIcon />
+          </a>
+        )}
       </span>
       <span className="ml-auto flex items-baseline gap-2 tabular-nums text-xs">
         {sees != null && <span className="text-gray-500" title={`Their view: get ${t.market.give.toFixed(wins ? 1 : 0)}, give ${t.market.get.toFixed(wins ? 1 : 0)}, cut ${(t.market.give - t.market.get - t.market.they).toFixed(wins ? 1 : 0)}; needs ${pts(bar)}%`}>they see <span className={sees >= bar - 1e-9 ? 'text-gray-200' : 'text-red-300'}>{pts(sees)}%</span></span>}
