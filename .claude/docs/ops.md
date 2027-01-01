@@ -65,8 +65,10 @@
   night's regular-season games are all final it runs `pull_api_data.py --after-games <date>
   --games <n>` in its own process, which exits 75 until stats.nba.com's game log has all n games
   (it lags the buzzer), then does the full pull: the official log replaces every ESPN row (stat
-  corrections included) and drops ESPN rows the NBA doesn't count. Retried every 30 min, given up after 12 h (then
-  run it by hand); a restarted server skips a night already pulled (newest `api_updated_at` after
+  corrections included) and drops ESPN rows the NBA doesn't count. Retried every 30 min, given up 12 h after the
+  last game could have ended, after at least one try (then run it by hand), with a Pharos incident `nightly-stats` (owner
+  2027-01-01), cleared by the next night that works. No push for play-in, playoff or NBA Cup final nights (given up every
+  time). A full pull with no player game log exits 1, not 0; a restarted server skips a night already pulled (newest `api_updated_at` after
   last tip + 3 h). Log: `stats_refresh.log` (gitignored). Preseason nights never run. Edge: a
   night ESPN counts but the NBA's regular-season log doesn't (the NBA Cup final) retries 12 h.
 - **History:** until 2026-09-24 the frontend was a Cloudflare Pages project (`fantasy`, built from

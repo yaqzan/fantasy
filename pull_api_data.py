@@ -289,7 +289,7 @@ def update_all_player_stats(rostered_players=None, retry_rounds=3, season=SEASON
 
     if all_games is None or len(all_games) == 0:
         print(Fore.RED + "Failed to fetch league game log after all attempts")
-        return
+        return False
 
     from game_log import store_nba, recompute
     times_blocked = pull_times_blocked(season)
@@ -319,7 +319,7 @@ def pull_all_data(season=SEASON, force=False, skip_techs=False):
         scan_technical_fouls(season)
     from game_log import store_preseason
     print(f"Preseason lines stored: {store_preseason(season)}")  # one call; the player card's preseason log
-    update_all_player_stats(rostered_players, season=season, force=force)
+    return update_all_player_stats(rostered_players, season=season, force=force)
 
 NOT_YET = 75  # exit code for --after-games: stats.nba.com doesn't have the whole night yet; try later
 
@@ -386,7 +386,8 @@ if __name__ == '__main__':
             import sys
             if not night_is_in(datetime.strptime(args.after_games, '%Y-%m-%d').date(), args.games, args.season, args.scores):
                 sys.exit(NOT_YET)
-            pull_all_data(args.season, force=True, skip_techs=args.skip_techs)
+            if pull_all_data(args.season, force=True, skip_techs=args.skip_techs) is False:
+                sys.exit(1)   # no player stats: the poller retries, and pushes if it gives up
         elif args.rosters:
             print(f'{len(update_team_rosters(args.season))} rostered players ({args.season} rosters)')
         elif args.player:

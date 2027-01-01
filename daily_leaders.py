@@ -93,6 +93,7 @@ def _scoreboard(day):
             # ESPN season type: 1 preseason, 2 regular season, 3 playoffs, 5 play-in
             'preseason': (event.get('season') or {}).get('type') == 1,
             'season_type': (event.get('season') or {}).get('type'),
+            'cup_final': (comp.get('type') or {}).get('abbreviation') == 'CC',  # in no regular-season stats
             'detail': status.get('shortDetail') or status.get('detail'),
             'period': comp['status'].get('period'), 'clock': comp['status'].get('displayClock'),
             'start': event.get('date'),

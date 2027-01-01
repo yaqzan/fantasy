@@ -3,7 +3,8 @@
 Once every regular-season game of an NBA day is final (ESPN), `pull_api_data.py --after-games`
 runs in its own process: it exits NOT_YET (75) until stats.nba.com's game log holds the whole
 night (it lags the final buzzer), then does the full pull (schedule, standings, rosters, techs,
-every player's season / last-5 / last-10). Retried every RETRY_SECONDS, given up after GIVE_UP_HOURS.
+every player's season / last-5 / last-10). Retried every RETRY_SECONDS, given up GIVE_UP_HOURS after the
+night's games ended with a push (owner 2027-01-01), cleared by the next night that works.
 Preseason nights never run (they aren't in the regular-season stats).
 """
 import os
@@ -18,12 +19,39 @@ RETRY_SECONDS = 30 * 60
 GIVE_UP_HOURS = 12
 NOT_YET = 75
 
-_runs = {}  # NBA date -> {'proc', 'next', 'first', 'done', 'tries', 'last'}
+_runs = {}  # NBA date -> {'proc', 'next', 'since', 'done', 'tries', 'last'}
 
 
 def _log(msg):
     with open(LOG, 'a', encoding='utf-8') as f:
         f.write(f'{datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n')
+
+
+def _page(failing):
+    """A push when a night's update is given up, an all-clear when a later one works (silent when nothing was open).
+    True once nothing is left to send."""
+    try:
+        import pharos
+        result = pharos.incident('nightly-stats', {'Nightly stats': f'no update after {GIVE_UP_HOURS}h'} if failing else {},
+                                 source='fantasy', noun='stats update')
+        if result is None or pharos.delivered(result.status):
+            return True
+        _log(f'push not sent: {result.status}')
+    except Exception as e:   # never into the poller
+        _log(f'pharos: {e}')
+    return False
+
+
+def _counts(g):
+    """A game the NBA's regular-season log will hold. Play-in, playoff and NBA Cup final nights are given up every
+    time, so they never push."""
+    return g.get('season_type') == 2 and not g.get('cup_final')
+
+
+def _ended(board):
+    """When the night's last game could have ended (last tip + 3 h), or None without start times."""
+    starts = [datetime.fromisoformat(g['start'].replace('Z', '+00:00')) for g in board if g.get('start')]
+    return (max(starts) + timedelta(hours=3)).astimezone() if starts else None
 
 
 def _finals(board):
@@ -37,16 +65,14 @@ def _score(g):
     return '-'.join(str(s) for s in sorted((int(t['score']) for t in g['teams']), reverse=True))
 
 
-def _already_refreshed(board):
-    """A pull finished after the night's last game could have ended (last tip + 3 h): a restarted
-    server doesn't redo the night."""
+def _already_refreshed(board, early=timedelta(0)):
+    """A pull finished after the night's last game could have ended: a restarted server doesn't redo the night.
+    `early`: also count a pull that long before then."""
     from fantasy_database import Player
     from peewee import fn
-    starts = [datetime.fromisoformat(g['start'].replace('Z', '+00:00')) for g in board if g.get('start')]
+    ended = _ended(board)
     newest = Player.select(fn.MAX(Player.api_updated_at)).scalar()
-    if not starts or newest is None:
-        return False
-    return newest.astimezone() >= (max(starts) + timedelta(hours=3)).astimezone()
+    return ended is not None and newest is not None and newest.astimezone() >= ended - early
 
 
 def tick(day, cur, on_done=None):
@@ -57,9 +83,12 @@ def tick(day, cur, on_done=None):
         return
     run = _runs.get(day)
     if run is None:
-        run = _runs[day] = {'proc': None, 'next': 0.0, 'first': time.time(), 'done': False, 'tries': 0, 'last': None}
+        ended = _ended(board)   # not "first seen": a restart must not start the hours again
+        since = min(time.time(), ended.timestamp()) if ended else time.time()
+        run = _runs[day] = {'proc': None, 'next': 0.0, 'since': since, 'done': False, 'tries': 0, 'last': None}
         if _already_refreshed(board):
             run.update(done=True, last='already refreshed')
+            _page(False)   # e.g. pulled by hand after a give-up, then a restart
     if run['done']:
         return
     proc = run['proc']
@@ -71,15 +100,20 @@ def tick(day, cur, on_done=None):
         if code == 0:
             run.update(done=True, last='refreshed')
             _log(f'{day}: season stats refreshed (try {run["tries"]})')
+            _page(False)
             if on_done:
                 on_done()
             return
         run['last'] = 'not in the NBA log yet' if code == NOT_YET else f'exit {code}'
         _log(f'{day}: {run["last"]}; retry in {RETRY_SECONDS // 60} min')
         run['next'] = time.time() + RETRY_SECONDS
-    if time.time() - run['first'] > GIVE_UP_HOURS * 3600:
-        run.update(done=True, last=f'gave up after {GIVE_UP_HOURS} h')
+    if run['tries'] and time.time() - run['since'] > GIVE_UP_HOURS * 3600:   # always one try first
+        run.update(last=f'gave up after {GIVE_UP_HOURS} h', next=time.time() + RETRY_SECONDS)
         _log(f'{day}: {run["last"]} ({run["tries"]} tries); run pull_api_data.py by hand')
+        # No push for a night that was pulled before its last game "could have ended" and failed only on a redo after a
+        # restart. An unsent push is tried again.
+        run['done'] = (not any(_counts(g) for g in regular) or _already_refreshed(board, early=timedelta(hours=1))
+                       or _page(True))
         return
     if time.time() >= run['next']:
         run['tries'] += 1
