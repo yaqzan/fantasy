@@ -135,9 +135,13 @@ stats) is shared by all leagues.
   in daily leagues a bench player covers an absent starter: `_lineup_chance`, by slot in positional leagues; today's games use 0.99, lineup-optimizer.md "Today is not 0.86",
   plus the variance of games played) and `SD_SCALE` 1.5 on the difference's SD (log-loss optimum
   k=0.6-0.7 for counting categories, 0.7-0.75 for FG%/FT%; it covers projection error, minutes swings and
-  teammates' correlated nights). Log-loss .644 -> .577. Still a little overconfident at 90%+. Wins
-  (WIN%) weren't backtested. Known-injured players still count 0 for the whole week (the flag has no
-  per-game dates).
+  teammates' correlated nights). Log-loss .644 -> .577. Still a little overconfident at 90%+.
+  Known-injured players still count 0 for the whole week (the flag has no per-game dates).
+  **Every WSOP category (2027-01-01**, `.horizon/wsop-category-backtest-2027-01/`: 6 of 10 start daily, app rates, 2025-26 fit,
+  2021-25 and 2026-27 held out): all stay at 1.5. Alone, 3PM, REB, A-TO, BLK and W fit 1.14-1.24 (held out 1.08-1.14): at 1.5 the
+  favourite won 65-77% where it said 61-72%. **Don't give them their own factor**: categories move together, and 1.5 makes up for
+  that in the week's win chance (80%+ calls said 86%, won 86%); with 1.2 on those five it said 87% and won 84%. TS% 1.46, times
+  blocked 1.40, PTS / NFT / STL 1.2-1.36. Technicals unproven: 1.30 [1.06-1.68], 7 held-out weeks.
 - **A week under way** (`week_actuals.py`, owner 2026-10-26): the Lineup Optimizer works mid-week and mid-game.
   Played games are facts: Daily Leaders' ESPN slates (`daily_leaders.slate`, matched to rosters by `norm_name`) give
   every line; final games count as their box score, a game in progress as its box score so far plus the share

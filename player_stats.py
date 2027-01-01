@@ -470,10 +470,10 @@ def best_starters(league, roster, player_stats, last_n_games=''):
     return fill_slots(_by_score(roster, player_stats, last_n_games), league.slots, player_stats)
 
 
-# Weekly matchup model, calibrated on 2025-26 game logs (Dec-Apr, 4,800 random 10-player rosters, every
-# category): a rostered player not flagged injured played 85.5% of his team's games (rest, day-to-day,
-# new injuries), and with that, single-game noise alone still made the model far too sure (it called 96%
-# categories that won 83%). A difference's SD is scaled up 1.5x (log-loss optimum 1.4-1.55 per category).
+# Weekly matchup model, calibrated on 2025-26 game logs (Dec-Apr, 4,800 random 10-player rosters): a rostered
+# player not flagged injured played 85.5% of his team's games (rest, day-to-day, new injuries), and with that,
+# single-game noise alone still made the model far too sure (it called 96% categories that won 83%), so a difference's
+# SD is scaled up 1.5x. One factor on purpose: the week's win chance needs it (leagues.md "Every WSOP category").
 AVAILABILITY = 0.86
 ANY_SLOT = frozenset(SLOT_TYPES)
 # Game day: by then absences are tagged. Untagged players with 20+ projected minutes played 4006 of 4039 games
