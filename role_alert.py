@@ -1,4 +1,4 @@
-"""Role alert: a Pharos push when an absence raises a free agent's minutes and he now projects as a starter, or a
+"""Role alert: a Pharos push when an absence raises (or is about to raise) a free agent's minutes and he now projects as a starter, or a
 free agent who scores like one is coming back from a long absence.
 
 The return push (owner 2026-12-25: Donte DiVincenzo came back free and nothing said so): a free agent who missed
@@ -16,7 +16,10 @@ flagged when all of these hold after a game night:
 - at the minutes such jumps keep (KEEP) his projected FPTS/g reaches BAR x the league's
   last-starter line (the projection of the player ranked teams x starting slots).
 
-One push at most per day, TOP names, never the same player twice within COOLDOWN days (.cache/role_alert.json).
+The early push (owner 2027-01-01): the same news before the first game without the teammate. A regular who played his
+team's last game is listed Out past the next one, and role_minutes' minutes without him put a free agent at the same bar.
+
+One role or early push at most per day, TOP names, never the same player twice within COOLDOWN days (.cache/role_alert.json).
 BAR and the frequency it gives were replayed on past seasons: .claude/docs/role-alert.md. Dry run unless --apply.
 Run hourly by the "Fantasy Role Alert" task (ops/windows/install-role-alert-task.ps1).
 
@@ -40,6 +43,7 @@ JUMP = 8.0          # minutes above his earlier games
 CAUSE_MIN = 22.0    # the absent teammate's recent minutes
 MAX_MISSED = 3      # the absence is new: he played one of the team's last this-many games before the window
 BAR = 0.95          # x the last-starter line: just under 2 pushes a week (role-alert.md)
+GAIN = 2.0          # early push: minutes the model gives him because that teammate sits (role-alert.md)
 MISSED_MIN = 5      # team games missed in a row that make a return news (about one return push a fortnight)
 FULL_GAMES = 10     # games this season before the absence that stand for "healthy"; else last season's 20+
 TOP = 3             # names in one push
@@ -171,11 +175,18 @@ def message(sent, names):
     def one(f):
         who = names.get(f['causes'][0], 'a teammate')
         gone = f" ({f['absence']})" if f.get('absence') else ''
-        return f"~{f['exp_fpts']:.0f} pts, {f['recent']:.0f} min without {who}{gone}"
+        mins = f"{f['recent']:.0f}" if 'recent' in f else f"~{f['exp_min']:.0f}"
+        return f"~{f['exp_fpts']:.0f} pts, {mins} min without {who}{gone}"
     if len(sent) == 1:
         return f'{name} stepping up', one(sent[0])
     return (f'{name} + {len(sent) - 1} stepping up',
             ' · '.join(f"{names.get(f['player_id'], f['player_id'])} {one(f)}" for f in sent))
+
+
+def early_message(sent, names):
+    """(title, body) for early(), the role push's shape; the minutes are the model's, so they read as expected."""
+    title, body = message(sent, names)
+    return title.replace('stepping up', 'could step up'), body
 
 
 def return_message(sent, names):
@@ -227,6 +238,12 @@ def _league(lg, rostered=None):
     if len(projected) < n:
         return None
     return stats, players, by_name, rostered, sorted(projected, reverse=True)[n - 1]
+
+
+def _rates(stats, by_name):
+    """{player_id: projected FPTS per minute}."""
+    return {by_name[name]: s['FPTS_projected'] / s['MIN_projected'] for name, s in stats.items()
+            if name in by_name and s.get('FPTS_projected') and (s.get('MIN_projected') or 0) >= 4}
 
 
 def coming_back(lg, today, rostered=None, recent=1):
@@ -283,11 +300,7 @@ def live(lg, today, rostered=None):
     if not known:
         return [], {}
     stats, players, by_name, rostered, line = known
-    rate = {}
-    for name, s in stats.items():
-        fp, mins, pid = s.get('FPTS_projected'), s.get('MIN_projected'), by_name.get(name)
-        if pid and fp and mins and mins >= 4:
-            rate[pid] = fp / mins
+    rate = _rates(stats, by_name)
     free = {pid for name, pid in by_name.items() if name not in rostered and players[pid].injury_status not in OUT_STATUSES}
     found = {}
     for day in days:   # both, newest first: a late final must not push last night's games out of view
@@ -314,20 +327,62 @@ def live(lg, today, rostered=None):
     return found, {pid: p.name for pid, p in players.items()}
 
 
-def _send(key, found, names, words, today, apply, log, now, daily):
+def early(lg, today, rostered=None, bar=BAR, gain=GAIN):
+    """(free agents the minutes model lifts to the bar because a regular is newly Out, {player_id: name}), before his
+    team's first game without him. Same shape as live()'s, without the minutes played ('recent')."""
+    from fantasy_team_helper import OUT_STATUSES
+    import role_minutes
+
+    known = _league(lg, rostered)
+    if known is None:
+        return [], {}
+    stats, players, by_name, rostered, line = known
+    model = role_minutes.season(today)
+    if model is None:
+        raise RuntimeError('role_minutes model unavailable: cannot tell who gains the minutes')
+    ctx = role_minutes.context(today)
+    rate = _rates(stats, by_name)
+    free = {pid for name, pid in by_name.items() if name not in rostered and players[pid].injury_status not in OUT_STATUSES}
+    done = {model.roster.get(p) for p in model.played_today}   # teams whose game today is final
+    found = {}
+    for q, rep in ctx['reports'].items():
+        team, back = model.roster.get(q), rep.get('return_date')
+        if rep.get('status') != 'Out' or not team or (model.H(q) or 0) < CAUSE_MIN:
+            continue
+        # he played the team's last game: once he has missed one, live() judges on real minutes
+        if (q not in model.played_today if team in done else model.last_team.get(q) != team or model.streak[(team, q)]):
+            continue
+        ahead = [(k, d) for k, d in enumerate(model.schedule(team), 1) if d > today or team not in done]
+        if not ahead or not back or back <= ahead[0][1]:   # back for that game; Out without a date: a man about to play (role-alert.md)
+            continue
+        k, day = ahead[0]
+        sits, plays = (model.scenario(team, day, k, ctx, (role_minutes.WEEK,), {q: p}) for p in (1.0, 0.0))
+        for pid, r in sits.items():
+            if pid not in free or pid not in rate or pid not in plays or r['p_out'] >= 0.5:
+                continue
+            up = r['delta'][role_minutes.WEEK] - plays[pid]['delta'][role_minutes.WEEK]
+            mins = r['exp'] * (1 - r['ramp'])
+            if up < gain or rate[pid] * mins < bar * line or up <= found.get(pid, {}).get('gain', 0):
+                continue
+            found[pid] = {'player_id': pid, 'team': team, 'gain': up, 'exp_min': round(mins, 1), 'exp_fpts': round(rate[pid] * mins, 1),
+                          'causes': [q], 'day': day, 'absence': absence(False, back, [d for _, d in ahead])}
+    return sorted(found.values(), key=lambda f: -f['exp_fpts']), {pid: p.name for pid, p in players.items()}
+
+
+def _send(key, found, names, words, today, apply, log, now, daily, label=''):
     """Push what is due of `found` under state[key]. daily: at most one push a day."""
     state = _load_state()
     seen = state.get(key, {})
     send, why = due(found, seen if daily else {'players': seen.get('players', {})}, today)
     if not send:
-        log(f'{key}: {why} ({len(found)} qualifying)')
+        log(f'{key}{label}: {why} ({len(found)} qualifying)')
         return
     title, body = words(send, names)
     if not apply:
-        log(f'{key}: would push [{title}] {body}')
+        log(f'{key}{label}: would push [{title}] {body}')
         return
     if not ACTIVE_HOURS[0] <= now.hour < ACTIVE_HOURS[1]:
-        log(f'{key}: held for daytime: {body}')
+        log(f'{key}{label}: held for daytime: {body}')
         return
     import pharos
     status, _ = pharos.send(title, body, source='fantasy', channel='digest')
@@ -336,7 +391,7 @@ def _send(key, found, names, words, today, apply, log, now, daily):
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
         with open(STATE, 'w', encoding='utf-8') as f:
             json.dump(state, f)
-    log(f'{key}: pushed [{title}] {body} -> {status}')
+    log(f'{key}{label}: pushed [{title}] {body} -> {status}')
 
 
 def run(lg, apply, log, now=None):
@@ -345,6 +400,7 @@ def run(lg, apply, log, now=None):
     today = nba_today()
     _send(f'{lg.id}:return', *coming_back(lg, today), return_message, today, apply, log, now, daily=False)
     _send(lg.id, *live(lg, today), message, today, apply, log, now, daily=True)
+    _send(lg.id, *early(lg, today), early_message, today, apply, log, now, daily=True, label=' early')   # same key: one cap, one cooldown
 
 
 def main():
