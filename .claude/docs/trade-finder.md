@@ -162,9 +162,17 @@ sent from a search keeps its row on the board.
   row as `url`, written by the build): `/nba/<league>/<my team>/proposetrade?stage=3&mid2=<partner>&tpids[]=<mine>&tpids2[]=<theirs>`
   is Yahoo's review screen with "Send Trade Proposal"; a GET of it sends nothing (no pending trade after, checked 2027-01-01).
   Web page checked; the phone app (which claims `/nba/*/*` links) is untested.
-  It does not mark the offer Offered. Fantrax has no staged link for us: its only one is the Assistant GM trade tab
+  It does not mark the offer Offered. An offer that needs my drop (a player given from IL frees no active spot:
+  `forced_drops`, the pricer's least valuable, shown as `you drop X`) links to `stage=4` with `dpids[]`: at stage 3 Yahoo
+  shows "Players to Drop", and its Continue with nothing ticked just reloads (owner 2027-01-01). Fantrax has no staged link for us: its only one is the Assistant GM trade tab
   (`/fantasy/league/<id>/assistant-gm?tab=trades&team=<id>&with=<id>&give=<scorerIds>&get=<scorerIds>`, then its Propose
   Trade), which answered "Victor is not yet available" on both leagues that day.
+- **Sent offers mark themselves** (`record_pending`, owner 2027-01-01): the hourly Yahoo sync, the long pull-down and my-roster
+  refresh (which the tab calls on opening and on return) read `transactions;type=pending_trade`; each offer I proposed becomes
+  `offered` (`sent_market.yahoo` = its key), and what it ties up (its players, my drop, the partner) is greyed, not hidden.
+  My ✕ on a listed offer stands. One no longer listed: accepted if the rosters show it, else `declined` with no `sent_share`
+  (rejection, expiry and withdrawal look alike, so no bar learns); it turns accepted if the rosters show it later. The
+  "Mark offered" button writes only on this machine (public site is read-only).
 - **Candidates**: `find_trades` with every non-scrub as the anchor, 2 for 1 and 3 for 2, scrubs as `keep`, `min_market` 0.10,
   overridden per manager by `bars`.
 - **Per-manager bar** (owner 2026-12-09: "dependent on each owner"; `partner_bars`, judgement, not fitted): marking an offer

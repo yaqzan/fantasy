@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { getTradeBoard, refreshTradeBoard, searchTradeBoard, setTradeOfferStatus, errorMessage } from '../services/api';
+import { getTradeBoard, getSelectedLeague, refreshTradeBoard, searchTradeBoard, setTradeOfferStatus, syncRoster, errorMessage } from '../services/api';
 import { PlayerName } from './PlayerCard';
 
 // Trades (trade_board.py via /api/trade-board): best x-for-(x-1) offers with no scrub (drops due: spare players too), by my title odds (category leagues:
@@ -26,13 +26,18 @@ const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1, unit
   const feeds = o && o.partner_title_after - o.partner_title_before;
   const sees = t.market && t.market.get > 0 ? t.market.they / t.market.get : null;   // their gain in the room's view
   return (
-    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded px-2 py-1.5 text-sm min-w-0
+    <div className={`relative flex flex-wrap items-center gap-x-2 gap-y-1 rounded pl-2 py-1.5 text-sm min-w-0 ${t.url && !accepted ? 'pr-9' : 'pr-2'}
       ${accepted ? 'bg-green-900/40' : offered ? 'bg-gray-800/70 ring-1 ring-nba-orange' : 'bg-gray-800/70'} ${declined || tied ? 'opacity-40' : ''}`}>
+      {t.url && !accepted && (
+        <a href={t.url} target="_blank" rel="noreferrer" title="Open on Yahoo" aria-label="Open on Yahoo" className="absolute right-1 top-1 p-1 rounded text-gray-400 hover:text-gray-100">
+          <ExternalIcon />
+        </a>
+      )}
       {accepted ? <span className="text-xs text-green-300">Accepted</span> : (
         <>
           <button onClick={() => onStatus(t, offered ? 'open' : 'offered')}
             className={`${btn} ${offered ? 'bg-nba-orange text-onaccent border-nba-orange' : 'border-gray-600 text-gray-300'}`}>
-            {offered ? 'Offered' : 'Offer'}
+            {offered ? 'Offered' : 'Mark offered'}
           </button>
           <button onClick={() => onStatus(t, declined ? 'open' : 'declined')} title="Declined"
             className={`${btn} ${declined ? 'border-red-400 text-red-300' : 'border-gray-600 text-gray-500'}`}>✕</button>
@@ -50,11 +55,7 @@ const OfferRow = ({ t, status, onStatus, tied, base, owner, act, bar = 0.1, unit
         <span className="text-gray-500"> → </span>
         {t.get.map((p, i) => <span key={p} className="font-semibold text-gray-100">{i > 0 && ', '}<PlayerName name={p} /></span>)}
         {t.cut?.length > 0 && <span className="text-xs text-gray-500"> (cuts {t.cut.join(', ')})</span>}
-        {t.url && !accepted && (
-          <a href={t.url} target="_blank" rel="noreferrer" title="Open on Yahoo" aria-label="Open on Yahoo" className="ml-1 inline-block align-middle p-1 rounded text-gray-400 hover:text-gray-100">
-            <ExternalIcon />
-          </a>
-        )}
+        {t.drop?.length > 0 && <span className="text-xs text-yellow-300"> (you drop {t.drop.join(', ')})</span>}
       </span>
       <span className="ml-auto flex items-baseline gap-2 tabular-nums text-xs">
         {sees != null && <span className="text-gray-500" title={`Their view: get ${t.market.give.toFixed(wins ? 1 : 0)}, give ${t.market.get.toFixed(wins ? 1 : 0)}, cut ${(t.market.give - t.market.get - t.market.they).toFixed(wins ? 1 : 0)}; needs ${pts(bar)}%`}>they see <span className={sees >= bar - 1e-9 ? 'text-gray-200' : 'text-red-300'}>{pts(sees)}%</span></span>}
@@ -76,11 +77,16 @@ const TradeBoard = () => {
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
   const [showDeclined, setShowDeclined] = useState(false);
-  const [showTied, setShowTied] = useState(false);
+  const [showTied, setShowTied] = useState(true);   // offers a pending one blocks: greyed, not gone (owner 2027-01-01)
   const [showInactive, setShowInactive] = useState(false);
 
   const load = useCallback(() => getTradeBoard().then(setData).catch(e => setError(errorMessage(e))), []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {   // on opening, and back from Yahoo: show the board, ask Yahoo what's been sent, show it again
+    const look = () => { if (document.visibilityState === 'visible') { load(); syncRoster(getSelectedLeague()).then(load, () => {}); } };
+    look();
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [load]);
   useEffect(() => {   // a build is running: look again every 20 s until it lands
     if (!data?.running && !data?.search_running) return undefined;
     const id = setInterval(load, data?.search_running ? 5000 : 20000);
@@ -100,9 +106,10 @@ const TradeBoard = () => {
   const st = (t) => statuses[t.key] || 'open';
   // only offers that raise my title odds (pending and accepted ones always show)
   const all = (b?.trades || []).filter(t => !t.odds || !b.base || t.odds.title > b.base.title || ['offered', 'accepted'].includes(st(t)));
-  const tiedPlayers = new Set(all.filter(t => ['offered', 'accepted'].includes(st(t))).flatMap(t => t.give));
+  const leaving = (t) => [...t.give, ...(t.drop || [])];
+  const tiedPlayers = new Set(all.filter(t => ['offered', 'accepted'].includes(st(t))).flatMap(leaving));
   const tiedPartners = new Set(all.filter(t => st(t) === 'offered').map(t => t.partner));
-  const tied = (t) => st(t) === 'open' && (t.give.some(p => tiedPlayers.has(p)) || tiedPartners.has(t.partner));
+  const tied = (t) => st(t) === 'open' && (leaving(t).some(p => tiedPlayers.has(p)) || tiedPartners.has(t.partner));
   const rank = { accepted: 0, offered: 1, open: 2, declined: 3 };
   const q = query.trim().toLowerCase();
   const hit = (t) => !q || [...t.give, ...t.get].some(p => p.toLowerCase().includes(q));

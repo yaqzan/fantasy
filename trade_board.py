@@ -70,21 +70,29 @@ def roster_fingerprint(lg):
 
 # ---------------------------------------------------------------- build (the subprocess)
 
+def forced_drops(active, size, give, get, value, flagged=()):
+    """Who I must drop for the offer to fit: a player given from an IL slot frees no active spot. The least valuable first
+    (`value`, the pricer's per player), never a can't-cut."""
+    over = len([p for p in active if p not in give]) + len(get) - size
+    return sorted((p for p in active if p not in give and p not in flagged), key=lambda p: (value.get(p, 0.0), p))[:max(over, 0)]
+
 def yahoo_links(lg):
-    """(partner, give, get) -> Yahoo's review screen for that offer, players in, "Send Trade Proposal" unpressed (stage 3 as a
-    plain GET sends nothing: sending is Yahoo's own POST with its crumb; checked 2027-01-01). None for another platform or a
-    missing id."""
+    """(partner, give, get, drop) -> Yahoo's review screen for that offer, players in, "Send Trade Proposal" unpressed (a plain
+    GET of stage 3, or 4 with the players I drop, sends nothing: sending is Yahoo's own POST with its crumb; checked
+    2027-01-01). Without the drop Yahoo stops on a "Players to Drop" page whose Continue just reloads it. None for another
+    platform or a missing id."""
     from fantasy_database import FantasyTeam, Player
     if lg.platform != 'yahoo' or not lg.platform_league_id:
-        return lambda partner, give, get: None
+        return lambda partner, give, get, drop=(): None
     teams = {t.abv: t.platform_team_id for t in FantasyTeam.select().where(FantasyTeam.league == lg.id)}
     ids = {p.name: p.yahoo_id for p in Player.select(Player.name, Player.yahoo_id).where(Player.yahoo_id.is_null(False))}
 
-    def link(partner, give, get):
+    def link(partner, give, get, drop=()):
         mine, theirs = teams.get(lg.my_team), teams.get(partner)
-        if not (mine and theirs and all(p in ids for p in [*give, *get])):
+        if not (mine and theirs and all(p in ids for p in [*give, *get, *drop])):
             return None
-        query = [('stage', 3), ('mid2', theirs)] + [('tpids[]', ids[p]) for p in give] + [('tpids2[]', ids[p]) for p in get]
+        query = [('stage', 4 if drop else 3), ('mid2', theirs)] + [('tpids[]', ids[p]) for p in give] + \
+            [('tpids2[]', ids[p]) for p in get] + [('dpids[]', ids[p]) for p in drop]
         return f'https://basketball.fantasysports.yahoo.com/nba/{lg.platform_league_id}/{mine}/proposetrade?{urlencode(query)}'
     return link
 
@@ -220,8 +228,15 @@ def build(league_id, log=print, want=None):
         except (SystemExit, Exception) as e:   # a lapsed Yahoo login: the board still lands
             log(f'no manager activity: {e}')
     out, link = [], yahoo_links(lg)
+    from fantasy_team_helper import get_undroppable_players
+    flagged = set(get_undroppable_players(lg))
+    active = ctx.rosters[lg.my_team]['active']
     for t in rows:
-        row = {'url': link(t['partner'], t['give'], t['get']), 'key': offer_key(t['partner'], t['give'], t['get']), 'partner': t['partner'], 'partner_name': t['partner_name'],
+        drop = []
+        if lg.is_points:
+            value = worth[lg.my_team].value if worth else {p: d.fpts for p, d in ctx.insts[0].players.items()}
+            drop = forced_drops(active, lg.roster_size, t['give'], t['get'], value, flagged)
+        row = {'url': link(t['partner'], t['give'], t['get'], drop), 'drop': drop, 'key': offer_key(t['partner'], t['give'], t['get']), 'partner': t['partner'], 'partner_name': t['partner_name'],
                'give': t['give'], 'get': t['get'], 'cut': t['cut'], 'me': t['me'], 'market': t['market'],
                'partner_week': t['partner_week'], 'partner_adds': t.get('partner_adds'),
                'odds': None}
@@ -327,7 +342,7 @@ def _offers(league_id):
     return list(TradeOffer.select().where(TradeOffer.league == league_id))
 
 
-def _market_now(lg, key, partner, give, get):
+def _market_now(lg, key, partner, give, get, price=True):
     """The room's view of an offer as the page showed it (board or search cache), else priced now; None if it can't be."""
     for ext in ('json', 'search.json'):
         try:
@@ -337,7 +352,7 @@ def _market_now(lg, key, partner, give, get):
                         return t['market']
         except (OSError, ValueError):
             pass
-    if lg.missing_trade_finder():
+    if not price or lg.missing_trade_finder():
         return None
     try:
         import trade_finder as tf
@@ -347,7 +362,7 @@ def _market_now(lg, key, partner, give, get):
         return None
 
 
-def set_status(lg, key, status, partner='', give=(), get=()):
+def set_status(lg, key, status, partner='', give=(), get=(), price=True):
     """Marking an offer `offered` records what the partner saw (sent_share = market.they / market.get, partner_bars learns
     from it); back to `open` clears it (an undone send is not an answer)."""
     from fantasy_database import TradeOffer
@@ -357,7 +372,7 @@ def set_status(lg, key, status, partner='', give=(), get=()):
     extra = {}
     if status == 'offered' and not (row and row.status == 'offered' and row.sent_share is not None):
         m = _market_now(lg, key, partner or (row and row.partner), give or json.loads((row and row.give_names) or '[]'),
-                        get or json.loads((row and row.get_names) or '[]'))
+                        get or json.loads((row and row.get_names) or '[]'), price)
         extra = {'sent_at': datetime.now(), 'sent_market': json.dumps(m) if m else None,
                  'sent_share': round(m['they'] / m['get'], 4) if m and m.get('get') else None}
     elif status == 'open':
@@ -369,6 +384,64 @@ def set_status(lg, key, status, partner='', give=(), get=()):
         TradeOffer.update(status=status, updated=datetime.now(), **extra, **({'partner': partner, 'give_names': json.dumps(list(give)),
                           'get_names': json.dumps(list(get))} if partner else {})).where(
             (TradeOffer.league == lg.id) & (TradeOffer.key == key)).execute()
+
+
+def record_pending(lg, price=True):
+    """Offers Yahoo holds as proposed by me become `offered` by themselves (owner 2027-01-01, going down the list: "gray out
+    the ones that it can't be offered"); no click, so it works on the read-only public site too. One Yahoo call, run by the
+    roster syncs. My ✕ on a listed offer stands. One marked here that Yahoo no longer lists: `accepted` if the rosters show
+    it, else `declined` with no share (rejected, expired and withdrawn look alike, so no bar learns); it turns `accepted`
+    when they show it later (a trade leaves the list before the rosters move). price=False (inside a web request): an offer
+    not in the board cache is marked without pricing it. Returns change lines."""
+    if lg.platform != 'yahoo' or lg.missing_trade_finder():
+        return []
+    import pull_yahoo
+    from fantasy_database import FantasyTeam, Player, TradeOffer
+    from lineup_optimizer import _roster
+    teams = {t.platform_team_id: t for t in FantasyTeam.select().where(FantasyTeam.league == lg.id) if t.platform_team_id}
+    me = next((tid for tid, t in teams.items() if t.abv == lg.my_team), None)
+    if me is None:
+        return []
+    key = f'nba.l.{lg.platform_league_id}'
+    root = pull_yahoo.fetch(f'league/{key}/transactions;team_key={key}.t.{me};type=pending_trade')
+    names = {p.yahoo_id: p.name for p in Player.select(Player.name, Player.yahoo_id).where(Player.yahoo_id.is_null(False))}
+    pending = [t for t in pull_yahoo.parse_pending_trades(root) if t['trader'] == me]
+    listed, lines = {t['key'] for t in pending}, []   # by Yahoo's key: a name I can't read never closes a live offer
+
+    def update(offer, **values):
+        TradeOffer.update(**values).where((TradeOffer.league == lg.id) & (TradeOffer.key == offer)).execute()
+    for t in pending:
+        give = [names[i] for i, src in t['players'] if src == me and i in names]
+        get = [names[i] for i, src in t['players'] if src == t['tradee'] and i in names]
+        if t['tradee'] not in teams or len(give) + len(get) != len(t['players']):
+            continue
+        partner = teams[t['tradee']].abv
+        offer = offer_key(partner, give, get)
+        where = (TradeOffer.league == lg.id) & (TradeOffer.key == offer)
+        row = TradeOffer.get_or_none(where)
+        if row and row.status == 'declined' and json.loads(row.sent_market or '{}').get('yahoo') == t['key']:
+            continue
+        if row is None or row.status != 'offered':
+            set_status(lg, offer, 'offered', partner, give, get, price=price)
+            lines.append(f"trade offered: {partner} {', '.join(give)} -> {', '.join(get)}")
+            row = TradeOffer.get(where)
+        mark = {k: v for k, v in json.loads(row.sent_market or '{}').items() if k not in ('closed', 'share')}
+        update(offer, sent_market=json.dumps({**mark, 'yahoo': t['key']}))
+    mine = set(_roster(teams[me]))
+    for row in TradeOffer.select().where((TradeOffer.league == lg.id) & TradeOffer.status.in_(['offered', 'declined'])):
+        mark = json.loads(row.sent_market or '{}')
+        give, get = json.loads(row.give_names or '[]'), json.loads(row.get_names or '[]')
+        done = set(get) <= mine and not set(give) & mine
+        if row.status == 'offered' and mark.get('yahoo') and mark['yahoo'] not in listed:
+            status, share = ('accepted', row.sent_share) if done else ('declined', None)
+            mark = {**mark, 'closed': mark.pop('yahoo'), 'share': row.sent_share}
+        elif row.status == 'declined' and mark.get('closed') and done:
+            status, share = 'accepted', mark.get('share')
+        else:
+            continue
+        update(row.key, status=status, sent_share=share, sent_market=json.dumps(mark), updated=datetime.now())
+        lines.append(f"trade {status}: {row.partner} {', '.join(give)} -> {', '.join(get)}")
+    return lines
 
 
 def partner_bars(league_id):

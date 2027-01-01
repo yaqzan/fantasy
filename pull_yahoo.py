@@ -352,6 +352,22 @@ def parse_moves(root):
     return out
 
 
+def parse_pending_trades(root):
+    """[{key, trader, tradee, players: [(yahoo player id, from team id)]}] from a transactions;type=pending_trade answer:
+    only the players changing teams (a forced drop is not part of the offer)."""
+    team = lambda key: key.rsplit('.', 1)[-1]   # noqa: E731
+    out = []
+    for tx in root.iter(f"{{{NS['y']}}}transaction"):
+        if _text(tx, 'y:type') != 'pending_trade':
+            continue
+        out.append({'key': _text(tx, 'y:transaction_key'), 'trader': team(_text(tx, 'y:trader_team_key')),
+                    'tradee': team(_text(tx, 'y:tradee_team_key')),
+                    'players': [(_int(p, 'y:player_id'), team(_text(p, 'y:transaction_data/y:source_team_key')))
+                                for p in tx.findall('y:players/y:player', NS)
+                                if _text(p, 'y:transaction_data/y:destination_team_key')]})
+    return out
+
+
 def parse_scoreboard(root):
     """[{week, status, teams: [(team_id, points or None)], winner: team_id or None, tied, consolation}] per matchup from
     /league/<key>/scoreboard;week=N. status: preevent / midevent / postevent (final). consolation: a game of the teams that missed
@@ -528,6 +544,7 @@ def sync_my_team(league, ttl=60):
                                          fantasy_team_name=team.name)
             FantasyTeamPlayer.update(il=FantasyTeamPlayer.player_name.in_(list(il) or [''])).where(
                 FantasyTeamPlayer.fantasy_team_id == team.id).execute()
+    _record_trades(league, price=False)   # after the roster is stored; not a roster change, so not in `changes`
     return changes
 
 
@@ -674,10 +691,23 @@ def sync(yahoo_league, apply):
             team.pickup_rate = rate
             team.save()
     sync_results(league, key, int(settings_root.findtext('.//y:current_week', namespaces=NS)), apply)
+    if apply:
+        for line in _record_trades(league):
+            print(f'  {line}')
     if unmatched:
         print(f'  {len(unmatched)} Yahoo names with no NBA player here: {", ".join(sorted(unmatched)[:12])}'
               + ('' if len(unmatched) <= 12 else ' ...'))
     print(f'{changes} change(s)' + ('' if apply else ' (dry run; pass --apply)'))
+
+
+def _record_trades(league, price=True):
+    """The offers I have open on Yahoo, marked on the offer board (trade_board.record_pending). Never fails a sync."""
+    try:
+        import trade_board
+        return trade_board.record_pending(league, price)
+    except (Exception, SystemExit) as e:
+        print(f'yahoo pending trades: {e}')
+        return []
 
 
 def sync_results(league, key, current_week, apply):
