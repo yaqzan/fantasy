@@ -77,7 +77,7 @@ The optimizer is NOT a lineup-setting tool: it projects this week's head-to-head
 
 - `view` (`week_view`), on `/api/analyze`, its category what-ifs and `/api/plan` (there under the plan's own rosters): `days` = every day of the week, each side's points `got`, what
   those players were projected for (`exp`, today's projections: old ones aren't stored) and `left`; games in a category league. The days add up to the
-  page's projected totals. Category leagues have no points: the page reads only their `games` / `left_games` (the day tone `YARDSTICK` makes is drawn nowhere since 2026-12-31, `CategoryRace`).
+  page's projected totals. Every league's bars print `games` / `left_games` beside the name. Category leagues have no points: the page reads only those two (the day tone `YARDSTICK` makes is drawn nowhere since 2026-12-31, `CategoryRace`).
 - `nights`: today on (or last night while a game is still on): who is in the lineup (platform's own players first, then `fill_slots`), `sit`, `out`, `open`.
   Seats can differ slightly from the model's layers; the totals are the model's.
 - `/api/plan` `view.moves`: each add with the drop that makes room (i-th with i-th of a day), its own `gain` (win chance with and without that pair) and the

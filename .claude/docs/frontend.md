@@ -142,6 +142,7 @@ grid, candidate list, two plan cards): the plan solves for that list. Data: line
   stronger toward certainty; no bar, no hard edge. Before the first game the big numbers are the projections.
 - **The week = two bars** (points leagues, `Race`): a segment a day, as wide as its points, softly toned against projection (`dayTone`: grey, moss, clay), the over / under
   printed in each: a tile is never narrower than its number, out of proportion if need be, a day of no points included (owner, 2026-12-26); days to come plain and dim. Both end at the projected totals. **No colour key, no stripes.**
+  Beside the name the games count (`gamesText`, as in category leagues), not the week's total against projection (owner, 2027-01-02).
 - **Category leagues: the two bars are categories** (`CategoryRace`; owner, 2026-12-31, "two bars"). Each category is a piece as wide as that team's chance to take it,
   surest first, so length = expected categories and tracks the win chance closely; the white mark is half of them. Safe ones faded, close ones bright (`contest`), named on
   the favoured side. Beside the name "9/29 (20 games left)", just "31/31" with none left. Rejected: a segment a day of games ("looks like I'm losing": length was games),

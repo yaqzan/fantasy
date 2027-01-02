@@ -1,11 +1,16 @@
 import React, { useState } from 'react';
-import { dayTone, lamp, pctText, signed, tone, aura, Arrow, Chevron, TeamName } from './parts';
+import { dayTone, lamp, pctText, signed, aura, Arrow, Chevron, TeamName } from './parts';
 
 const whole = (v) => Math.round(v).toLocaleString('en-US');
 
 // The week's race, a bar a team, under its name.
 const sides = (days) => ['mine', 'theirs'].filter(k => days.some(d => d[k]));
 const RaceName = ({ k, who, go }) => <TeamName open={go[k === 'mine' ? 0 : 1]}>{k === 'mine' ? 'You' : who}</TeamName>;
+// Beside a bar's name: games played / all this week's, and how many are left.
+const gamesText = (days, k) => {
+  const done = days.reduce((a, d) => a + d[k].games, 0), left = days.reduce((a, d) => a + d[k].left_games, 0);
+  return `${done}/${done + left}${left > 0 ? ` (${left} game${left === 1 ? '' : 's'} left)` : ''}`;
+};
 
 // Points leagues: one segment a day as wide as its points, but never narrower than its number (the stylesheet's min-width; a day of no
 // points is just that number): toned by the day against its projection, plain where the games are still to come. Both bars end at the
@@ -13,13 +18,13 @@ const RaceName = ({ k, who, go }) => <TeamName open={go[k === 'mine' ? 0 : 1]}>{
 const Race = ({ days, who, go }) => {
   const rows = sides(days).map(k => {
     const parts = days.map(d => d[k]), sum = (f) => parts.reduce((a, p) => a + f(p), 0);
-    return { k, parts, done: sum(p => p.got), total: sum(p => p.got + p.left), over: sum(p => (p.exp ? p.got - p.exp : 0)) };
+    return { k, parts, total: sum(p => p.got + p.left) };
   });
   const top = Math.max(1, ...rows.map(r => r.total));
   return rows.map(r => (
     <div key={r.k} className="mx-race">
       <div><RaceName k={r.k} who={who} go={go} />
-        <span>{r.done > 0 && <><em className={tone(Math.round(r.over))}>{signed(r.over)}</em> v projected so far</>}</span></div>
+        <span>{gamesText(days, r.k)}</span></div>
       <div className="mx-bar" style={{ width: `${Math.max(0, r.total) / top * 100}%` }}>
         {r.parts.map((p, i) => (p.got > 0 || p.exp > 0) && (
           <i key={`d${i}`} style={{ flexGrow: Math.max(0, p.got), background: dayTone(p.got, p.exp) }}>{p.exp > 0 && signed(p.got - p.exp)}</i>
@@ -34,15 +39,14 @@ const Race = ({ days, who, go }) => {
 const contest = (p) => 0.16 + 0.84 * (1 - Math.abs(p - 0.5) * 2) ** 0.9;
 
 // Category leagues (owner, 2026-12-31, "two bars"): each category is a piece as wide as that team's chance to take it, surest first, so
-// a bar's length is the categories they should get. The mark is half of them. Named on the favoured side. Games played / left beside it.
+// a bar's length is the categories they should get. The mark is half of them. Named on the favoured side.
 const CategoryRace = ({ days, cats, who, go }) => sides(days).map(k => {
-  const done = days.reduce((a, d) => a + d[k].games, 0), left = days.reduce((a, d) => a + d[k].left_games, 0);
   const pieces = (cats || []).map(c => ({ ...c, p: k === 'mine' ? c.chance : 1 - c.chance })).sort((a, b) => b.p - a.p);
   const expected = pieces.reduce((a, c) => a + c.p, 0);
   return (
     <div key={k} className="mx-race">
       <div><RaceName k={k} who={who} go={go} />
-        <span>{`${done}/${done + left}${left > 0 ? ` (${left} game${left === 1 ? '' : 's'} left)` : ''}`}</span></div>
+        <span>{gamesText(days, k)}</span></div>
       {pieces.length > 0 && (
         <div className={`mx-catbar ${pieces.length > 9 ? 'mx-dense' : ''}`} role="img" aria-label={`${expected.toFixed(1)} of ${pieces.length} categories`}>
           {pieces.map(c => (
