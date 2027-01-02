@@ -36,9 +36,10 @@ NBA_TO_TEAMS_ABV = {'BKN': 'BRK', 'CHA': 'CHO', 'PHX': 'PHO'}
 DAY_TO_DAY_CHANCE = {'P': 0.9, 'Q': 0.5, 'DTD': 0.5, 'GTD': 0.5, 'D': 0.2}   # Yahoo status -> chance he plays (optimizer's table)
 OUT_STATUSES = ('O', 'INJ', 'OFS')
 OUT_FLOOR = 0.9          # Yahoo O/INJ with no usable date: at least this likely out next game
-# Return-date slip: P(back by stated + x days) for a "long" ESPN estimate. ASSUMED until injury_score.py has scored
-# enough returns (no history of ESPN estimates exists): rarely early, usually within a week late, a long tail.
-SLIP = [(-4, 0.05), (-1, 0.15), (0, 0.40), (3, 0.60), (7, 0.75), (14, 0.88), (28, 0.95)]
+# Return-date slip: P(back by stated + x days) for a "long" ESPN estimate, one curve for everyone (owner 2027-01-02). MEASURED
+# on the 2026-27 snapshots (Kaplan-Meier, not-back-yet censored): 1 in 4 is back by the date, half ~12 days after it, and
+# 3 in 4 seven weeks after. The assumed curve before it (.40 / .75 / .95) was far too quick. rotation.md "Return dates"
+SLIP = [(-4, 0.09), (-1, 0.12), (0, 0.23), (3, 0.35), (7, 0.44), (14, 0.52), (28, 0.60), (50, 0.76)]
 SHORT_FLOOR = 0.85       # a "short" ESPN date (placeholder): out at least this likely before it
 WT = '_projected'        # the one stats choice factors() serves (MIN_projected)
 WEEK = '_week'           # ... on the week clock: MIN_week (inseason.week_minutes) + the delta against that clock's context

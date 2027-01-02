@@ -5,8 +5,7 @@
 For each player's FIRST snapshot of an injury note (status Out, a return date), the actual return is his first game
 with minutes after that snapshot. Slip = actual - stated (days; > 0 = late). Players not back yet count as censored
 (slip at least today - stated). Printed by quality (injury_reports.quality: long = a real estimate, short = a
-placeholder) and stated-duration band. Once a few dozen long ones are scored, replace role_minutes.SLIP (an
-assumption until then) with the measured distribution (rotation.md "Return dates").
+placeholder) and stated-duration band. role_minutes.SLIP comes from the censored fit instead (rotation.md "Return dates").
 """
 from collections import defaultdict
 from statistics import mean, median

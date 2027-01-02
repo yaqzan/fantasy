@@ -44,7 +44,7 @@ const TonightPickups = ({ players, config, game, onClear }) => {
   const [view, setView] = useLeagueViewState(config.league?.id, 'tonight', { freeOnly: true, likely: true, sort: points ? 'expected' : 'minutes' });
   const mineAbv = config.MY_TEAM_ABV;
   const posted = (p) => p.rotation && !p.rotation.estimate;   // an estimate (no lineup yet) is for the Players table only
-  const rows = players.filter(p => posted(p) && !p.rotation.inactive && !p.is_injured);
+  const rows = players.filter(p => posted(p) && !p.rotation.inactive);   // inactive: Out tonight, unless ESPN has him a game-time decision (nba_rotation)
   const key = (p) => (view.sort === 'minutes' || !points ? p.rotation.opp
     : view.sort === 'gain' ? p.rotation.gain
       : p.rotation.fpts);

@@ -24,7 +24,7 @@ import canon as canon_mod
 import daily_leaders
 import availability
 import nba_rotation
-from fantasy_team_helper import (get_all_my_team_players, my_il_players, claims_left, get_available_players, get_waiver_dates, get_current_fantasy_week_dates,
+from fantasy_team_helper import (get_all_my_team_players, get_all_taken_players, my_il_players, claims_left, get_available_players, get_waiver_dates, get_current_fantasy_week_dates,
                                  get_undroppable_players, get_injured_players, get_day_to_day_players, get_team_by_abv)
 
 Side = namedtuple('Side', 'totals games wins carried scheduled')  # a roster's week: team_week_totals, games, wins per player, the played part (week_actuals), games still to play if everyone plays (the platform's total)
@@ -240,14 +240,16 @@ class Week:
         team = self.stats[name]['TEAM']
         tipped = self.actual.tipped if self.actual else ()
         first = self.first_claim_day(name)
-        return sorted(d for d in self.remaining.get(team, {}) if d >= first and (team, d) not in tipped)
+        back = self.returning.get(name, {}) if name in self.injured else None   # Out: only the games he is expected back for
+        return sorted(d for d in self.remaining.get(team, {}) if d >= first and (team, d) not in tipped and (back is None or back.get(d)))
 
     def add_days(self, name):
         """The days a pickup can start from, earliest first: now (a drop that is not worth keeping goes at once), then
-        each of his team's games that has not tipped (adding him later keeps the drop's earlier games)."""
+        each of his team's games that has not tipped (adding him later keeps the drop's earlier games). An Out player: from his
+        return only."""
         games = self.add_games(name)
-        if not games:
-            return []
+        if not games or name in self.injured:
+            return games
         return sorted({self.first_claim_day(name), *games})
 
     def can_drop_on(self, name, day):
@@ -342,9 +344,16 @@ class Week:
         self.opponent_now = {c: mean(n[c] for n in nows) for c in league.categories} if nows and all(nows) else None
         return ('league average', average_week_totals(others)) if others else (None, None)
 
+    def available(self):
+        """Everyone a claim could add: the healthy free agents, and the Out ones more likely than not to play a game of this week on
+        ESPN's return date (owner 2027-01-02). Daily lineups only: a weekly lineup never starts a player who is Out."""
+        dated = {p for p, days in self.returning.items() if p in self.return_dates and max(days.values()) >= 0.5}   # .5: season_odds sets RETURN_MIN_CHANCE to 0
+        back = dated - set(get_all_taken_players(self.league)) if dated and self.league.daily_lineups else set()
+        return get_available_players(self.league, self.stats) | back
+
     def free_agents(self, suffix, pool=MOVE_POOL):
         """The best `pool` free agents (by Z-VALUE) with a game left that a claim made now could still catch."""
-        playing = [p for p in get_available_players(self.league, self.stats) if self.add_days(p)]
+        playing = [p for p in self.available() if self.add_days(p)]
         return sorted(playing, key=lambda p: self.stats[p].get(f'Z-VALUE{suffix}', 0), reverse=True)[:pool]
 
 
@@ -581,10 +590,11 @@ def get_matchup(league, timeframe='projected', week_start=None, week_end=None, o
         'free_agents': sorted(get_available_players(league, week.stats),
                               key=lambda p: week.stats[p].get(f'Z-VALUE{suffix}', 0), reverse=True)[:400],
     }
+    addable = owned + result['free_agents'] + sorted(week.available() - set(result['free_agents']))   # + the Out ones coming back: the plan may add them
     if league.platform == 'yahoo':   # the page's add / drop links name players by Yahoo's id
         from fantasy_database import Player
         result['yahoo_ids'] = dict(Player.select(Player.name, Player.yahoo_id)
-                                   .where(Player.name.in_(owned + result['free_agents']) & Player.yahoo_id.is_null(False)).tuples())
+                                   .where(Player.name.in_(addable) & Player.yahoo_id.is_null(False)).tuples())
     opponent_team = get_team_by_abv(league, opponent_abv) if opponent_abv else None
     result['canon'] = _canon_report(week, week.so_far(mine.carried), theirs_now, opponent_team)
     import matchup_view
@@ -592,7 +602,7 @@ def get_matchup(league, timeframe='projected', week_start=None, week_end=None, o
     result['view'] = matchup_view.week_view(week, suffix, lambda d: roster, opponent_team if theirs else None, totals=points and {
         'mine': mine.totals[points][0], 'theirs': theirs and theirs[points][0]})
     result['team_days'] = matchup_view.team_days(week)
-    result['people'] = matchup_view.people(week, suffix, owned + result['free_agents'])
+    result['people'] = matchup_view.people(week, suffix, addable)
     if label and label != 'league average' and opponent_team is not None:
         # players only: theirs=None skips the category chances this would throw away
         their_side = _side_json(week, week.team(_roster(opponent_team), suffix, canon=opponent_team.platform_team_id or False), None, suffix)
@@ -668,11 +678,9 @@ def get_pickup_candidates(league, week_start=None, week_end=None, opponent_abv=N
     rows = []
     for m in ranked[:limit]:
         p = stats[m.add]
-        team = p['TEAM']
-        tipped = week.actual.tipped if week.actual else ()
         # his games from the claim day; a week not yet started shows his whole schedule (the claim day is only a suggestion),
         # but never a game before he clears waivers
-        days = sorted(d for d in week.remaining.get(team, {}) if d >= (m.day if week.actual else week.first_claim_day(m.add)) and (team, d) not in tipped)
+        days = [d for d in week.add_games(m.add) if not week.actual or d >= m.day]
         rows.append({
             'name': m.add, 'team': p['TEAM'], 'positions': list(p['Positions']),
             'gp': p.get('GP') or 0, 'small_sample': (p.get('GP') or 0) < floor,

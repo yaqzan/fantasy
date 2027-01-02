@@ -269,7 +269,7 @@ stats) is shared by all leagues.
   `season_odds` does since 2026-12-22, the median is 0.97 (the rest: it assumes perfect lineups; 0.93 since 2026-12-23, with
   what pickups added taken out of the real scores). Calibrate by team before simulating
   standings. Title odds, seed paths, trade sims (gitignored): `.horizon/courtside-standings-2026-12-08/`.
-  **`Week.returning` is a one-week tool:** it drops any return game under `RETURN_MIN_CHANCE` (.5) and SLIP past +28 days is
+  **`Week.returning` is a one-week tool:** it drops any return game under `RETURN_MIN_CHANCE` (.5) and SLIP past +50 days is
   extrapolated, so a season-horizon sim must lift the cutoff (it zeroed March returners in the playoff weeks).
 - **Player value** (`calculate_overall_scores`): per category, a z-score of the per-game value
   against the scaling pool (1.8 x `teams_alive x roster.size`, `SCALING_POOL_FACTOR`, re-ranked 3

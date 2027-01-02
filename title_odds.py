@@ -66,14 +66,13 @@ def start_roster(plan):
 
 def _worth(lg, so):
     """(roster_worth.RosterWorth of my team, the free agents worth pricing, best first)."""
-    from fantasy_team_helper import get_available_players
     from player_stats import AVAILABILITY
     from roster_worth import POOL, RosterWorth
     week = next((week for w, week in so.wk.items() if w not in so.so_far), None)
     if week is None:   # the final under way or played: no move changes the title past this week
         return RosterWorth(so, []), []
     fpts = lambda p: (week.stats[p].get('FPTS_projected') or 0.0) * (week.avail or {}).get(p, (AVAILABILITY,))[0]  # noqa: E731
-    free = sorted(get_available_players(lg, week.stats), key=lambda p: (-fpts(p), p))[:POOL]
+    free = sorted(week.available(), key=lambda p: (-fpts(p), p))[:POOL]
     return RosterWorth(so, free), free[:VALUE_POOL]
 
 
@@ -167,7 +166,7 @@ def values(lg):
     if lg.missing('season_odds'):
         return None, False
     from trade_board import roster_fingerprint
-    stamp = f'5:{datetime.now().date().isoformat()}:{roster_fingerprint(lg)}'   # 5 = the file's layout and the model behind it: an older one is priced again
+    stamp = f'6:{datetime.now().date().isoformat()}:{roster_fingerprint(lg)}'   # 6 = the file's layout and the model behind it: an older one is priced again
     cached = _read(path(lg.id, 'values.json'), {})
     held = cached.get('values')
     if cached.get('stamp') == stamp:
@@ -221,7 +220,7 @@ def ask(lg, plan):
     moves = moves_of(plan)   # none: the title chance alone
     from trade_board import roster_fingerprint
     job = {'roster': start_roster(plan), 'moves': moves, 'skip': sorted(streamed(plan))}
-    raw = json.dumps([4, datetime.now().date().isoformat(), roster_fingerprint(lg), job], sort_keys=True)   # 4 = what `price` stores: an older reading is priced again
+    raw = json.dumps([5, datetime.now().date().isoformat(), roster_fingerprint(lg), job], sort_keys=True)   # 5 = what `price` stores: an older reading is priced again
     job['key'] = hashlib.sha1(raw.encode('utf-8')).hexdigest()[:20]
     job['week'], job['log'] = plan['week_start'], not plan.get('continues_from')
     with _lock:   # requests run side by side: one writes the job and starts the run

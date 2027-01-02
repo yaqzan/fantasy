@@ -36,4 +36,4 @@ One line per term this app uses its own way. Rename a concept, edit its line.
 - **Week clock**: faster minutes average for his next few games, `MIN_week` (`week_minutes`)
 - **Role delta**: minutes gained or lost to who is out, beyond what his average already holds (`role_minutes.py`)
 - **Opp column**: opportunity, not opponent: tonight's minutes minus projected (`_rotation_json`)
-- **SLIP**: assumed odds he is back x days after his stated return date; long dates only (`role_minutes.py`)
+- **SLIP**: measured odds he is back x days after his stated return date; long dates only (`role_minutes.py`)

@@ -469,6 +469,8 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
         ret = week.returning.get(p) if out else None
         back = [ret.get(d, 0.0) for d in days] if ret else []
         fringe = today_chance(s) / TODAY_AVAILABILITY if days and days[0] == today else 1.0
+        if out and not owned:   # an Out free agent: from his first game back (Week.available)
+            first_add = next((t for t, d in enumerate(days) if d in week.add_games(p)), None)
         own = week.avail_scale.get(p)
         rate = [own.get(d, 1.0) for d in days] if own else []
         for t, d in enumerate(days):
@@ -503,7 +505,7 @@ def build_instance(lg, week, suffix, opp, roster_il=None, keep_weights=None, cle
     # flag. Every waiver player is plannable from his clearing date (pdata's first_add). The same cutoff protects other teams'
     # players (the trade finder plans every roster) and a continued plan's pickups; my own DB roster uses keepers.keep_rule
     # instead (owner 2026-12-08: the cutoff protected streamers like Green; recent form and a trade count).
-    open_fpg = sorted((fpg_of(p) for p in fa if p not in on_waivers), reverse=True)
+    open_fpg = sorted((fpg_of(p) for p in fa if p not in on_waivers and p not in week.injured), reverse=True)
     market = open_fpg[0] if open_fpg else 0.0
     band = market - open_fpg[min(lg.claims_per_week, len(open_fpg)) - 1] if open_fpg else 0.0
     contested = []
